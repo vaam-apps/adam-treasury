@@ -119,5 +119,4 @@ the commit of the drain, and a list that does not count; neither is built, and t
   figures of this page are not the production ones.
 
 *Verified:* the local figures above, on 2026-11-28, with the commands of this repository (`cargo test -p openbilling
---test e2e latency -- --nocapture`, `EXPLAIN (ANALYZE)` on PostgreSQL 19.0). The CI run is recorded below once it has
-run.
+--test e2e latency -- --nocapture`, `EXPLAIN (ANALYZE)` on PostgreSQL 19.0). **In CI** (run 46161177629, job 141028609576, at 741d11c, a GitHub-hosted runner, PostgreSQL 19.0 service): all 26 routes passed; the slowest p99 was 267 ms (`GET /v1/usage_outcomes`, operator, every owner), then 236 ms (`startTopUp`), 208 ms (`reconcileRefund`), 201 ms (`reconcilePayment`) and 196 ms (`recordRawUsage`); every other route's p99 was under 195 ms.

@@ -40,7 +40,7 @@ Legend: ✅ built and tested in CI · ⚠️ built, but partial or not yet prove
 | Owners with several accounts, monthly allowance, refunds and chargebacks | ✅ |
 | `allowed` check with debt limit, balance and member caps | ✅ |
 | Balances, lots, outcomes, usage per day, monthly statements | ✅ |
-| API answers in under a second (p99) | ⚠️ |
+| API answers in under a second (p99) | ✅ |
 
 **Service and API**
 
