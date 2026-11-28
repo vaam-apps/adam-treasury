@@ -404,8 +404,15 @@ async fn run(settings: Settings) -> Result<()> {
         Some(config) => {
             let verifier =
                 JwtVerifier::new(config).context("the token verifier's configuration")?;
+            let keys = verifier
+                .config()
+                .issuer_internal
+                .as_deref()
+                .map_or_else(String::new, |internal| {
+                    format!(", keys from {internal} (internal)")
+                });
             anstream::eprintln!(
-                "{ACCENT}openbilling:{ACCENT:#} /v1 accepts the bearer tokens of {} for the audience {}",
+                "{ACCENT}openbilling:{ACCENT:#} /v1 accepts the bearer tokens of {} for the audience {}{keys}",
                 verifier.config().issuer,
                 verifier.config().audience
             );

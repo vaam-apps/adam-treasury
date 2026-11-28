@@ -536,6 +536,7 @@ fn auth(get: &impl Fn(&str) -> Option<String>) -> Result<Option<JwtConfig>> {
         (Some(issuer), Some(audience)) => (issuer, audience),
         (None, None) => {
             for name in [
+                "OPENBILLING_AUTH_ISSUER_INTERNAL",
                 "OPENBILLING_AUTH_JWKS_URL",
                 "OPENBILLING_AUTH_ROLES_CLAIM",
                 "OPENBILLING_AUTH_ROLE_MAP",
@@ -552,6 +553,8 @@ fn auth(get: &impl Fn(&str) -> Option<String>) -> Result<Option<JwtConfig>> {
     };
     let mut config = JwtConfig::new(issuer.trim(), audience.trim());
     config.jwks_url = get("OPENBILLING_AUTH_JWKS_URL").map(|url| url.trim().to_owned());
+    config.issuer_internal =
+        get("OPENBILLING_AUTH_ISSUER_INTERNAL").map(|url| url.trim().to_owned());
     if let Some(claim) = get("OPENBILLING_AUTH_ROLES_CLAIM") {
         claim.trim().clone_into(&mut config.roles_claim);
     }
@@ -716,6 +719,7 @@ mod tests {
             db,
             ("OPENBILLING_AUTH_ISSUER", ""),
             ("OPENBILLING_AUTH_AUDIENCE", " "),
+            ("OPENBILLING_AUTH_ISSUER_INTERNAL", ""),
             ("OPENBILLING_AUTH_JWKS_URL", ""),
             ("OPENBILLING_AUTH_ROLES_CLAIM", ""),
             ("OPENBILLING_AUTH_ROLE_MAP", ""),
@@ -723,6 +727,21 @@ mod tests {
         .unwrap();
         assert!(empty.auth.is_none());
         assert!(settings(&[db, audience]).is_err());
+        assert!(auth.issuer_internal.is_none());
+        let internal = (
+            "OPENBILLING_AUTH_ISSUER_INTERNAL",
+            " http://another-idp.billing.svc:8080 ",
+        );
+        assert!(settings(&[db, internal]).is_err());
+        let moved = settings(&[db, issuer, audience, internal])
+            .unwrap()
+            .auth
+            .unwrap();
+        assert_eq!(
+            moved.issuer_internal.as_deref(),
+            Some("http://another-idp.billing.svc:8080")
+        );
+        assert_eq!(moved.issuer, "https://idp.example/realms/a");
         assert!(settings(&[db, ("OPENBILLING_AUTH_ROLE_MAP", "a=operator")]).is_err());
         let full = settings(&[
             db,

@@ -211,6 +211,12 @@ impl TestIssuer {
         self.served.down.store(down, Ordering::SeqCst);
     }
 
+    /// Serves a discovery document that names `issuer` and `jwks_uri`, as an issuer does whose public address is
+    /// not the one it is reached at.
+    pub fn set_discovery(&self, issuer: &str, jwks_uri: &str) {
+        *self.served.discovery.lock().unwrap() = json!({"issuer": issuer, "jwks_uri": jwks_uri});
+    }
+
     /// Publishes the unpublished key too, as an issuer does when it rotates in a new key.
     pub fn publish_unpublished_key(&self) {
         let jwk = ec_jwk(KID_UNPUBLISHED, &self.keys.unpublished);

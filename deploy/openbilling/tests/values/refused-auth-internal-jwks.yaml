@@ -1,0 +1,7 @@
+# expect: openbilling.auth.issuerInternal: not with openbilling.auth.jwksUrl
+openbilling:
+  auth:
+    issuer: https://id.example.com
+    audience: billing
+    issuerInternal: http://another-idp.identity.svc:8080
+    jwksUrl: https://id.example.com/keys
