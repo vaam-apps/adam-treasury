@@ -52,6 +52,22 @@ groups:
         annotations:
           summary: "critical: 50% of getAllowed answers refuse"
           description: "More than 50% of getAllowed answers refuse over the window: usage is being stopped (debt limit, balance or member cap). See deploy/alerts/README.md."
+      - alert: OpenbillingHttpP99Warning
+        expr: "(histogram_quantile(0.99, sum by (le, job, route, procedure) (rate(http_server_request_duration_seconds_bucket{route!~\"/healthz|/readyz\"}[5m])))) >= 0.5 and (histogram_quantile(0.99, sum by (le, job, route, procedure) (rate(http_server_request_duration_seconds_bucket{route!~\"/healthz|/readyz\"}[5m])))) < 1"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "warning: p99 of {{ $labels.route }}{{ if $labels.procedure }} ({{ $labels.procedure }}){{ end }} is 0.5 s or more"
+          description: "The 99th percentile of the request duration of {{ $labels.route }}{{ if $labels.procedure }} ({{ $labels.procedure }}){{ end }} is 0.5 s or more over the window. The requirement (the owner's, 2026-11-28; ADR 0009) is that every route answers in under a second, p99, measured on the server. One alert per route and procedure; a route with a handful of requests in the window has a noisy p99, which is why `for` is long. See deploy/alerts/README.md."
+      - alert: OpenbillingHttpP99Critical
+        expr: "(histogram_quantile(0.99, sum by (le, job, route, procedure) (rate(http_server_request_duration_seconds_bucket{route!~\"/healthz|/readyz\"}[5m])))) >= 1"
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "critical: p99 of {{ $labels.route }}{{ if $labels.procedure }} ({{ $labels.procedure }}){{ end }} is 1 s or more"
+          description: "The 99th percentile of the request duration of {{ $labels.route }}{{ if $labels.procedure }} ({{ $labels.procedure }}){{ end }} is 1 s or more over the window. The requirement (the owner's, 2026-11-28; ADR 0009) is that every route answers in under a second, p99, measured on the server. One alert per route and procedure; a route with a handful of requests in the window has a noisy p99, which is why `for` is long. See deploy/alerts/README.md."
       - alert: OpenbillingQueueBacklogWarning
         expr: "(max by (job) (openbilling_queue_backlog)) >= 10000 and (max by (job) (openbilling_queue_backlog)) < 100000"
         for: 10m

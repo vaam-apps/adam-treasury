@@ -20,6 +20,15 @@ warning = 0.05
 critical = 0.2
 for = "10m"
 
+# The 99th percentile of the request duration of each route (and procedure), measured on the server: the owner's
+# requirement of 2026-11-28 is that every route answers in under a second (ADR 0009). Values are seconds; they must be
+# bounds of the duration buckets (crates/openbilling-metrics, `BUCKETS`: 0.005 ... 0.5, 1, 2.5 ... 10) to be read
+# exactly, as a quantile inside a bucket is interpolated.
+[signals.http_p99_seconds]
+warning = 0.5
+critical = 1.0
+for = "5m"
+
 [signals.allowed_refused_ratio]
 warning = 0.2
 critical = 0.5

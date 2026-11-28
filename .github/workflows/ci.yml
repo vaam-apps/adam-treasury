@@ -83,7 +83,12 @@ jobs:
       # target) is a step of its own in the log: the real `openbilling serve` as a process against this job's
       # PostgreSQL 19, driven only through its HTTP API and webhook. Like every step, it gates the merge.
       - name: The service binary's tests and the end-to-end suite
-        run: cargo test -p openbilling --locked
+        run: cargo test -p openbilling --locked -- --skip the_api_answers_every_route_in_under_a_second
+      # The speed requirement (ADR 0009) on its own, so its table of p50, p95 and p99 per route is in the log (and in
+      # the job's summary): every `/v1` route and the webhook, called at once on a seeded database, must have a p99
+      # under one second. Like every step, it gates the merge.
+      - name: Every route answers in under a second (p99)
+        run: cargo test -p openbilling --locked --test e2e the_api_answers_every_route_in_under_a_second -- --nocapture
 
   api-contract:
     name: API contract (CrateStack)

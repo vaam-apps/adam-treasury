@@ -51,7 +51,7 @@ async fn migrations_apply_once_and_every_function_answers() {
     migrator().run(&pool).await.expect("a second run");
     assert_eq!(
         scalar(&pool, "SELECT count(*) FROM _sqlx_migrations").await,
-        12
+        13
     );
     // The flag of owners past their debt limit is a view, read as a plain query (ADR 0001, amended, E3).
     assert_eq!(
@@ -527,6 +527,55 @@ async fn each_comparison_is_plain_and_an_unknown_one_fails_at_the_call() {
         .await
         .expect_err("no comparison");
     assert_eq!(sqlstate(&none), "23502");
+}
+
+/// The reads that grew with a whole table answer from an index (ANR-1522, ADR 0009). The planner is told it may use
+/// nothing else, so the test holds that the index exists and fits the query, never what the planner would prefer on
+/// a table this small: that choice is measured by the end-to-end latency test and written down in the migration.
+#[tokio::test]
+async fn the_reads_over_a_whole_table_have_an_index_to_answer_from() {
+    let Some((_ledger, pool)) = ledger_and_pool().await else {
+        return;
+    };
+    let cases: [(&str, &str); 4] = [
+        (
+            "Index Only Scan using ob_event_outcome_day",
+            "SELECT o.occurred_on, sum(o.amount) FROM ob_event_outcome o \
+             WHERE o.state = 'applied' AND o.owner = 'o' AND o.currency = 'EUR' \
+               AND o.occurred_on >= '2026-01-01' AND o.occurred_on <= '2026-02-01' GROUP BY o.occurred_on",
+        ),
+        (
+            "Index Only Scan using ob_event_outcome_member",
+            "SELECT sum(o.amount) FROM ob_event_outcome o \
+             WHERE o.state = 'applied' AND o.owner = 'o' AND o.currency = 'EUR' AND o.member = 'm' \
+               AND o.occurred_at >= '2026-01-01' AND o.occurred_at < '2026-02-01'",
+        ),
+        (
+            "Index Only Scan using ob_event_outcome_owner",
+            "SELECT count(*) FROM ob_event_outcome WHERE owner = 'o' AND (owner = 'o' OR false)",
+        ),
+        (
+            "using ob_credit_account",
+            "SELECT c.credit_id FROM ob_credit c WHERE c.account_id = 'a' ORDER BY c.created_at DESC",
+        ),
+    ];
+    for (index, query) in cases {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL enable_seqscan = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_bitmapscan = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let plan: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("EXPLAIN {query}")))
+            .fetch_all(&mut *tx)
+            .await
+            .expect(query);
+        let plan = plan.join("\n");
+        assert!(plan.contains(index), "{query}\n{plan}");
+    }
 }
 
 /// A closed pool is `unavailable`.

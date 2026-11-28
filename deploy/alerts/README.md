@@ -8,7 +8,7 @@ thresholds, never the YAML: CI regenerates the files, fails on any difference, a
 `promtool test rules` (the unit tests are [`tools/dashboards/tests/alerts.test.yaml`](../../tools/dashboards/tests/alerts.test.yaml),
 generated too).
 
-Each signal has two alerts over the same query as its panel, per `job` (the service): the **warning** one fires from
+Each signal has two alerts over the same query as its panel, per `job` (the service; the latency ones also per `route` and `procedure`): the **warning** one fires from
 the `warning` threshold up to the `critical` one (inclusive at the bottom), the **critical** one from `critical` up.
 Both wait for the signal to hold for `for` before they fire. Rates are taken over a 5 minute window; the payment alerts count an `increase` over the last hour, because such events are rare. A ratio over a
 counter that has never counted has no series, so its alert cannot fire until the first event (ADR 0007, *Still
@@ -44,6 +44,7 @@ file's path in the message. `--out` writes the rules file alone, and not the tes
 |---|---|---|
 | `OpenbillingHttp5xxWarning`, `OpenbillingHttp5xxCritical` | The share of requests answered 5xx is at least 0.1% (warning) or 1% (critical) for 5 minutes | Look at the errors by class and source on the service dashboard, then PostgreSQL and the latest deployment |
 | `OpenbillingHttp4xxWarning`, `OpenbillingHttp4xxCritical` | The share refused with 4xx is at least 5% or 20% for 10 minutes | A producer on an old contract or an expired token; the issuer's keys |
+| `OpenbillingHttpP99Warning`, `OpenbillingHttpP99Critical` | The 99th percentile of a route's request duration, as the server measures it, is at least 0.5 s or 1 s for 5 minutes. One alert per route and, for `/v1/$procs/{name}`, per procedure; the labels `route` and `procedure` say which | The requirement of the owner (2026-11-28, ADR 0009) is that every route answers in under a second. Read `Latency by route and procedure` on the service dashboard, then the database panels and the pool. A route with a handful of requests in the window has a noisy p99: the long `for` is why |
 | `OpenbillingAllowedRefusedWarning`, `OpenbillingAllowedRefusedCritical` | The share of `getAllowed` answers that refuse is at least 20% or 50% for 10 minutes | Usage is being stopped: read the `check` label of the verdicts panel (`debt_limit`, `balance`, `member_cap`) |
 | `OpenbillingQueueBacklogWarning`, `OpenbillingQueueBacklogCritical` | Undecided usage events number at least 10 000 or 100 000 for 10 minutes | The drain is behind or stopped: its lag, its error ratio, the pool |
 | `OpenbillingQueueOldestAgeWarning`, `OpenbillingQueueOldestAgeCritical` | The oldest undecided event has waited at least 30 s or 300 s for 5 minutes | What producers feel as lag; the same causes as the backlog |

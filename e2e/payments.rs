@@ -18,7 +18,7 @@ async fn deliver(d: &Deployment, hook: &SignedWebhook) -> crate::support::Answer
 }
 
 /// The environment that points a service at the stand-in `fixture`, with its token and secrets written under `files`.
-fn vpay_env(fixture: &stand_in::Fixture, files: &TempDir) -> Vec<(String, String)> {
+pub fn vpay_env(fixture: &stand_in::Fixture, files: &TempDir) -> Vec<(String, String)> {
     let token = files.path().join("vpay-token");
     std::fs::write(&token, stand_in::TOKEN).unwrap();
     let secrets = files.path().join("vpay-webhook-secrets");
