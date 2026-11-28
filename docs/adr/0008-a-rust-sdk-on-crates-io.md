@@ -118,5 +118,8 @@ openbilling, so something like openbilling-sdk, in rust, that we'll push to crat
 
 - Whether the SDK should have its own version line (item 5). The workspace's is chosen for now.
 - A TypeScript or Dart client is not shipped; `cratestack generate-typescript` and `generate-dart` can make them.
-- Not proven: the crate has never been published, so the install path (`cargo add openbilling-sdk`) and the trusted
-  publishing job have not run.
+- Not proven: the trusted publishing job has not run yet; its first run is the next `v*` tag.
+
+*Amended 2026-11-28:* the owner published `openbilling-sdk` 0.7.0 to crates.io by hand and configured trusted
+publishing (the owner, 2026-11-28: *"I released https://crates.io/crates/openbilling-sdk. And the config is over"*);
+0.7.0 is on crates.io (*verified 2026-11-28*, the crates.io API).
