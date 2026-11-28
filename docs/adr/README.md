@@ -10,3 +10,4 @@
 | [0006](0006-a-static-musl-binary-on-distroless-static.md) | A static musl binary on distroless/static | Proposed (2026-11-27); amends 0005 items 8 and 9; amended 2026-11-27: built in CI (#20), first released in 0.4.0; amended 2026-11-28: published and resolving anonymously; accepted 2026-11-28 (the owner's decision of that day) |
 | [0007](0007-opentelemetry-through-a-layer-over-cratestacks-spans.md) | OpenTelemetry through the OpenTelemetry SDK over CrateStack's spans, and dashboards as code | Accepted (2026-11-27) |
 | [0008](0008-a-rust-sdk-on-crates-io.md) | A Rust SDK, generated from the schema and published to crates.io | Proposed (2026-11-28); supersedes the owner's decision of 2026-11-27 that integrators generate their own client |
+| [0009](0009-every-api-call-answers-in-under-a-second.md) | Every API call answers in under a second: p99 on the server, a test, an alert, and the indexes that hold it | Proposed (2026-11-28) |

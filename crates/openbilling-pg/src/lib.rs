@@ -26,7 +26,7 @@ pub mod sqlstate;
 pub use ledger::{LedgerSettings, NOTIFY_CHANNEL, PgLedger, QueueStats, Wakeup, Woken};
 
 /// The migrations, in order: hand-written SQL, embedded in the binary.
-const MIGRATIONS: [(i64, &str, &str); 12] = [
+const MIGRATIONS: [(i64, &str, &str); 13] = [
     (
         20_261_127_000_001,
         "configuration and accounts",
@@ -86,6 +86,11 @@ const MIGRATIONS: [(i64, &str, &str); 12] = [
         20_261_128_000_004,
         "top up resolution",
         include_str!("../migrations/20261128000004_top_up_resolution.sql"),
+    ),
+    (
+        20_261_128_000_005,
+        "read indexes",
+        include_str!("../migrations/20261128000005_read_indexes.sql"),
     ),
 ];
 

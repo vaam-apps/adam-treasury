@@ -19,7 +19,8 @@ identity provider (a test issuer only). The latest release is v0.6.0. The design
 the releases are [ADR 0005](docs/adr/0005-release-fixed-versions-image-and-chart.md) and
 [ADR 0006](docs/adr/0006-a-static-musl-binary-on-distroless-static.md), the telemetry
 [ADR 0007](docs/adr/0007-opentelemetry-through-a-layer-over-cratestacks-spans.md), the Rust SDK
-[ADR 0008](docs/adr/0008-a-rust-sdk-on-crates-io.md).
+[ADR 0008](docs/adr/0008-a-rust-sdk-on-crates-io.md), the speed requirement
+[ADR 0009](docs/adr/0009-every-api-call-answers-in-under-a-second.md).
 
 ## What is ready
 
@@ -39,6 +40,7 @@ Legend: ✅ built and tested in CI · ⚠️ built, but partial or not yet prove
 | Owners with several accounts, monthly allowance, refunds and chargebacks | ✅ |
 | `allowed` check with debt limit, balance and member caps | ✅ |
 | Balances, lots, outcomes, usage per day, monthly statements | ✅ |
+| API answers in under a second (p99) | ⚠️ |
 
 **Service and API**
 
