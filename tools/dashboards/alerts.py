@@ -58,6 +58,14 @@ SIGNALS = {
         "meaning": "More than {pct} of getAllowed answers refuse over the window: usage is being stopped (debt limit, balance or member cap).",
         "unit": "percent",
     },
+    "http_p99_seconds": {
+        "alert": "OpenbillingHttpP99",
+        "kind": "latency",
+        "metric": "http_server_request_duration_seconds_bucket",
+        "summary": "p99 of {} is {} s or more",
+        "meaning": "The 99th percentile of the request duration of {route} is {value} s or more over the window. The requirement (the owner's, 2026-11-28; ADR 0009) is that every route answers in under a second, p99, measured on the server. One alert per route and procedure; a route with a handful of requests in the window has a noisy p99, which is why `for` is long.",
+        "unit": "seconds",
+    },
     "queue_backlog": {
         "alert": "OpenbillingQueueBacklog",
         "kind": "gauge",
@@ -118,9 +126,22 @@ SIGNALS = {
 }
 
 
+# The probes are not the API: a route's p99 is the API's, and `procedure` tells the procedures of `/v1/$procs/{name}`
+# apart (a closed set of names, "unknown" for any other, and empty for the other routes), so a slow one is not hidden
+# by the fast ones sharing its route.
+LATENCY_GROUP = "le, job, route, procedure"
+LATENCY_ROUTES = 'route!~"/healthz|/readyz"'
+LATENCY_ROUTE = "{{ $labels.route }}{{ if $labels.procedure }} ({{ $labels.procedure }}){{ end }}"
+
+
 def expression(signal, window):
     """The PromQL value of a signal, per `job`."""
     spec = SIGNALS[signal]
+    if spec["kind"] == "latency":
+        return (
+            f"histogram_quantile(0.99, sum by ({LATENCY_GROUP}) "
+            f"(rate({spec['metric']}{{{LATENCY_ROUTES}}}[{window}])))"
+        )
     if spec["kind"] == "ratio":
         name, matcher = spec["numerator"]
         return (
@@ -144,8 +165,17 @@ def percent(value):
     return f"{number(round(value * 100, 6))}%"
 
 
-def texts(signal, level, value):
+def texts(signal, level, value, labels=None):
+    """The summary and the description of an alert. A latency alert names its route through a template of the rule;
+    `labels` (a unit test's) is the route and procedure the template is expanded with."""
     spec = SIGNALS[signal]
+    if spec["kind"] == "latency":
+        route = LATENCY_ROUTE
+        if labels is not None:
+            route = labels["route"] + (f" ({labels['procedure']})" if labels.get("procedure") else "")
+        summary = f"{level}: " + spec["summary"].format(route, number(value))
+        description = spec["meaning"].format(route=route, value=number(value)) + " See deploy/alerts/README.md."
+        return summary, description
     shown = number(value) if spec["kind"] in ("gauge", "increase") else percent(value)
     summary = f"{level}: " + spec["summary"].format(shown)
     description = spec["meaning"].format(pct=shown, value=number(value)) + " See deploy/alerts/README.md."
@@ -175,6 +205,9 @@ def rules(config):
             )
     return out
 
+
+# The route and procedure of the series a latency unit test feeds, and so of the alerts it expects.
+LATENCY_TEST_LABELS = {"route": "/v1/$procs/{name}", "procedure": "getStatement"}
 
 ABSENT_METRIC = "openbilling_drain_lag_seconds"
 ABSENT_ALERT = "OpenbillingNotReportingCritical"
@@ -235,10 +268,29 @@ def series(spec, ratio):
     if spec["kind"] == "increase":
         # A real counter never exports a 0 sample: it appears, at its first add, with a value (here after 5 minutes).
         return [(f"{spec['metric']}{{{job('')}}}", f"_x5 {number(ratio)}x35")]
+    if spec["kind"] == "latency":
+        # A histogram whose 99th percentile is `ratio` seconds: 98 of every 100 requests are at or under `ratio / 2`
+        # and the other two are at or under `ratio * 1.5`; the 99th is halfway through the second bucket, which is
+        # `ratio` by the linear interpolation. Counters, a minute apart.
+        route = f'route="{LATENCY_TEST_LABELS["route"]}",procedure="{LATENCY_TEST_LABELS["procedure"]}"'
+        return [
+            (f"{spec['metric']}{{{job(route + ',le=' + chr(34) + bound + chr(34))}}}", f"0+{per}x40")
+            for bound, per in ((number(ratio / 2), 98), (number(ratio * 1.5), 100), ("+Inf", 100))
+        ]
     return [
         (f'db_client_connection_count{{{job("state=" + chr(34) + "used" + chr(34))}}}', f"{number(round(ratio * 100, 9))}x40"),
         (f"db_client_connection_max{{{job('')}}}", "100x40"),
     ]
+
+
+def extra_labels(spec):
+    """The labels besides `job` an alert of this kind carries, as the unit tests' series have them."""
+    return LATENCY_TEST_LABELS if spec["kind"] == "latency" else None
+
+
+def labels_lines(spec):
+    labels = extra_labels(spec) or {}
+    return [f"              {name}: {json.dumps(value)}" for name, value in labels.items()]
 
 
 def render_tests(config):
@@ -254,7 +306,7 @@ def render_tests(config):
     for signal, spec in SIGNALS.items():
         keys = config["signals"][signal]
         warning, critical = keys["warning"], keys["critical"]
-        high = critical * 1.5 if spec["kind"] in ("gauge", "increase") else min(critical * 1.5, (critical + 1) / 2)
+        high = critical * 1.5 if spec["kind"] in ("gauge", "increase", "latency") else min(critical * 1.5, (critical + 1) / 2)
         cases = {"low": warning / 2, "band": (warning + critical) / 2, "high": high}
         lines.append(f"  - name: {signal}")
         lines.append("    interval: 1m")
@@ -272,13 +324,14 @@ def render_tests(config):
         if not (keys["for"].endswith("m") and config["window"].endswith("m")) or eval_minutes > 38:
             sys.exit(f"{signal}: `for` and window must be minutes and short for the generated tests")
         for level, job in (("warning", "band"), ("critical", "high")):
-            summary, description = texts(signal, level, keys[level])
+            summary, description = texts(signal, level, keys[level], extra_labels(spec))
             lines.append(f"      - eval_time: {eval_minutes}m")
             lines.append(f"        alertname: {SIGNALS[signal]['alert']}{level.capitalize()}")
             lines.append("        exp_alerts:")
             lines.append("          - exp_labels:")
             lines.append(f"              severity: {level}")
             lines.append(f"              job: {job}")
+            lines += labels_lines(spec)
             lines.append("            exp_annotations:")
             lines.append(f"              summary: {json.dumps(summary)}")
             lines.append(f"              description: {json.dumps(description)}")

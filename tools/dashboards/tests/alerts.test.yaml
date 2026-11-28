@@ -106,6 +106,50 @@ tests:
             exp_annotations:
               summary: "critical: 50% of getAllowed answers refuse"
               description: "More than 50% of getAllowed answers refuse over the window: usage is being stopped (debt limit, balance or member cap). See deploy/alerts/README.md."
+  - name: http_p99_seconds
+    interval: 1m
+    input_series:
+      - series: "http_server_request_duration_seconds_bucket{job=\"low\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"0.125\"}"
+        values: "0+98x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"low\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"0.375\"}"
+        values: "0+100x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"low\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"+Inf\"}"
+        values: "0+100x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"band\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"0.375\"}"
+        values: "0+98x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"band\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"1.125\"}"
+        values: "0+100x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"band\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"+Inf\"}"
+        values: "0+100x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"high\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"0.75\"}"
+        values: "0+98x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"high\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"2.25\"}"
+        values: "0+100x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"high\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"+Inf\"}"
+        values: "0+100x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: OpenbillingHttpP99Warning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: band
+              route: "/v1/$procs/{name}"
+              procedure: "getStatement"
+            exp_annotations:
+              summary: "warning: p99 of /v1/$procs/{name} (getStatement) is 0.5 s or more"
+              description: "The 99th percentile of the request duration of /v1/$procs/{name} (getStatement) is 0.5 s or more over the window. The requirement (the owner's, 2026-11-28; ADR 0009) is that every route answers in under a second, p99, measured on the server. One alert per route and procedure; a route with a handful of requests in the window has a noisy p99, which is why `for` is long. See deploy/alerts/README.md."
+      - eval_time: 14m
+        alertname: OpenbillingHttpP99Critical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: high
+              route: "/v1/$procs/{name}"
+              procedure: "getStatement"
+            exp_annotations:
+              summary: "critical: p99 of /v1/$procs/{name} (getStatement) is 1 s or more"
+              description: "The 99th percentile of the request duration of /v1/$procs/{name} (getStatement) is 1 s or more over the window. The requirement (the owner's, 2026-11-28; ADR 0009) is that every route answers in under a second, p99, measured on the server. One alert per route and procedure; a route with a handful of requests in the window has a noisy p99, which is why `for` is long. See deploy/alerts/README.md."
   - name: queue_backlog
     interval: 1m
     input_series:
@@ -346,6 +390,19 @@ tests:
     alert_rule_test:
       - eval_time: 19m
         alertname: OpenbillingAllowedRefusedCritical
+        exp_alerts: []
+  - name: http_p99_seconds_critical_silent_in_band
+    interval: 1m
+    input_series:
+      - series: "http_server_request_duration_seconds_bucket{job=\"band\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"0.375\"}"
+        values: "0+98x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"band\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"1.125\"}"
+        values: "0+100x40"
+      - series: "http_server_request_duration_seconds_bucket{job=\"band\",route=\"/v1/$procs/{name}\",procedure=\"getStatement\",le=\"+Inf\"}"
+        values: "0+100x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: OpenbillingHttpP99Critical
         exp_alerts: []
   - name: queue_backlog_critical_silent_in_band
     interval: 1m
