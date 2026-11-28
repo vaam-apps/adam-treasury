@@ -45,7 +45,7 @@ Legend: ✅ built and tested in CI · ⚠️ built, but partial or not yet prove
 | Feature | Status |
 |---|---|
 | External API (CrateStack) with contract checks | ✅ |
-| Rust SDK (`openbilling-sdk`), generated from the schema | ⚠️ not yet published to crates.io |
+| Rust SDK (`openbilling-sdk`), generated from the schema | ✅ [on crates.io](https://crates.io/crates/openbilling-sdk) |
 | Fail-closed bearer authentication (JWT verifier) | ⚠️ test issuer only |
 | `openbilling serve`, the drain loop, clean stop on `SIGTERM` | ⚠️ never in a real cluster |
 | End-to-end suite against the real service and PostgreSQL 19 | ✅ |
