@@ -411,3 +411,28 @@ row is final: a record with the same terms afterwards is `OB011`. Observability:
 (`outcome` is `credit_recorded` or `dismiss`, `result` is `resolved` or `replayed`) and one info log with
 `openbilling.resolution`, the mismatched field and `replayed`, and no id, owner, subject or amount. Proven against the
 stand-in only.
+
+*Amended 2026-11-28 (an internal issuer address for the keys):* the owner said on 2026-11-28: "I'm scared if openbilling
+fetches the public Link from IdP. I propose to have OPENBILLING_AUTH_ISSUER_INTERNAL that calls the k8s internal svc
+link". D1's verifier now takes an optional **internal address** (`OPENBILLING_AUTH_ISSUER_INTERNAL`, chart
+`openbilling.auth.issuerInternal`, `JwtConfig::issuer_internal`).
+
+- **Keys come from the internal address only.** With it set, the discovery document is read from
+  `<internal>/.well-known/openid-configuration` and the JWKS from the internal address too; the public URL is never
+  fetched. Without it nothing changes.
+- **Tokens are still the public issuer's.** `iss` must equal `OPENBILLING_AUTH_ISSUER` exactly (D2), so the internal
+  address is not an issuer and a token naming it is refused.
+- **Discovery, checked.** The document must name the public issuer exactly (fail closed on a mismatch), and its
+  `jwks_uri` must have the public issuer's origin (scheme, host, port). *Chosen: rewrite that origin to the internal
+  one, keeping the path and query.* The alternative, resolving the `jwks_uri` path against the internal base, would
+  double a path prefix when the internal address carries one (`http://idp.ns.svc/realms/a`, `jwks_uri`
+  `/realms/a/certs`), and would accept a `jwks_uri` of any host so long as its path looked right. Rewriting accepts
+  exactly one thing, the public origin the document is about, and refuses every other host or port.
+- **Scheme rules.** The internal address is `https`, or `http` to a loopback host or a cluster-local name
+  (`….svc`, `….svc.cluster.local`, or a single label such as `another-idp`); no credentials, query or fragment.
+  Anything else is refused at start with a configuration error. The public issuer keeps its rule (`https`, or `http`
+  to loopback only). It is not combined with `OPENBILLING_AUTH_JWKS_URL`: two ways to say where the keys are is
+  refused at start.
+- `serve` logs both addresses at start, never a credential. Proven with the test issuer (keys served only on the
+  internal address, a public `iss`, a mismatched issuer, a foreign `jwks_uri`, the scheme rules) and on the chart's
+  renders; not against a real identity provider.

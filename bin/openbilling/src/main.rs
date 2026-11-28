@@ -60,6 +60,11 @@ environment. No setting is read from both:
   OPENBILLING_AUTH_ISSUER, OPENBILLING_AUTH_AUDIENCE
       The issuer whose JWT bearer tokens /v1 accepts (its iss, exactly; its keys from its discovery
       document) and the audience they must name. Both or neither; unset: every /v1 call answers 401.
+  OPENBILLING_AUTH_ISSUER_INTERNAL
+      Where the issuer is reached from here, such as http://idp.ns.svc:8080: its discovery document
+      and keys are read there and never from the public issuer; iss is still checked against
+      OPENBILLING_AUTH_ISSUER. https, or http to a loopback or cluster-local host. Not with
+      OPENBILLING_AUTH_JWKS_URL.
   OPENBILLING_AUTH_JWKS_URL
       The issuer's JWKS, instead of the one its discovery document names.
   OPENBILLING_AUTH_ROLES_CLAIM

@@ -137,6 +137,56 @@ pub fn jwks_uri(bytes: &[u8], issuer: &str) -> Option<Url> {
     checked_url(&discovery.jwks_uri)
 }
 
+/// The `jwks_uri` of the discovery document fetched from the internal address, moved to that address.
+///
+/// The document must name exactly `issuer` (the public one), and its `jwks_uri` must be a URL the verifier may fetch
+/// whose origin (scheme, host and port) is the public issuer's: anything else, a key set on another host, is
+/// refused and not followed. The result is the internal origin with the `jwks_uri`'s path and query.
+#[must_use]
+pub fn jwks_uri_internal(bytes: &[u8], issuer: &str, public: &Url, internal: &Url) -> Option<Url> {
+    let discovery: Discovery = serde_json::from_slice(bytes).ok()?;
+    if discovery.issuer != issuer {
+        return None;
+    }
+    let named = checked_url(&discovery.jwks_uri)?;
+    if named.origin() != public.origin() {
+        return None;
+    }
+    let mut moved = internal.clone();
+    moved.set_path(named.path());
+    moved.set_query(named.query());
+    Some(moved)
+}
+
+/// `raw` as the internal address of the issuer: `https`, or `http` to a loopback host or a cluster-local name
+/// (`<service>.<namespace>.svc`, `….svc.cluster.local`, or a single-label service name); no credentials, query or
+/// fragment.
+#[must_use]
+pub fn internal_url(raw: &str) -> Option<Url> {
+    let url = Url::parse(raw).ok()?;
+    let local = match url.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(url::Host::Domain(name)) => cluster_local(name),
+        None => false,
+    };
+    let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && local);
+    let clean = url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && !url.cannot_be_a_base();
+    (scheme_ok && clean).then_some(url)
+}
+
+fn cluster_local(name: &str) -> bool {
+    let named = |suffix: &str| {
+        name.strip_suffix(suffix)
+            .is_some_and(|rest| !rest.is_empty())
+    };
+    !name.is_empty() && (named(".svc") || named(".svc.cluster.local") || !name.contains('.'))
+}
+
 /// Where the discovery document of `issuer` is (OpenID Connect Discovery 1.0, section 4).
 #[must_use]
 pub fn discovery_url(issuer: &Url) -> Option<Url> {
@@ -209,6 +259,80 @@ mod tests {
             discovery_url(&issuer).unwrap().as_str(),
             "https://idp.example/realms/a/.well-known/openid-configuration"
         );
+    }
+
+    #[test]
+    fn the_internal_address_is_https_loopback_or_cluster_local() {
+        for good in [
+            "https://idp.example/realms/a",
+            "https://idp.internal.example:8443",
+            "http://another-idp.billing.svc:8080",
+            "http://another-idp.billing.svc.cluster.local:8080/realms/a",
+            "http://another-idp:8080",
+            "http://127.0.0.1:8080",
+            "http://localhost:8080",
+            "http://[::1]:8080",
+        ] {
+            assert!(internal_url(good).is_some(), "{good}");
+        }
+        for bad in [
+            "http://idp.example",
+            "http://idp.svc.example",
+            "http://.svc",
+            "http://evilsvc.example",
+            "http://10.0.0.1:8080",
+            "http://another-idp.billing.svc.cluster.local.example",
+            "https://user:pw@idp.example",
+            "http://u@another-idp:8080",
+            "https://idp.example/?a=b",
+            "https://idp.example/#f",
+            "ftp://another-idp",
+            "another-idp:8080",
+        ] {
+            assert!(internal_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_jwks_uri_moves_to_the_internal_origin_only_from_the_public_one() {
+        let public = Url::parse("https://id.example").unwrap();
+        let internal = Url::parse("http://idp.billing.svc:8080/").unwrap();
+        let document = |issuer: &str, uri: &str| {
+            serde_json::to_vec(&serde_json::json!({"issuer": issuer, "jwks_uri": uri})).unwrap()
+        };
+        let moved = jwks_uri_internal(
+            &document(
+                "https://id.example",
+                "https://id.example/realms/a/certs?x=1",
+            ),
+            "https://id.example",
+            &public,
+            &internal,
+        );
+        assert_eq!(
+            moved.unwrap().as_str(),
+            "http://idp.billing.svc:8080/realms/a/certs?x=1"
+        );
+        for (issuer, uri) in [
+            ("https://id.example/", "https://id.example/keys"),
+            ("https://other.example", "https://id.example/keys"),
+            ("https://id.example", "https://evil.example/keys"),
+            ("https://id.example", "https://id.example:8443/keys"),
+            ("https://id.example", "http://id.example/keys"),
+            ("https://id.example", "http://idp.billing.svc:8080/keys"),
+            ("https://id.example", "/keys"),
+        ] {
+            assert!(
+                jwks_uri_internal(
+                    &document(issuer, uri),
+                    "https://id.example",
+                    &public,
+                    &internal
+                )
+                .is_none(),
+                "{issuer} {uri}"
+            );
+        }
     }
 
     #[test]

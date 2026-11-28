@@ -21,6 +21,11 @@
 //! [`JwtConfig::stale_for`] more; after that, and before any key was ever read, a token is
 //! [`TokenRefusal::Unavailable`] (a `503`), never accepted.
 //!
+//! **An internal address** ([`JwtConfig::issuer_internal`], ADR 0003 amended 2026-11-28). When set, discovery and the
+//! JWKS are fetched from it and never from the public issuer; tokens are still checked against the public issuer
+//! (`iss` exact). The discovery document read there must name the public issuer, and its `jwks_uri` must have the
+//! public issuer's origin, which is replaced by the internal one (path and query kept); otherwise no keys are read.
+//!
 //! The signature is ring's, through a jsonwebtoken crypto provider of this crate's ([`provider`]); jsonwebtoken
 //! checks the claims. With the feature `test-issuer`, [`test_issuer`] is an issuer on a loopback port for tests.
 //!
@@ -131,6 +136,10 @@ pub struct JwtConfig {
     pub audience: String,
     /// The JWKS. `None`: the `jwks_uri` of the issuer's discovery document.
     pub jwks_url: Option<String>,
+    /// Where the issuer is reached from here, when that is not its public address: discovery and the JWKS are fetched
+    /// from it, never from `issuer`. `https`, or `http` to a loopback host or a cluster-local name. Not with
+    /// `jwks_url`. `iss` is still checked against `issuer`.
+    pub issuer_internal: Option<String>,
     /// The claim that holds the roles, as a dotted path into the claims (`roles`, `realm_access.roles`).
     pub roles_claim: String,
     /// How its values map to roles.
@@ -155,6 +164,7 @@ impl JwtConfig {
             issuer: issuer.into(),
             audience: audience.into(),
             jwks_url: None,
+            issuer_internal: None,
             roles_claim: "roles".to_owned(),
             roles: RoleMap::default(),
             refresh: Duration::from_secs(300),
@@ -177,6 +187,13 @@ pub enum SetupError {
     /// The JWKS URL is not an `https` URL (or `http` to a loopback host).
     #[error("the JWKS URL is not an https URL")]
     JwksUrl,
+    /// The internal issuer address is not `https`, or `http` to a loopback or cluster-local host, or carries
+    /// credentials, a query or a fragment.
+    #[error("the internal issuer URL is not accepted")]
+    IssuerInternal,
+    /// An internal issuer address and a JWKS URL were both given.
+    #[error("the internal issuer URL and the JWKS URL cannot be used together")]
+    InternalWithJwksUrl,
     /// The roles claim is not a dotted path of names.
     #[error("the roles claim is not a dotted path")]
     RolesClaim,
@@ -263,6 +280,7 @@ struct State {
 struct Inner {
     config: JwtConfig,
     issuer: Url,
+    internal: Option<Url>,
     claim_path: Vec<String>,
     http: reqwest::Client,
     state: RwLock<State>,
@@ -342,6 +360,13 @@ impl JwtVerifier {
             Some(raw) => Some(jwks::checked_url(raw).ok_or(SetupError::JwksUrl)?),
             None => None,
         };
+        let internal = match &config.issuer_internal {
+            Some(raw) => Some(jwks::internal_url(raw).ok_or(SetupError::IssuerInternal)?),
+            None => None,
+        };
+        if internal.is_some() && jwks_url.is_some() {
+            return Err(SetupError::InternalWithJwksUrl);
+        }
         let claim_path = claim_path(&config.roles_claim).ok_or(SetupError::RolesClaim)?;
         if !provider::install() {
             return Err(SetupError::Provider);
@@ -356,6 +381,7 @@ impl JwtVerifier {
         Ok(Self {
             inner: Arc::new(Inner {
                 issuer,
+                internal,
                 claim_path,
                 http,
                 state: RwLock::new(State {
@@ -492,9 +518,15 @@ impl JwtVerifier {
         let url = match &state.jwks_url {
             Some(url) => url.clone(),
             None => {
-                let discovery = jwks::discovery_url(&self.inner.issuer)?;
-                let document = self.get(discovery).await?;
-                let url = jwks::jwks_uri(&document, &self.inner.config.issuer)?;
+                let public = &self.inner.issuer;
+                let issuer = &self.inner.config.issuer;
+                let url = if let Some(internal) = &self.inner.internal {
+                    let document = self.get(jwks::discovery_url(internal)?).await?;
+                    jwks::jwks_uri_internal(&document, issuer, public, internal)?
+                } else {
+                    let document = self.get(jwks::discovery_url(public)?).await?;
+                    jwks::jwks_uri(&document, issuer)?
+                };
                 state.jwks_url = Some(url.clone());
                 url
             }
@@ -566,6 +598,20 @@ mod tests {
         let mut jwks = ok.clone();
         jwks.jwks_url = Some("http://idp.example/keys".to_owned());
         assert_eq!(JwtVerifier::new(jwks).err(), Some(SetupError::JwksUrl));
+        let mut internal = ok.clone();
+        internal.issuer_internal = Some("http://another-idp.billing.svc:8080".to_owned());
+        assert!(JwtVerifier::new(internal.clone()).is_ok());
+        internal.issuer_internal = Some("http://idp.example".to_owned());
+        assert_eq!(
+            JwtVerifier::new(internal.clone()).err(),
+            Some(SetupError::IssuerInternal)
+        );
+        internal.issuer_internal = Some("http://another-idp:8080".to_owned());
+        internal.jwks_url = Some("https://idp.example/keys".to_owned());
+        assert_eq!(
+            JwtVerifier::new(internal).err(),
+            Some(SetupError::InternalWithJwksUrl)
+        );
         let mut claim = ok;
         claim.roles_claim = "a b".to_owned();
         assert_eq!(JwtVerifier::new(claim).err(), Some(SetupError::RolesClaim));

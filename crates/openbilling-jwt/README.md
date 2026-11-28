@@ -44,11 +44,16 @@ to start if another provider was installed first.
 
 ## API
 
-`JwtConfig::new(issuer, audience)` with every other setting at its default (`jwks_url`, `roles_claim`, `roles`,
+`JwtConfig::new(issuer, audience)` with every other setting at its default (`jwks_url`, `issuer_internal`, `roles_claim`, `roles`,
 `refresh`, `stale_for`, `min_refetch`, `timeout`); `JwtVerifier::new(config)`, which fetches nothing;
 `JwtVerifier::check(token)`, the principal or a `JwtRefusal`; and the `TokenVerifier` impl, which maps `unavailable`
 to `TokenRefusal::Unavailable` and the rest to `Invalid`. `RoleMap::parse("value=operator,value=producer")`.
 `SetupError` and `JwtRefusal` carry a class (`Classify`).
+
+`issuer_internal` is an address to read discovery and the JWKS from instead of the public issuer (`https`, or `http` to a
+loopback or cluster-local host; no credentials, query or fragment; not with `jwks_url`). The discovery document read there
+must name the public issuer, and its `jwks_uri` must have the public issuer's origin, which is swapped for the internal
+one; any other is refused and no keys are read. Tokens are checked against the public issuer as before.
 
 The feature `test-issuer` adds `test_issuer::TestIssuer`, **test code** that no shipping binary enables: discovery
 and a JWKS on a loopback port, and tokens signed with a fresh `ES256` and `EdDSA` key or RFC 7515's published `RS256`

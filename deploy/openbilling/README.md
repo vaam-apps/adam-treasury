@@ -68,6 +68,7 @@ see [values.yaml](values.yaml)), plus:
 | `openbilling.database.key` | `uri` | Its key |
 | `openbilling.auth.issuer` | empty | The token issuer, exactly as `iss` names it (`https`, or `http` to a loopback address). Empty: every `/v1` call is a `401` |
 | `openbilling.auth.audience` | empty | The audience a token's `aud` must hold. Set with `issuer`, or neither |
+| `openbilling.auth.issuerInternal` | empty | Where the issuer is reached inside the cluster (`http://another-idp.<namespace>.svc:8080`): discovery and the keys are read there, never from the public `issuer`, which `iss` must still equal. `https`, or `http` to a loopback or cluster-local host. Not with `jwksUrl` |
 | `openbilling.auth.jwksUrl` | empty | The issuer's JWKS URL, in place of its discovery document |
 | `openbilling.auth.rolesClaim` | empty (`roles`) | The claim with the roles, a dotted path (`realm_access.roles`) |
 | `openbilling.auth.roleMap` | empty | `value=operator,value=producer`: the issuer's role values for openbilling's two roles |
@@ -106,7 +107,7 @@ render is CI's (*unverified*: no Helm was available when it was written).
 `prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator (its CRDs are the cluster's); `prometheusRule.labels` are added to the object for a Prometheus whose `ruleSelector` asks for some. Off by default. `alerts/` in this chart is a copy a chart can read, **generated** with the dashboards by `tools/dashboards/generate.sh` from `tools/dashboards/thresholds.toml`; a test and CI hold it equal. A deployer's own thresholds: `python3 tools/dashboards/alerts.py --thresholds mine.toml --out DIR`, then ship that file instead. The render is checked by `tests/check.sh` (`tests/values/alerts.yaml`; kubeconform on the vendored `PrometheusRule` schema).
 
 **Refused** (the render fails, naming the value): an empty `existingSecret` or `key`; an `otel.endpoint` that is not an http(s) URL or holds a credential, or, with the NetworkPolicy on, whose port no egress rule allows; an `auth.issuer` without an
-`auth.audience` or the reverse, `jwksUrl`, `rolesClaim` or `roleMap` without both, an issuer that is not `https` or
+`auth.audience` or the reverse, `issuerInternal`, `jwksUrl`, `rolesClaim` or `roleMap` without both, an `issuerInternal` that is not `https` or loopback or cluster-local `http`, or set with `jwksUrl`, an issuer that is not `https` or
 loopback `http`; in `openbilling.config`, a key other than `allowed`, `retention`, `vpay`, `payments` and `reconcile`, a `payments` key other than `unrecorded` or a value other than `refuse` and `credit`, a `reconcile` key other than its five, a span outside its range or not written like `15m`, `2h` or `7d`, a `batch` outside 1 to 1000, a `stop_after` not longer than `pending_after`, a `retention` key other than `margin`, a margin that is not days written like `90d` from `1d` to `3650d` (no leading zero), a timeout that is not `1s` to `1h` like `5m`, a check other than `debt_limit`, `balance` and `member_cap`, or
 a mode other than `at_or_above`, `above` and `never` (the binary refuses the same at start); an image tagged `latest`; a tag
 that is not a fixed version (`X.Y.Z`, a pre-release of one, or `sha-<7>`) without a digest; a digest that is not

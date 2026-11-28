@@ -74,7 +74,8 @@ edge-with-digest|$here/values/edge-with-digest.yaml|--require-digest
 otel|$here/values/otel.yaml|
 vpay-token|$here/values/vpay-token.yaml|
 payments|$here/values/payments.yaml|
-alerts|$here/values/alerts.yaml|"
+alerts|$here/values/alerts.yaml|
+auth-internal|$here/values/auth-internal.yaml|"
 
 printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
     set --
@@ -122,6 +123,19 @@ for name in OPENBILLING_AUTH_ISSUER OPENBILLING_AUTH_AUDIENCE; do
     ' "$work/defaults-auth.yaml" || die "the defaults set $name; they must leave it empty (RefuseAll)"
 done
 printf 'OPENBILLING_AUTH_ISSUER and OPENBILLING_AUTH_AUDIENCE are empty by default\n'
+
+step "the internal issuer address"
+# Unset by default (empty is unset to the binary); set, it is rendered beside the public issuer, which stays as given.
+env_of() { # RENDER NAME: the value line after `- name: NAME`
+    awk -v want="$2" '$0 ~ ("-[[:space:]]+name:[[:space:]]+" want "[[:space:]]*$") { getline line; print line; exit }' "$1"
+}
+env_of "$work/defaults-auth.yaml" OPENBILLING_AUTH_ISSUER_INTERNAL | grep -Eq 'value:[[:space:]]*""' \
+    || die "the defaults set OPENBILLING_AUTH_ISSUER_INTERNAL"
+env_of "$work/auth-internal.yaml" OPENBILLING_AUTH_ISSUER_INTERNAL | grep -Fq 'http://another-idp.identity.svc:8080' \
+    || die "auth-internal.yaml does not render OPENBILLING_AUTH_ISSUER_INTERNAL"
+env_of "$work/auth-internal.yaml" OPENBILLING_AUTH_ISSUER | grep -Fq 'https://id.example.com' \
+    || die "auth-internal.yaml changed OPENBILLING_AUTH_ISSUER"
+printf 'OPENBILLING_AUTH_ISSUER_INTERNAL is empty by default and rendered beside the public issuer when set\n'
 
 step "the configuration file"
 # config_of RENDER: the `config.yaml` of the render's ConfigMap, unindented.

@@ -89,7 +89,7 @@ Each key may be left out (`at_or_above`); every comparison is plain, so under `a
 refuses even with nothing used. `serve` prints the policy it runs with. The environment: `OPENBILLING_DATABASE_URL` or
 `OPENBILLING_DATABASE_URL_FILE` (never printed), `OPENBILLING_LISTEN` (default `127.0.0.1:8080`, this machine
 only), the token verifier's `OPENBILLING_AUTH_ISSUER` and `OPENBILLING_AUTH_AUDIENCE` (both or neither; neither:
-every `/v1` call is a `401`, and `serve` says so on start; an empty value is unset) with the optional `OPENBILLING_AUTH_JWKS_URL`,
+every `/v1` call is a `401`, and `serve` says so on start; an empty value is unset) with the optional `OPENBILLING_AUTH_ISSUER_INTERNAL` (where the issuer is reached in the cluster; its discovery and keys are read there, never from the public issuer, and `iss` is still the public one), `OPENBILLING_AUTH_JWKS_URL`,
 `OPENBILLING_AUTH_ROLES_CLAIM` and `OPENBILLING_AUTH_ROLE_MAP` ([`openbilling-jwt`](../../crates/openbilling-jwt/README.md)),
 and the vpay adapter's `OPENBILLING_VPAY_*` (all of them, or none: without them top-ups and webhooks answer `503`).
 The vpay token is either a file somebody else keeps fresh (`OPENBILLING_VPAY_TOKEN_FILE`) or minted by the service:

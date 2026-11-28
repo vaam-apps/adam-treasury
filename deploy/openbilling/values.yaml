@@ -29,6 +29,11 @@ openbilling:
     issuer: ""
     # -- The audience a token's `aud` must hold. OPENBILLING_AUTH_AUDIENCE.
     audience: ""
+    # -- Where the issuer is reached inside the cluster, such as `http://another-idp.<namespace>.svc:8080`: its
+    # discovery document and keys are read there and never from the public `issuer`, which `iss` must still equal.
+    # `https`, or `http` to a loopback or cluster-local host (`*.svc`, `*.svc.cluster.local`, a single label).
+    # Not with `jwksUrl`. OPENBILLING_AUTH_ISSUER_INTERNAL.
+    issuerInternal: ""
     # -- The issuer's JWKS URL, when its discovery document is not to be used. OPENBILLING_AUTH_JWKS_URL.
     jwksUrl: ""
     # -- The claim that holds the roles, a dotted path (`realm_access.roles` for Keycloak); empty is `roles`.
@@ -116,6 +121,7 @@ controllers:
           # render these empty and the service keeps refusing every /v1 call.
           OPENBILLING_AUTH_ISSUER: "{{ .Values.openbilling.auth.issuer }}"
           OPENBILLING_AUTH_AUDIENCE: "{{ .Values.openbilling.auth.audience }}"
+          OPENBILLING_AUTH_ISSUER_INTERNAL: "{{ .Values.openbilling.auth.issuerInternal }}"
           OPENBILLING_AUTH_JWKS_URL: "{{ .Values.openbilling.auth.jwksUrl }}"
           OPENBILLING_AUTH_ROLES_CLAIM: "{{ .Values.openbilling.auth.rolesClaim }}"
           OPENBILLING_AUTH_ROLE_MAP: "{{ .Values.openbilling.auth.roleMap }}"

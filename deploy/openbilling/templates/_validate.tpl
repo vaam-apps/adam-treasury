@@ -21,7 +21,7 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- fail "openbilling.auth.issuer: set it with openbilling.auth.audience, or set neither" -}}
   {{- end -}}
   {{- if not $issuer -}}
-    {{- range $name := list "jwksUrl" "rolesClaim" "roleMap" -}}
+    {{- range $name := list "issuerInternal" "jwksUrl" "rolesClaim" "roleMap" -}}
       {{- if trim (toString (dig $name "" $auth)) -}}
         {{- fail (printf "openbilling.auth.%s: needs openbilling.auth.issuer and openbilling.auth.audience" $name) -}}
       {{- end -}}
@@ -29,6 +29,18 @@ The refusals values cannot say. Each names the value to change. Run before the c
   {{- end -}}
   {{- if and $issuer (not (regexMatch "^https://|^http://(127\\.[0-9.]+|localhost|\\[::1\\])([:/]|$)" $issuer)) -}}
     {{- fail "openbilling.auth.issuer: https, or http to a loopback address" -}}
+  {{- end -}}
+  {{- $internal := trim (toString (dig "issuerInternal" "" $auth)) -}}
+  {{- if $internal -}}
+    {{- if not (regexMatch "^https://[^/?#@]+([/:]|$)|^http://([A-Za-z0-9-]+|[A-Za-z0-9.-]+\\.svc|[A-Za-z0-9.-]+\\.svc\\.cluster\\.local|127\\.[0-9.]+|\\[::1\\])(:[0-9]+)?(/|$)" $internal) -}}
+      {{- fail "openbilling.auth.issuerInternal: https, or http to a loopback or cluster-local host (*.svc, *.svc.cluster.local, a single-label name)" -}}
+    {{- end -}}
+    {{- if regexMatch "[?#@]" $internal -}}
+      {{- fail "openbilling.auth.issuerInternal: no credentials, query or fragment" -}}
+    {{- end -}}
+    {{- if trim (toString (dig "jwksUrl" "" $auth)) -}}
+      {{- fail "openbilling.auth.issuerInternal: not with openbilling.auth.jwksUrl" -}}
+    {{- end -}}
   {{- end -}}
 
   {{- /* The configuration file (OPENBILLING_CONFIG): what the binary takes, refused here as it refuses it at start.

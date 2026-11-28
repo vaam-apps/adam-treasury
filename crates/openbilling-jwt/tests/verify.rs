@@ -12,7 +12,7 @@ use openbilling_http::auth::{TokenRefusal, TokenVerifier};
 use openbilling_jwt::test_issuer::{
     AUDIENCE, KID_ES256, KID_RS256, Signer, TestIssuer, now_secs, rfc7515_a2, rfc8037_a4,
 };
-use openbilling_jwt::{JwtConfig, JwtRefusal, JwtVerifier, RoleMap, provider};
+use openbilling_jwt::{JwtConfig, JwtRefusal, JwtVerifier, RoleMap, SetupError, provider};
 use serde_json::{Value, json};
 
 fn config(issuer: &TestIssuer) -> JwtConfig {
@@ -311,6 +311,123 @@ async fn an_issuer_that_is_down_is_unavailable_never_accepted() {
     assert_eq!(verifier.check(&token).await, Err(JwtRefusal::Unavailable));
     // Every other refusal is a 401.
     assert_eq!(verifier.verify("junk").await, Err(TokenRefusal::Invalid));
+}
+
+const PUBLIC: &str = "https://id.public.example";
+
+/// A verifier for the public issuer whose keys are read from `issuer`, standing in for the in-cluster Service.
+fn internal(issuer: &TestIssuer) -> JwtVerifier {
+    let mut config = JwtConfig::new(PUBLIC, AUDIENCE);
+    config.issuer_internal = Some(issuer.issuer.clone());
+    JwtVerifier::new(config).unwrap()
+}
+
+fn public_token(issuer: &TestIssuer, iss: &str) -> String {
+    let claims = with(issuer.claims("owner-1", &["operator"]), "iss", json!(iss));
+    issuer.sign(Signer::Es256, &TestIssuer::header(Signer::Es256), &claims)
+}
+
+#[tokio::test]
+async fn keys_are_read_internally_and_tokens_are_checked_against_the_public_issuer() {
+    let issuer = TestIssuer::start().await;
+    // The document says what the public issuer says, with its public `jwks_uri`: only the internal address answers.
+    issuer.set_discovery(PUBLIC, &format!("{PUBLIC}/jwks"));
+    let verifier = internal(&issuer);
+    let principal = verifier
+        .check(&public_token(&issuer, PUBLIC))
+        .await
+        .unwrap();
+    assert_eq!(principal.sub, "owner-1");
+    assert_eq!(principal.roles, ["operator"]);
+    assert_eq!(
+        issuer.jwks_fetches(),
+        1,
+        "the keys came from the internal address"
+    );
+    // `iss` is still the public issuer's, exactly: the internal address is not an issuer.
+    for iss in [issuer.issuer.as_str(), "https://id.public.example/"] {
+        assert_eq!(
+            verifier.check(&public_token(&issuer, iss)).await,
+            Err(JwtRefusal::Issuer),
+            "{iss}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_discovery_document_that_names_another_issuer_gives_no_keys() {
+    let issuer = TestIssuer::start().await;
+    // The internal address answers as itself: not the public issuer.
+    let verifier = internal(&issuer);
+    assert_eq!(
+        verifier.check(&public_token(&issuer, PUBLIC)).await,
+        Err(JwtRefusal::Unavailable)
+    );
+    issuer.set_discovery("https://other.example", &format!("{PUBLIC}/jwks"));
+    assert_eq!(
+        verifier.check(&public_token(&issuer, PUBLIC)).await,
+        Err(JwtRefusal::Unavailable)
+    );
+    assert_eq!(issuer.jwks_fetches(), 0);
+}
+
+#[tokio::test]
+async fn a_jwks_uri_of_another_origin_is_not_followed() {
+    let issuer = TestIssuer::start().await;
+    for uri in [
+        "https://evil.example/jwks".to_owned(),
+        format!("{}/jwks", issuer.issuer),
+        "https://id.public.example:8443/jwks".to_owned(),
+    ] {
+        issuer.set_discovery(PUBLIC, &uri);
+        let verifier = internal(&issuer);
+        assert_eq!(
+            verifier.check(&public_token(&issuer, PUBLIC)).await,
+            Err(JwtRefusal::Unavailable),
+            "{uri}"
+        );
+    }
+    assert_eq!(issuer.jwks_fetches(), 0);
+}
+
+#[test]
+fn the_internal_address_follows_the_scheme_rules_and_excludes_a_jwks_url() {
+    let build = |internal: &str| {
+        let mut config = JwtConfig::new(PUBLIC, AUDIENCE);
+        config.issuer_internal = Some(internal.to_owned());
+        JwtVerifier::new(config)
+    };
+    for ok in [
+        "http://another-idp.billing.svc:8080",
+        "http://another-idp.billing.svc.cluster.local:8080",
+        "http://another-idp:8080",
+        "http://127.0.0.1:8080",
+        "https://idp.internal.example",
+    ] {
+        assert!(build(ok).is_ok(), "{ok}");
+    }
+    for bad in [
+        "http://idp.public.example",
+        "http://10.0.0.1:8080",
+        "https://user:pw@idp.internal.example",
+        "https://idp.internal.example?a=b",
+        "https://idp.internal.example#f",
+        "not a url",
+        "",
+    ] {
+        assert_eq!(build(bad).err(), Some(SetupError::IssuerInternal), "{bad}");
+    }
+    // The public issuer keeps its rule: `http` only to a loopback host.
+    let mut plain = JwtConfig::new("http://another-idp:8080", AUDIENCE);
+    plain.issuer_internal = Some("http://another-idp:8080".to_owned());
+    assert_eq!(JwtVerifier::new(plain).err(), Some(SetupError::Issuer));
+    let mut both = JwtConfig::new(PUBLIC, AUDIENCE);
+    both.issuer_internal = Some("http://another-idp:8080".to_owned());
+    both.jwks_url = Some(format!("{PUBLIC}/keys"));
+    assert_eq!(
+        JwtVerifier::new(both).err(),
+        Some(SetupError::InternalWithJwksUrl)
+    );
 }
 
 #[test]
