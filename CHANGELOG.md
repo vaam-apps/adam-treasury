@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.7.0...v0.7.1) (2026-11-28)
+
+
+### Documentation
+
+* openbilling-sdk is on crates.io, and trusted publishing is configured ([#45](https://github.com/vaam-apps/openbilling-rs/issues/45)) ([7e288b5](https://github.com/vaam-apps/openbilling-rs/commit/7e288b542b642f97b3f632eaa129cee9ffe320f8))
+
 ## [0.7.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.6.0...v0.7.0) (2026-11-28)
 
 
