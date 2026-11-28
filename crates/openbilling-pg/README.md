@@ -40,7 +40,20 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
 ## API
 
 - `PgStore::connect(url)` and `connect_with(options, max_connections)` open a pool and check the server version;
-  `migrate()` applies `migrator()`; `server_version_num()`, `ping()`, `pool()`, `close()`.
+  `connect_pooled(url, direct_url, PoolSettings)` (and `connect_pooled_options` with parsed options) opens the pool with
+  every setting of [ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md) and, with a direct
+  URL, a second small pool (at most four connections) for what needs a session. `PoolSettings` holds `max_connections`
+  (10), `min_connections` (0), `acquire_timeout` (5 s), `idle_timeout` (10 min, `None` is never), `max_lifetime` (30 min,
+  `None` is never) and `statement_timeout` (`None`: none); `Default` is the old behaviour. `migrate()` applies
+  `migrator()` **on the direct pool**; `server_version_num()`, `ping()`, `pool()`, `direct_pool()` (the same pool as
+  `pool()` when no direct URL was given), `statement_timeout()`, `close()`. No startup option is sent (sqlx's
+  `extra_float_digits` is turned off, because PgBouncer refuses it), so the pooled URL can be a PgBouncer in transaction
+  mode, 1.21 or later with `max_prepared_statements` above 0 (sqlx keeps its default cache of 100 named statements;
+  *verified 2026-11-28*, PgBouncer 1.26.1).
+- **A statement timeout** (`PoolSettings::statement_timeout`) is `SET LOCAL`: `src/timed.rs` is an `sqlx::Executor` over
+  the pooled pool that runs each statement of `PgLedger` in a transaction whose first statement is
+  `set_config('statement_timeout', '<n>ms', true)`; with none, a statement runs as before, with no transaction. The
+  retention run and the listener are not wrapped (they use the direct pool).
 - `migrator()`: the ten migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
   `BEGIN ATOMIC` body is split on `;`.
 - `PgLedger::new(&store, LedgerSettings)` implements `openbilling_core::LedgerStore` and `openbilling_core::PriceBook`.
@@ -62,7 +75,8 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
 - `PgLedger` implements `openbilling_core::TopUpLedger` (ADR 0003, amended 2026-11-28): `record_top_up`, `settle_top_up`, `claim_expiring_top_ups`, `expire_top_up`, `resolve_top_up` (counted in `openbilling.topups.resolved` by `outcome` and `result`, logged with the resolution, the field and `replayed` only), `expire_stale_top_ups` (the backstop, `ob_expire_pending_top_ups($stop_after, $batch, $last_read_for)`: at `stop_after + last_read_for` and only when `last_read_at >= created_at + stop_after`, a last read attempted) and `claim_pending_top_ups` each call one function of `…top_ups.sql`. `LedgerSettings::unrecorded_top_ups` (default `Refuse`, the deployer's `payments.unrecorded`) is passed to `ob_settle_top_up` as an argument. A mismatch is counted once, here, only when the call marked it (`o_marked`), in `openbilling.payments.mismatches` (the field is the label) and logged as a warning with the field and the class, never a value.
 - `PgLedger::wakeup()` returns a `Wakeup` listening on `NOTIFY_CHANNEL`; `wait(poll)` answers `Woken::Notified` or
   `Woken::Polled`. Intake notifies after it commits, at most once per interval; a notification carries no data. The
-  listener needs a direct session, not a pooler in transaction mode.
+  listener is a connection of the direct pool: `LISTEN` does not work behind a pooler in transaction mode. The retention run takes
+  its session advisory lock on a direct connection too.
 - `sqlstate::{LEDGER_SQLSTATES, RULES_DECIDED_IN_RUST, meaning_of, Meaning, Names}`: the map, and what a DETAIL names (events or a position in a price list).
 
 Errors carry a class (`openbilling_core::Classify`): a network failure, a pool timeout or a SQLSTATE of class `08`,
@@ -85,6 +99,8 @@ cannot build two semver-compatible versions of one crate. Move them together.
 |---|---|
 | Unit tests in `src/` (error classes, every SQLSTATE's meaning, the table and the migrations naming the same codes, DETAIL parsing of events and of positions, a malformed URL, the YAML parser's lines and refusals, a refusal that quotes nothing of the list) | nothing |
 | `tests/connect.rs` (connect, the server version, ping, close) | `OPENBILLING_TEST_DATABASE_URL`, a PostgreSQL 19 or later |
+| `tests/pool_settings.rs` (the defaults, every setting reaching the pool, a direct URL making a pool of its own, a bad direct URL failing the start without quoting it) and `src/timed.rs`'s tests (the timeout cancels a slow statement with `57014`, is seen inside and gone from the connection after, with none nothing is cut short) | the same |
+| `tests/pooler.rs`: the ledger and retention conformance suites, and `LISTEN` and the retention lock, with the pooled URL through a PgBouncer in transaction mode, the direct URL on the server and a statement timeout | the same, and `OPENBILLING_TEST_POOLER_URL`, a PgBouncer 1.21 or later (`pool_mode = transaction`, `max_prepared_statements` above 0; any database name passes through); skips without it, fails instead under `OPENBILLING_TEST_REQUIRE_POOLER=1` (CI sets it) |
 | `tests/ledger.rs`: the whole conformance suite of `openbilling-testkit`, 27 cases, each on a fresh database | the same, and a user that may create databases |
 | `tests/price_book.rs`: the price book's conformance suite, 9 cases, each on a fresh database | the same |
 | `tests/top_ups.rs`: the top-up conformance suite, 6 cases (and 2 of its own, below), each on a fresh database (recorded once and other terms refused; every field that differs credits nothing and stays refused; the unrecorded policy both ways; the recorded terms credited once by eight settles at once; canceled is final; claims respect the three windows and the limit and are disjoint under concurrency), and what only PostgreSQL shows: a claim skips a row another connection holds locked and still fills its limit; an unrecorded payment is kept as a mismatched row; the table refuses a change of terms, a delete, a truncate and a second final state (`OB901`) | the same |

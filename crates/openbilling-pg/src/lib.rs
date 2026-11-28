@@ -22,6 +22,7 @@ use sqlx::{PgPool, SqlSafeStr};
 mod ledger;
 mod price_list;
 pub mod sqlstate;
+mod timed;
 
 pub use ledger::{LedgerSettings, NOTIFY_CHANNEL, PgLedger, QueueStats, Wakeup, Woken};
 
@@ -116,19 +117,73 @@ pub fn migrator() -> Migrator {
     )
 }
 
-/// How long [`PgStore::connect`] and every query wait for a free connection.
-const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long [`PgStore::connect`] and every query wait for a free connection, unless [`PoolSettings`] says otherwise.
+pub const DEFAULT_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How many connections [`PgStore::connect`] opens at most.
+/// How many connections [`PgStore::connect`] opens at most, unless [`PoolSettings`] says otherwise.
 pub const DEFAULT_MAX_CONNECTIONS: u32 = 10;
+
+/// An idle connection above the minimum is closed after this, unless [`PoolSettings`] says otherwise (sqlx's own default).
+pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
+/// A connection is replaced after this, unless [`PoolSettings`] says otherwise (sqlx's own default).
+pub const DEFAULT_MAX_LIFETIME: Duration = Duration::from_secs(30 * 60);
+
+/// How many connections the direct pool opens at most: the listener, a retention run and a migration.
+const DIRECT_MAX_CONNECTIONS: u32 = 4;
 
 /// The oldest server the store accepts, as `server_version_num`: PostgreSQL 19.0.
 pub const MIN_SERVER_VERSION_NUM: i32 = 190_000;
 
-/// A pool of connections to one PostgreSQL database.
+/// How the pool behaves (ADR 0010). [`Default`] is what the store did before the settings existed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoolSettings {
+    /// The most connections the pool holds (at least 1).
+    pub max_connections: u32,
+    /// The connections kept open when idle (at most `max_connections`).
+    pub min_connections: u32,
+    /// How long a request waits for a connection before it fails (more than zero).
+    pub acquire_timeout: Duration,
+    /// An idle connection above `min_connections` is closed after this; `None`: never.
+    pub idle_timeout: Option<Duration>,
+    /// A connection is replaced after this; `None`: never.
+    pub max_lifetime: Option<Duration>,
+    /// Each statement of the ledger runs under this `statement_timeout`, set `LOCAL` to its transaction; `None`: none.
+    pub statement_timeout: Option<Duration>,
+}
+
+impl Default for PoolSettings {
+    fn default() -> Self {
+        Self {
+            max_connections: DEFAULT_MAX_CONNECTIONS,
+            min_connections: 0,
+            acquire_timeout: DEFAULT_ACQUIRE_TIMEOUT,
+            idle_timeout: Some(DEFAULT_IDLE_TIMEOUT),
+            max_lifetime: Some(DEFAULT_MAX_LIFETIME),
+            statement_timeout: None,
+        }
+    }
+}
+
+impl PoolSettings {
+    fn options(&self) -> PgPoolOptions {
+        PgPoolOptions::new()
+            .acquire_timeout(self.acquire_timeout)
+            .max_connections(self.max_connections)
+            .min_connections(self.min_connections)
+            .idle_timeout(self.idle_timeout)
+            .max_lifetime(self.max_lifetime)
+    }
+}
+
+/// The pools of one PostgreSQL database: the pooled one, for requests and short transactions, and the direct one, for
+/// what a transaction-mode pooler cannot carry (migrations, session advisory locks, `LISTEN`). With no direct URL the
+/// direct pool is the pooled one.
 #[derive(Clone, Debug)]
 pub struct PgStore {
     pool: PgPool,
+    direct: PgPool,
+    statement_timeout: Option<Duration>,
 }
 
 impl PgStore {
@@ -141,8 +196,7 @@ impl PgStore {
     ///   holds the URL, which can carry a password.
     /// - [`Error::UnsupportedServer`] when the server is older than PostgreSQL 19. The pool is closed.
     pub async fn connect(url: &str) -> Result<Self, Error> {
-        let options: PgConnectOptions = url.parse().map_err(Error::Connect)?;
-        Self::connect_with(options, DEFAULT_MAX_CONNECTIONS).await
+        Self::connect_pooled(url, None, PoolSettings::default()).await
     }
 
     /// [`PgStore::connect`] with parsed options and a pool of at most `max_connections`.
@@ -154,17 +208,88 @@ impl PgStore {
         options: PgConnectOptions,
         max_connections: u32,
     ) -> Result<Self, Error> {
-        let pool = PgPoolOptions::new()
-            .acquire_timeout(ACQUIRE_TIMEOUT)
-            .max_connections(max_connections)
+        let settings = PoolSettings {
+            max_connections,
+            ..PoolSettings::default()
+        };
+        Self::connect_options(options, None, settings).await
+    }
+
+    /// [`PgStore::connect`] with the pool's settings and, optionally, the URL of the database itself for migrations,
+    /// session advisory locks and `LISTEN` (`direct_url`; absent, `url` serves them too, and must then be no
+    /// transaction-mode pooler).
+    ///
+    /// # Errors
+    ///
+    /// As [`PgStore::connect`], for either URL.
+    pub async fn connect_pooled(
+        url: &str,
+        direct_url: Option<&str>,
+        settings: PoolSettings,
+    ) -> Result<Self, Error> {
+        let options: PgConnectOptions = url.parse().map_err(Error::Connect)?;
+        let direct = direct_url
+            .map(str::parse::<PgConnectOptions>)
+            .transpose()
+            .map_err(Error::Connect)?;
+        Self::connect_options(options, direct, settings).await
+    }
+
+    /// [`PgStore::connect_pooled`] with parsed options.
+    ///
+    /// # Errors
+    ///
+    /// As [`PgStore::connect`], for either.
+    pub async fn connect_pooled_options(
+        options: PgConnectOptions,
+        direct: Option<PgConnectOptions>,
+        settings: PoolSettings,
+    ) -> Result<Self, Error> {
+        Self::connect_options(options, direct, settings).await
+    }
+
+    async fn connect_options(
+        options: PgConnectOptions,
+        direct: Option<PgConnectOptions>,
+        settings: PoolSettings,
+    ) -> Result<Self, Error> {
+        // No `extra_float_digits` startup parameter: PgBouncer refuses it unless told to ignore it, and PostgreSQL 12
+        // and later (19 is the minimum) already send floats at full precision. The only other startup parameters sqlx
+        // sends (`DateStyle`, `client_encoding`, `TimeZone`) are the ones PgBouncer tracks by default (*verified
+        // 2026-11-28*, PgBouncer 1.26.1 against sqlx-postgres 0.9.0).
+        let options = options.extra_float_digits(None);
+        let direct = direct.map(|options| options.extra_float_digits(None));
+        let pool = settings
+            .options()
             .connect_with(options)
             .await
             .map_err(Error::Connect)?;
-        let store = Self { pool };
-        let version = store.server_version_num().await?;
-        if version < MIN_SERVER_VERSION_NUM {
-            store.close().await;
-            return Err(Error::UnsupportedServer { version });
+        let direct = match direct {
+            None => pool.clone(),
+            Some(options) => match PgPoolOptions::new()
+                .acquire_timeout(settings.acquire_timeout)
+                .max_connections(DIRECT_MAX_CONNECTIONS)
+                .connect_with(options)
+                .await
+            {
+                Ok(direct) => direct,
+                Err(error) => {
+                    pool.close().await;
+                    return Err(Error::Connect(error));
+                }
+            },
+        };
+        let store = Self {
+            pool,
+            direct,
+            statement_timeout: settings.statement_timeout,
+        };
+        for pool in [&store.pool, &store.direct] {
+            let version = server_version_num(pool).await?;
+            if version < MIN_SERVER_VERSION_NUM {
+                store.clone().close().await;
+                return Err(Error::UnsupportedServer { version });
+            }
         }
         Ok(store)
     }
@@ -175,10 +300,7 @@ impl PgStore {
     ///
     /// [`Error::Query`] when the database does not answer.
     pub async fn server_version_num(&self) -> Result<i32, Error> {
-        sqlx::query_scalar("SELECT current_setting('server_version_num')::integer")
-            .fetch_one(&self.pool)
-            .await
-            .map_err(Error::Query)
+        server_version_num(&self.pool).await
     }
 
     /// Runs `SELECT 1` on a connection of the pool.
@@ -198,13 +320,14 @@ impl PgStore {
         }
     }
 
-    /// Applies the migrations not applied yet ([`migrator`]).
+    /// Applies the migrations not applied yet ([`migrator`]), on the direct pool: the migrator takes a session advisory
+    /// lock, which a transaction-mode pooler would hand to another client.
     ///
     /// # Errors
     ///
     /// [`Error::Migrate`] when a migration fails or one applied earlier was changed.
     pub async fn migrate(&self) -> Result<(), Error> {
-        migrator().run(&self.pool).await.map_err(Error::Migrate)
+        migrator().run(&self.direct).await.map_err(Error::Migrate)
     }
 
     /// The pool.
@@ -213,10 +336,31 @@ impl PgStore {
         &self.pool
     }
 
-    /// Closes every connection of the pool and waits for them to close.
+    /// The direct pool: the database itself, for session state. The same pool as [`PgStore::pool`] when no direct URL
+    /// was given.
+    #[must_use]
+    pub const fn direct_pool(&self) -> &PgPool {
+        &self.direct
+    }
+
+    /// The `statement_timeout` each statement of the ledger runs under, if any.
+    #[must_use]
+    pub const fn statement_timeout(&self) -> Option<Duration> {
+        self.statement_timeout
+    }
+
+    /// Closes every connection of both pools and waits for them to close.
     pub async fn close(self) {
+        self.direct.close().await;
         self.pool.close().await;
     }
+}
+
+async fn server_version_num(pool: &PgPool) -> Result<i32, Error> {
+    sqlx::query_scalar("SELECT current_setting('server_version_num')::integer")
+        .fetch_one(pool)
+        .await
+        .map_err(Error::Query)
 }
 
 /// The errors of `openbilling-pg`.

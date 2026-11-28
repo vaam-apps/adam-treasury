@@ -70,6 +70,10 @@ jobs:
       OPENBILLING_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
       # The database tests fail instead of skipping, so a missing database cannot pass CI.
       OPENBILLING_TEST_REQUIRE_DB: "1"
+      # PgBouncer in transaction mode in front of that PostgreSQL (the step below): the store's pooler tests and the
+      # end-to-end pooler scenario (ADR 0010) fail instead of skipping.
+      OPENBILLING_TEST_POOLER_URL: postgres://postgres@127.0.0.1:6432/postgres
+      OPENBILLING_TEST_REQUIRE_POOLER: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,6 +82,40 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # PgBouncer from Ubuntu 24.04's archive (1.22 or later: `max_prepared_statements`, which sqlx's named prepared
+      # statements need, arrived in 1.21), in transaction mode, in front of the job's PostgreSQL. Any database name passes
+      # through, so each test's fresh database does. The version is printed, and the step fails below 1.21.
+      - name: PgBouncer in transaction mode
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pgbouncer
+          pgbouncer --version
+          version=$(pgbouncer --version | sed -n 's/^PgBouncer \([0-9]*\.[0-9]*\).*/\1/p' | head -1)
+          [ "$(printf '%s\n1.21\n' "$version" | sort -V | head -1)" = 1.21 ] || { echo "::error::PgBouncer $version is older than 1.21"; exit 1; }
+          sudo systemctl stop pgbouncer 2>/dev/null || true
+          dir="$RUNNER_TEMP/pgbouncer"
+          mkdir -p "$dir"
+          printf '"postgres" ""\n' > "$dir/userlist.txt"
+          cat > "$dir/pgbouncer.ini" <<EOF
+          [databases]
+          * = host=127.0.0.1 port=5432
+          [pgbouncer]
+          listen_addr = 127.0.0.1
+          listen_port = 6432
+          auth_type = trust
+          auth_file = $dir/userlist.txt
+          pool_mode = transaction
+          max_prepared_statements = 200
+          max_client_conn = 1000
+          default_pool_size = 5
+          max_db_connections = 40
+          unix_socket_dir =
+          logfile = $dir/pgbouncer.log
+          pidfile = $dir/pgbouncer.pid
+          EOF
+          pgbouncer -d "$dir/pgbouncer.ini"
+          for _ in $(seq 1 30); do pg_isready -h 127.0.0.1 -p 6432 && break; sleep 1; done
+          pg_isready -h 127.0.0.1 -p 6432
       - run: cargo test --workspace --locked --exclude openbilling
       # The service binary's tests apart, so the end-to-end suite (`e2e/`, the `openbilling` package's `e2e`
       # target) is a step of its own in the log: the real `openbilling serve` as a process against this job's

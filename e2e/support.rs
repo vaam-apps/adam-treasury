@@ -251,6 +251,8 @@ pub struct Deployment {
     http: reqwest::Client,
     next_key: AtomicU32,
     _slots: SemaphorePermit<'static>,
+    /// The configuration file of a deployment that has one of its own, removed on drop.
+    _config: Option<TempDir>,
 }
 
 impl Deployment {
@@ -281,6 +283,58 @@ impl Deployment {
             http: client(),
             next_key: AtomicU32::new(0),
             _slots: slots,
+            _config: None,
+        })
+    }
+
+    /// A fresh database and one service that reaches it through the PgBouncer `OPENBILLING_TEST_POOLER_URL` names (in
+    /// transaction mode, in front of the same server): the pooled URL for requests, the database's own for the
+    /// migrations, the advisory lock and `LISTEN`, and a pool and a statement timeout set in the configuration file
+    /// (ADR 0010). `None` to skip.
+    pub async fn start_behind_pooler() -> Option<Self> {
+        let admin = database_url()?;
+        let pooler = match std::env::var("OPENBILLING_TEST_POOLER_URL") {
+            Ok(url) if !url.trim().is_empty() => url,
+            _ => {
+                let required =
+                    std::env::var("OPENBILLING_TEST_REQUIRE_POOLER").is_ok_and(|v| v == "1");
+                assert!(
+                    !required,
+                    "OPENBILLING_TEST_REQUIRE_POOLER=1 but OPENBILLING_TEST_POOLER_URL is unset"
+                );
+                eprintln!("skipped: OPENBILLING_TEST_POOLER_URL is unset");
+                return None;
+            }
+        };
+        let slots = SLOTS.acquire_many(1).await.unwrap();
+        let issuer = TestIssuer::start().await;
+        let direct = fresh_database(&admin).await;
+        let mut pooled = url::Url::parse(&pooler).unwrap();
+        pooled.set_path(url::Url::parse(&direct).unwrap().path());
+        let config = TempDir::new();
+        let file = config.path().join("config.yaml");
+        std::fs::write(
+            &file,
+            "database:\n  pool:\n    maxConnections: 6\n    minConnections: 1\n    acquireTimeoutMs: 8000\n    \
+             idleTimeoutMs: 0\n    maxLifetimeMs: 600000\n  statementTimeoutMs: 20000\n",
+        )
+        .unwrap();
+        let extra = vec![
+            ("OPENBILLING_DATABASE_DIRECT_URL".to_owned(), direct.clone()),
+            (
+                "OPENBILLING_CONFIG".to_owned(),
+                file.to_str().unwrap().to_owned(),
+            ),
+        ];
+        let service = Service::start(pooled.as_str(), &issuer, &extra).await;
+        Some(Self {
+            issuer,
+            database_url: direct,
+            services: vec![service],
+            http: client(),
+            next_key: AtomicU32::new(0),
+            _slots: slots,
+            _config: Some(config),
         })
     }
 

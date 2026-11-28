@@ -1,0 +1,6 @@
+# expect: openbilling.config.database.pool.max: not a key
+openbilling:
+  config:
+    database:
+      pool:
+        max: 4

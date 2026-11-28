@@ -1,0 +1,6 @@
+# expect: openbilling.config.database.pool.idleTimeoutMs: a whole number
+openbilling:
+  config:
+    database:
+      pool:
+        idleTimeoutMs: 1.5

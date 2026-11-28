@@ -9,6 +9,15 @@ The refusals values cannot say. Each names the value to change. Run before the c
   {{- if not (dig "key" "" $database) -}}
     {{- fail "openbilling.database.key: name the key of that Secret that holds the URL" -}}
   {{- end -}}
+  {{- /* The direct URL (ADR 0010): optional, from a key of a Secret that already exists; never the pooled URL itself. */ -}}
+  {{- $directKey := toString (dig "directKey" "" $database) -}}
+  {{- $directSecret := toString (dig "directExistingSecret" "" $database) -}}
+  {{- if and $directSecret (not $directKey) -}}
+    {{- fail "openbilling.database.directKey: name the key that holds the direct URL, or leave directExistingSecret empty" -}}
+  {{- end -}}
+  {{- if and $directKey (eq (default (dig "existingSecret" "" $database) $directSecret) (dig "existingSecret" "" $database)) (eq $directKey (dig "key" "" $database)) -}}
+    {{- fail "openbilling.database.directKey: the direct URL is never the pooled one; name another key or another Secret" -}}
+  {{- end -}}
 
   {{- /* The token verifier: the issuer and the audience together, or neither (as the binary refuses at start). */ -}}
   {{- $auth := dig "auth" dict (.Values.openbilling | default dict) -}}
@@ -47,11 +56,11 @@ The refusals values cannot say. Each names the value to change. Run before the c
   The file holds policy only; secrets and endpoints are environment variables. */ -}}
   {{- $config := dig "config" dict (.Values.openbilling | default dict) -}}
   {{- if not (kindIs "map" $config) -}}
-    {{- fail "openbilling.config: a map; it holds `allowed`, `retention`, `vpay`, `payments` and `reconcile`" -}}
+    {{- fail "openbilling.config: a map; it holds `allowed`, `database`, `retention`, `vpay`, `payments` and `reconcile`" -}}
   {{- end -}}
   {{- range $key, $_ := $config -}}
-    {{- if not (has $key (list "allowed" "retention" "vpay" "payments" "reconcile")) -}}
-      {{- fail (printf "openbilling.config.%s: not a key of the configuration file, which holds `allowed`, `retention`, `vpay`, `payments` and `reconcile`; secrets and endpoints are environment variables" $key) -}}
+    {{- if not (has $key (list "allowed" "database" "retention" "vpay" "payments" "reconcile")) -}}
+      {{- fail (printf "openbilling.config.%s: not a key of the configuration file, which holds `allowed`, `database`, `retention`, `vpay`, `payments` and `reconcile`; secrets and endpoints are environment variables" $key) -}}
     {{- end -}}
   {{- end -}}
   {{- $allowed := dig "allowed" dict $config -}}
@@ -184,6 +193,46 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- else -}}
       {{- fail (printf "openbilling.config.vpay.token.%s: not a key; the keys are audience, scope, refresh_skew_secs, retries and retry_backoff_ms" $key) -}}
     {{- end -}}
+  {{- end -}}
+
+  {{- /* database: the pool and the statement timeout (ADR 0010). The URLs are never here: they are secrets. */ -}}
+  {{- $dbConfig := dig "database" dict $config -}}
+  {{- if not (kindIs "map" $dbConfig) -}}
+    {{- fail "openbilling.config.database: a map of pool and statementTimeoutMs" -}}
+  {{- end -}}
+  {{- range $key, $_ := $dbConfig -}}
+    {{- if not (has $key (list "pool" "statementTimeoutMs")) -}}
+      {{- fail (printf "openbilling.config.database.%s: not a key; the keys are pool and statementTimeoutMs (the URLs are environment variables)" $key) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if hasKey $dbConfig "statementTimeoutMs" -}}
+    {{- $value := get $dbConfig "statementTimeoutMs" -}}
+    {{- if not (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value)) -}}
+      {{- fail "openbilling.config.database.statementTimeoutMs: a whole number of milliseconds from 0 (none) to 86400000" -}}
+    {{- end -}}
+    {{- if or (lt (float64 $value) 0.0) (gt (float64 $value) 86400000.0) (ne (float64 $value) (floor (float64 $value))) -}}
+      {{- fail "openbilling.config.database.statementTimeoutMs: a whole number of milliseconds from 0 (none) to 86400000" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $pool := dig "pool" dict $dbConfig -}}
+  {{- if not (kindIs "map" $pool) -}}
+    {{- fail "openbilling.config.database.pool: a map of maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs and maxLifetimeMs" -}}
+  {{- end -}}
+  {{- $poolRanges := dict "maxConnections" (list 1 1000 "from 1 to 1000") "minConnections" (list 0 1000 "from 0 to maxConnections") "acquireTimeoutMs" (list 1 3600000 "of milliseconds from 1 to 3600000") "idleTimeoutMs" (list 0 604800000 "of milliseconds from 0 (never) to 604800000") "maxLifetimeMs" (list 0 604800000 "of milliseconds from 0 (never) to 604800000") -}}
+  {{- range $key, $value := $pool -}}
+    {{- if not (hasKey $poolRanges $key) -}}
+      {{- fail (printf "openbilling.config.database.pool.%s: not a key; the keys are maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs and maxLifetimeMs" $key) -}}
+    {{- end -}}
+    {{- $range := get $poolRanges $key -}}
+    {{- if not (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value)) -}}
+      {{- fail (printf "openbilling.config.database.pool.%s: a whole number %s" $key (index $range 2)) -}}
+    {{- end -}}
+    {{- if or (lt (float64 $value) (float64 (index $range 0))) (gt (float64 $value) (float64 (index $range 1))) (ne (float64 $value) (floor (float64 $value))) -}}
+      {{- fail (printf "openbilling.config.database.pool.%s: a whole number %s" $key (index $range 2)) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if gt (int (dig "minConnections" 0 $pool)) (int (dig "maxConnections" 10 $pool)) -}}
+    {{- fail "openbilling.config.database.pool.minConnections: from 0 to maxConnections (10 when maxConnections is left out)" -}}
   {{- end -}}
 
   {{- $otel := dig "otel" dict (.Values.openbilling | default dict) -}}

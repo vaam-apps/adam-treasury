@@ -7,8 +7,11 @@
 //! neither overrides the other: a key the file does not know, such as a database URL, is refused, and the policy has
 //! no variable. With no file, the policy is its default.
 //!
-//! The database URL can carry a password: it is read from `OPENBILLING_DATABASE_URL` or from the file
-//! `OPENBILLING_DATABASE_URL_FILE` names, and no message, `Debug` or error ever holds it.
+//! The database URLs can carry a password: each is read from its variable or from the file its `_FILE` variable names,
+//! and no message, `Debug` or error ever holds one. `OPENBILLING_DATABASE_URL` is the pooled URL (requests and short
+//! transactions; it may be a PgBouncer or CNPG pooler in transaction mode). `OPENBILLING_DATABASE_DIRECT_URL` is the
+//! database itself, for what a transaction-mode pooler cannot carry (migrations, the retention job's session advisory
+//! lock, `LISTEN`); left out, the first serves both. The pool's tunables are the file's `database` (ADR 0010).
 //!
 //! The file, all of it optional (the owner's decision of 2026-11-27: the service reports, and the deployer decides
 //! how `getAllowed` judges):
@@ -23,6 +26,14 @@
 //!   timeout: 5m               # the longest a run waits for a lock (a detach waits for every transaction on the table); 1s to 1h
 //! payments:
 //!   unrecorded: refuse        # a succeeded payment no top-up was recorded for: refuse (the default) or credit it as before
+//! database:                 # the pool (ADR 0010); the URLs are environment variables, never here
+//!   pool:
+//!     maxConnections: 10      # the pool's upper bound; 1 to 1000
+//!     minConnections: 0       # connections kept open when idle; 0 to maxConnections
+//!     acquireTimeoutMs: 5000  # how long a request waits for a connection; 1 to 3600000
+//!     idleTimeoutMs: 600000   # an idle connection above minConnections is closed after this; 0 is never, else up to 604800000
+//!     maxLifetimeMs: 1800000  # a connection is replaced after this; 0 is never, else up to 604800000
+//!   statementTimeoutMs: 0     # each statement of the ledger, as SET LOCAL in its transaction; 0 is none, else up to 86400000
 //! reconcile:                  # reading back the pending top-ups whose webhook did not come (only with a payment provider)
 //!   pending_after: 15m        # a top-up is not read before it is this old; 1s to 7d
 //!   read_again_after: 15m     # read again after this long while still pending; 1s to 1d
@@ -56,6 +67,7 @@ use openbilling_core::{
     AllowedPolicy, CurrencyCode, ReconcileSettings, RefuseWhen, RetentionMargin, UnrecordedTopUps,
 };
 use openbilling_jwt::{JwtConfig, RoleMap};
+use openbilling_pg::PoolSettings;
 use openbilling_vpay::{
     ClientCredentials, Credential, CurrencyUnit, KeySource, VpayConfig, WebhookSecret, webhook,
 };
@@ -82,6 +94,10 @@ impl fmt::Debug for DatabaseUrl {
 #[derive(Debug)]
 pub struct Settings {
     pub database_url: DatabaseUrl,
+    /// The database itself, for migrations, session advisory locks and `LISTEN`; `None`: `database_url` serves them.
+    pub database_direct_url: Option<DatabaseUrl>,
+    /// The pool and the statement timeout: the configuration file's `database`, or the defaults.
+    pub pool: PoolSettings,
     pub listen: SocketAddr,
     pub vpay: Option<VpayConfig>,
     /// The issuer whose tokens the API accepts; `None`: every `/v1` call is refused (`RefuseAll`).
@@ -113,6 +129,8 @@ struct File {
     #[serde(default)]
     allowed: AllowedFile,
     #[serde(default)]
+    database: DatabaseFile,
+    #[serde(default)]
     retention: RetentionFile,
     #[serde(default)]
     vpay: VpayFile,
@@ -120,6 +138,87 @@ struct File {
     payments: PaymentsFile,
     #[serde(default)]
     reconcile: ReconcileFile,
+}
+
+/// `database:`, the pool (ADR 0010). Every key optional; the defaults are what the service did before they existed.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DatabaseFile {
+    #[serde(default)]
+    pool: PoolFile,
+    statement_timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct PoolFile {
+    max_connections: Option<u32>,
+    min_connections: Option<u32>,
+    acquire_timeout_ms: Option<u64>,
+    idle_timeout_ms: Option<u64>,
+    max_lifetime_ms: Option<u64>,
+}
+
+/// The most connections a pool may be told to hold.
+pub const MAX_POOL_CONNECTIONS: u32 = 1000;
+/// The longest acquire timeout: an hour.
+pub const MAX_ACQUIRE_TIMEOUT_MS: u64 = 3_600_000;
+/// The longest idle timeout or connection lifetime: a week.
+pub const MAX_CONNECTION_AGE_MS: u64 = 604_800_000;
+/// The longest statement timeout: a day.
+pub const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
+
+/// `0` is never, anything else is a span of at most `max` milliseconds.
+fn never_or(ms: u64, max: u64, key: &str) -> Result<Option<Duration>> {
+    match ms {
+        0 => Ok(None),
+        ms if ms <= max => Ok(Some(Duration::from_millis(ms))),
+        _ => bail!("OPENBILLING_CONFIG: {key} is 0 (never) or from 1 to {max} milliseconds"),
+    }
+}
+
+impl DatabaseFile {
+    /// The pool's settings, each inside its range. The messages name the key and the range, never the value.
+    fn resolve(&self) -> Result<PoolSettings> {
+        let mut settings = PoolSettings::default();
+        if let Some(max) = self.pool.max_connections {
+            if !(1..=MAX_POOL_CONNECTIONS).contains(&max) {
+                bail!(
+                    "OPENBILLING_CONFIG: database.pool.maxConnections is from 1 to {MAX_POOL_CONNECTIONS}"
+                );
+            }
+            settings.max_connections = max;
+        }
+        if let Some(min) = self.pool.min_connections {
+            settings.min_connections = min;
+        }
+        if settings.min_connections > settings.max_connections {
+            bail!(
+                "OPENBILLING_CONFIG: database.pool.minConnections is from 0 to database.pool.maxConnections"
+            );
+        }
+        if let Some(ms) = self.pool.acquire_timeout_ms {
+            if !(1..=MAX_ACQUIRE_TIMEOUT_MS).contains(&ms) {
+                bail!(
+                    "OPENBILLING_CONFIG: database.pool.acquireTimeoutMs is from 1 to {MAX_ACQUIRE_TIMEOUT_MS}"
+                );
+            }
+            settings.acquire_timeout = Duration::from_millis(ms);
+        }
+        if let Some(ms) = self.pool.idle_timeout_ms {
+            settings.idle_timeout =
+                never_or(ms, MAX_CONNECTION_AGE_MS, "database.pool.idleTimeoutMs")?;
+        }
+        if let Some(ms) = self.pool.max_lifetime_ms {
+            settings.max_lifetime =
+                never_or(ms, MAX_CONNECTION_AGE_MS, "database.pool.maxLifetimeMs")?;
+        }
+        if let Some(ms) = self.statement_timeout_ms {
+            settings.statement_timeout =
+                never_or(ms, MAX_STATEMENT_TIMEOUT_MS, "database.statementTimeoutMs")?;
+        }
+        Ok(settings)
+    }
 }
 
 /// `payments:`, what the deployment decides about money it did not ask for.
@@ -348,6 +447,7 @@ fn parse_margin(text: &str) -> Option<RetentionMargin> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileSettings {
     pub allowed: AllowedPolicy,
+    pub pool: PoolSettings,
     pub token: TokenFile,
     pub retention_margin: RetentionMargin,
     pub retention_timeout: Duration,
@@ -363,6 +463,7 @@ impl Default for FileSettings {
     fn default() -> Self {
         Self {
             allowed: AllowedPolicy::default(),
+            pool: PoolSettings::default(),
             token: TokenFile::default(),
             retention_margin: RetentionMargin::default(),
             retention_timeout: DEFAULT_RETENTION_TIMEOUT,
@@ -419,13 +520,16 @@ pub fn parse_config(yaml: &str) -> Result<FileSettings> {
         });
         anyhow::anyhow!(
             "OPENBILLING_CONFIG is not a valid configuration{at}: it holds `allowed` (debt_limit, balance and \
-             member_cap, each at_or_above, above or never), `retention` (margin, a number of days written like \
+             member_cap, each at_or_above, above or never), `database` (pool: maxConnections, minConnections, \
+             acquireTimeoutMs, idleTimeoutMs and maxLifetimeMs, whole milliseconds; and statementTimeoutMs), \
+             `retention` (margin, a number of days written like \
              90d, and timeout, like 300s or 5m) and `vpay.token` (audience, scope, refresh_skew_secs, retries \
              and retry_backoff_ms), `payments` (unrecorded, refuse or credit) and `reconcile` (pending_after, \
              read_again_after, stop_after and every, spans written like 15m, 2h or 7d, and batch)"
         )
     })?;
     let (reconcile, reconcile_every) = file.reconcile.resolve()?;
+    let pool = file.database.resolve()?;
     let retention_margin = match file.retention.margin {
         None => RetentionMargin::default(),
         Some(text) => parse_margin(&text).context(
@@ -444,6 +548,7 @@ pub fn parse_config(yaml: &str) -> Result<FileSettings> {
             balance: file.allowed.balance.into(),
             member_cap: file.allowed.member_cap.into(),
         },
+        pool,
         token: file.vpay.token,
         retention_margin,
         retention_timeout,
@@ -473,25 +578,35 @@ fn read_file(path: &str, what: &str) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("{what} could not be read"))
 }
 
+/// A URL from `name` or from the file `name_FILE` names, never both; `None` when neither is set.
+fn url_from(get: &impl Fn(&str) -> Option<String>, name: &str) -> Result<Option<String>> {
+    let file_name = format!("{name}_FILE");
+    match (get(name), get(&file_name)) {
+        (Some(url), None) => Ok(Some(url)),
+        (None, Some(path)) => Ok(Some(read_file(&path, &file_name)?.trim().to_owned())),
+        (Some(_), Some(_)) => bail!("set {name} or {file_name}, not both"),
+        (None, None) => Ok(None),
+    }
+}
+
 impl Settings {
     /// The settings `lookup` gives, `lookup(name)` answering an environment variable.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self> {
         let get = |name: &str| lookup(name).filter(|v| !v.trim().is_empty());
-        let database_url = match (
-            get("OPENBILLING_DATABASE_URL"),
-            get("OPENBILLING_DATABASE_URL_FILE"),
-        ) {
-            (Some(url), None) => url,
-            (None, Some(path)) => read_file(&path, "OPENBILLING_DATABASE_URL_FILE")?
-                .trim()
-                .to_owned(),
-            (Some(_), Some(_)) => {
-                bail!("set OPENBILLING_DATABASE_URL or OPENBILLING_DATABASE_URL_FILE, not both")
-            }
-            (None, None) => {
-                bail!("set OPENBILLING_DATABASE_URL or OPENBILLING_DATABASE_URL_FILE")
-            }
-        };
+        let database_url = DatabaseUrl(
+            url_from(&get, "OPENBILLING_DATABASE_URL")?
+                .context("set OPENBILLING_DATABASE_URL or OPENBILLING_DATABASE_URL_FILE")?,
+        );
+        let database_direct_url =
+            url_from(&get, "OPENBILLING_DATABASE_DIRECT_URL")?.map(DatabaseUrl);
+        if database_direct_url
+            .as_ref()
+            .is_some_and(|direct| direct.expose() == database_url.expose())
+        {
+            bail!(
+                "OPENBILLING_DATABASE_DIRECT_URL is the same as OPENBILLING_DATABASE_URL: leave it out when there is no pooler"
+            );
+        }
         let listen = get("OPENBILLING_LISTEN")
             .unwrap_or_else(|| DEFAULT_LISTEN.to_owned())
             .parse()
@@ -512,7 +627,9 @@ impl Settings {
         )
         .context("the OpenTelemetry configuration")?;
         Ok(Self {
-            database_url: DatabaseUrl(database_url),
+            database_url,
+            database_direct_url,
+            pool: file.pool,
             listen,
             vpay,
             auth: auth(&get)?,
@@ -1127,6 +1244,178 @@ mod tests {
         assert_eq!(loaded.token.retries, Some(3));
         assert!(loaded.token.audience.is_none() && loaded.token.refresh_skew_secs.is_none());
         assert!(parse_config("allowed: {}").unwrap().token.is_empty());
+    }
+
+    #[test]
+    fn the_pool_defaults_to_what_the_service_always_did_and_the_file_sets_each_knob() {
+        let defaults = parse_config("allowed: {}\n").unwrap().pool;
+        assert_eq!(defaults, PoolSettings::default());
+        assert_eq!(defaults.max_connections, 10);
+        assert_eq!(defaults.acquire_timeout, Duration::from_secs(5));
+        let all = parse_config(
+            "database:\n  pool:\n    maxConnections: 40\n    minConnections: 4\n    acquireTimeoutMs: 2500\n    \
+             idleTimeoutMs: 0\n    maxLifetimeMs: 60000\n  statementTimeoutMs: 15000\n",
+        )
+        .unwrap()
+        .pool;
+        assert_eq!(all.max_connections, 40);
+        assert_eq!(all.min_connections, 4);
+        assert_eq!(all.acquire_timeout, Duration::from_millis(2500));
+        assert_eq!(all.idle_timeout, None, "0 is never");
+        assert_eq!(all.max_lifetime, Some(Duration::from_secs(60)));
+        assert_eq!(all.statement_timeout, Some(Duration::from_secs(15)));
+        // Keys left out keep their defaults; 0 means none or never.
+        let some = parse_config("database: {statementTimeoutMs: 0, pool: {maxLifetimeMs: 0}}\n")
+            .unwrap()
+            .pool;
+        assert_eq!(some.statement_timeout, None);
+        assert_eq!(some.max_lifetime, None);
+        assert_eq!(some.idle_timeout, PoolSettings::default().idle_timeout);
+        // The edges are accepted.
+        for yaml in [
+            "database: {pool: {maxConnections: 1}}\n",
+            "database: {pool: {maxConnections: 1000, minConnections: 1000}}\n",
+            "database: {pool: {acquireTimeoutMs: 1}}\n",
+            "database: {pool: {acquireTimeoutMs: 3600000}}\n",
+            "database: {pool: {idleTimeoutMs: 604800000, maxLifetimeMs: 604800000}}\n",
+            "database: {statementTimeoutMs: 86400000}\n",
+        ] {
+            parse_config(yaml).expect(yaml);
+        }
+    }
+
+    #[test]
+    fn a_pool_setting_out_of_range_is_refused_naming_its_key_and_never_its_value() {
+        for (yaml, key) in [
+            (
+                "database: {pool: {maxConnections: 0}}\n",
+                "database.pool.maxConnections",
+            ),
+            (
+                "database: {pool: {maxConnections: 1001}}\n",
+                "database.pool.maxConnections",
+            ),
+            (
+                "database: {pool: {maxConnections: 3, minConnections: 4}}\n",
+                "database.pool.minConnections",
+            ),
+            // The default maximum is 10: a minimum above it is refused too.
+            (
+                "database: {pool: {minConnections: 11}}\n",
+                "database.pool.minConnections",
+            ),
+            (
+                "database: {pool: {acquireTimeoutMs: 0}}\n",
+                "database.pool.acquireTimeoutMs",
+            ),
+            (
+                "database: {pool: {acquireTimeoutMs: 3600001}}\n",
+                "database.pool.acquireTimeoutMs",
+            ),
+            (
+                "database: {pool: {idleTimeoutMs: 604800001}}\n",
+                "database.pool.idleTimeoutMs",
+            ),
+            (
+                "database: {pool: {maxLifetimeMs: 604800001}}\n",
+                "database.pool.maxLifetimeMs",
+            ),
+            (
+                "database: {statementTimeoutMs: 86400001}\n",
+                "database.statementTimeoutMs",
+            ),
+        ] {
+            let message = format!("{:#}", parse_config(yaml).expect_err(yaml));
+            assert!(message.contains("OPENBILLING_CONFIG"), "{message}");
+            assert!(message.contains(key), "{yaml:?}: {message}");
+            for value in ["3600001", "604800001", "86400001", "1001"] {
+                assert!(
+                    !message.contains(value),
+                    "{yaml:?} quoted {value}: {message}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_database_section_refuses_what_it_does_not_know_and_what_is_not_a_whole_number() {
+        for yaml in [
+            // The URLs are secrets: environment only.
+            "database: {url: postgres://user:hunter2@db/x}\n",
+            "database: {directUrl: postgres://user:hunter2@db/x}\n",
+            "database: {pool: {max_connections: 4}}\n",
+            "database: {pool: {maxConnection: 4}}\n",
+            "database: {pool: {maxConnections: -1}}\n",
+            "database: {pool: {maxConnections: ten}}\n",
+            "database: {pool: {maxConnections: 2.5}}\n",
+            "database: {pool: {acquireTimeoutMs: 5s}}\n",
+            "database: {statementTimeoutMs: -5}\n",
+            "database: {statement_timeout_ms: 5}\n",
+            "database: [pool]\n",
+        ] {
+            let message = format!("{:#}", parse_config(yaml).expect_err(yaml));
+            assert!(message.contains("OPENBILLING_CONFIG"), "{message}");
+            assert!(!message.contains("hunter2"), "{message}");
+        }
+    }
+
+    #[test]
+    fn the_direct_url_is_optional_a_secret_of_its_own_and_never_the_pooled_one() {
+        let pooled = "postgres://user:hunter2@pooler/x";
+        let direct = "postgres://user:swordfish@db/x";
+        let none = settings(&[("OPENBILLING_DATABASE_URL", pooled)]).unwrap();
+        assert!(none.database_direct_url.is_none());
+        assert_eq!(none.pool, PoolSettings::default());
+        let both = settings(&[
+            ("OPENBILLING_DATABASE_URL", pooled),
+            ("OPENBILLING_DATABASE_DIRECT_URL", direct),
+        ])
+        .unwrap();
+        assert_eq!(both.database_direct_url.as_ref().unwrap().expose(), direct);
+        let shown = format!("{both:?}");
+        assert!(
+            !shown.contains("hunter2") && !shown.contains("swordfish"),
+            "{shown}"
+        );
+        // A direct URL with no pooled one is no database.
+        assert!(settings(&[("OPENBILLING_DATABASE_DIRECT_URL", direct)]).is_err());
+        // Never the same as the pooled one.
+        let same = settings(&[
+            ("OPENBILLING_DATABASE_URL", pooled),
+            ("OPENBILLING_DATABASE_DIRECT_URL", pooled),
+        ])
+        .unwrap_err();
+        let message = format!("{same:#}");
+        assert!(
+            message.contains("OPENBILLING_DATABASE_DIRECT_URL"),
+            "{message}"
+        );
+        assert!(!message.contains("hunter2"), "{message}");
+        // A file holds it, and only one of the two spellings is allowed.
+        let dir = std::env::temp_dir().join(format!("openbilling-direct-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("direct-url");
+        std::fs::write(&file, format!("{direct}\n")).unwrap();
+        let from_file = settings(&[
+            ("OPENBILLING_DATABASE_URL", pooled),
+            (
+                "OPENBILLING_DATABASE_DIRECT_URL_FILE",
+                file.to_str().unwrap(),
+            ),
+        ])
+        .unwrap();
+        assert_eq!(from_file.database_direct_url.unwrap().expose(), direct);
+        let twice = settings(&[
+            ("OPENBILLING_DATABASE_URL", pooled),
+            ("OPENBILLING_DATABASE_DIRECT_URL", direct),
+            (
+                "OPENBILLING_DATABASE_DIRECT_URL_FILE",
+                file.to_str().unwrap(),
+            ),
+        ])
+        .unwrap_err();
+        assert!(format!("{twice:#}").contains("OPENBILLING_DATABASE_DIRECT_URL"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

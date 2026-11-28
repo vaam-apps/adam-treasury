@@ -69,6 +69,12 @@ and F2):
 | F4 | **The file holds policy, the environment secrets and endpoints.** No setting is read from both, so neither overrides the other; an unknown key or value is refused at start, and with no file every check is `at_or_above`. The chart renders its `openbilling.config` value into a ConfigMap, mounted and named by `OPENBILLING_CONFIG`, and refuses what the binary would | — |
 
 
+*Amended 2026-11-28 (the pool; [ADR 0010](0010-the-database-pool-is-configured-and-pooler-ready.md)):* the owner's decision of that day,
+in their words: **"we need external control over the db-pool for better scaling. All backends should know how to configure that."**
+The pool's size and timeouts and a per-statement timeout are the deployer's (the configuration file's `database`), and
+what needs a session, the migrator, the retention job's advisory lock (point 10) and the `LISTEN` of points 16 and 17,
+runs on a direct URL, so the service can sit behind a transaction-mode pooler. No rule of this record changes.
+
 *Amended 2026-11-28 (partition retention; B8, above, is built by this):* the owner's decision of that day, in their words: **"Drop after
 W plus a margin, default 90 days, configurable."** W is the intake window of point 8 (default 7 days). The margin is a
 business value, so it is configuration behind a port with a documented default, never a constant. Built by the

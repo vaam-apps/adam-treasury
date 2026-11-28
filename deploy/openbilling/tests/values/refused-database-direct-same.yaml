@@ -1,0 +1,6 @@
+# expect: openbilling.database.directKey: the direct URL is never the pooled one
+openbilling:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+    directKey: uri

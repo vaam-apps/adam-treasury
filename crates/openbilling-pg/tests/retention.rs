@@ -8,100 +8,13 @@
 
 mod support;
 
-use openbilling_core::{PartitionRetention, RetentionMargin, UtcDay};
+use support::{PgFixture, day_text};
+
+use openbilling_core::{PartitionRetention, RetentionMargin};
 use openbilling_pg::{LedgerSettings, PgLedger};
 use openbilling_testkit::fixtures::setup;
 use openbilling_testkit::retention::{Planted, RetentionFixture};
 use sqlx::PgPool;
-
-/// A ledger and its pool, which plants old records in the queue the way an intake long ago would have left them.
-#[derive(Clone)]
-struct PgFixture {
-    ledger: PgLedger,
-    pool: PgPool,
-}
-
-impl RetentionFixture for PgFixture {
-    type Store = PgLedger;
-
-    fn store(&self) -> PgLedger {
-        self.ledger.clone()
-    }
-
-    fn window_days(&self) -> u16 {
-        self.ledger.settings().window.days()
-    }
-
-    async fn plant(&self, id: &str, days_ago: i64, state: Planted) {
-        let days = i32::try_from(days_ago).unwrap();
-        // Only that day's partition: the days between are empty, and an empty expired partition is dropped too.
-        let text = day_text(self, days_ago).await;
-        let (from, to): (String, String) = sqlx::query_as(
-            "SELECT to_char(ob_utc_day(now()) - $1::int, 'YYYY-MM-DD'), to_char(ob_utc_day(now()) - $1::int + 1, 'YYYY-MM-DD')",
-        )
-        .bind(days)
-        .fetch_one(&self.pool)
-        .await
-        .unwrap();
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-            "CREATE TABLE IF NOT EXISTS ob_usage_event_{text} PARTITION OF ob_usage_event \
-             FOR VALUES FROM ('{from}') TO ('{to}')"
-        )))
-        .execute(&self.pool)
-        .await
-        .unwrap();
-        let (event_state, applied) = match state {
-            Planted::Applied => ("applied", true),
-            Planted::Undecided => ("received", false),
-        };
-        let at =
-            "((ob_utc_day(now()) - $2::int)::timestamp + interval '12 hours') AT TIME ZONE 'UTC'";
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO ob_usage_event (event_id, occurred_on, occurred_at, owner, currency, member, amount, \
-             payload_hash, state) \
-             VALUES ($1, ob_utc_day(now()) - $2::int, {at}, 'o1', 'EUR', 'm1', 10, decode(repeat('00', 32), 'hex'), $3)"
-        )))
-        .bind(id)
-        .bind(days)
-        .bind(event_state)
-        .execute(&self.pool)
-        .await
-        .unwrap();
-        if applied {
-            sqlx::query(sqlx::AssertSqlSafe(format!(
-                "INSERT INTO ob_event_outcome (event_id, occurred_on, occurred_at, owner, currency, member, amount, state) \
-                 VALUES ($1, ob_utc_day(now()) - $2::int, {at}, 'o1', 'EUR', 'm1', 10, 'applied')"
-            )))
-            .bind(id)
-            .bind(days)
-            .execute(&self.pool)
-            .await
-            .unwrap();
-        }
-    }
-
-    async fn partition_days(&self) -> Vec<UtcDay> {
-        let names: Vec<String> = sqlx::query_scalar(
-            "SELECT c.relname::text FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid \
-             WHERE i.inhparent = 'ob_usage_event'::regclass ORDER BY 1",
-        )
-        .fetch_all(&self.pool)
-        .await
-        .unwrap();
-        names
-            .iter()
-            .map(|name| {
-                let digits = name.strip_prefix("ob_usage_event_").unwrap();
-                UtcDay::from_ymd(
-                    digits[0..4].parse().unwrap(),
-                    digits[4..6].parse().unwrap(),
-                    digits[6..8].parse().unwrap(),
-                )
-                .unwrap()
-            })
-            .collect()
-    }
-}
 
 async fn fixture() -> Option<PgFixture> {
     let store = support::fresh_store().await?;
@@ -246,14 +159,6 @@ async fn a_run_cut_short_is_finished_by_the_next() {
     assert_eq!(report.dropped.len(), 2, "{report:?}");
     let left = names(&fix.pool).await;
     assert!(!left.contains(&a) && !left.contains(&b));
-}
-
-async fn day_text(fix: &PgFixture, days_ago: i64) -> String {
-    sqlx::query_scalar("SELECT to_char(ob_utc_day(now()) - $1::int, 'YYYYMMDD')")
-        .bind(i32::try_from(days_ago).unwrap())
-        .fetch_one(&fix.pool)
-        .await
-        .unwrap()
 }
 
 /// A run that finds the lock held does nothing and says so; the lock is the session's and is released after a run.

@@ -344,9 +344,26 @@ fn start_telemetry(settings: &Settings) -> Result<Option<openbilling_telemetry::
 
 async fn run(settings: Settings) -> Result<()> {
     // The URL is never in an error: openbilling-pg's errors are fixed text.
-    let store = PgStore::connect(settings.database_url.expose())
-        .await
-        .context("connecting to PostgreSQL")?;
+    let store = PgStore::connect_pooled(
+        settings.database_url.expose(),
+        settings
+            .database_direct_url
+            .as_ref()
+            .map(|url| url.expose()),
+        settings.pool,
+    )
+    .await
+    .context("connecting to PostgreSQL")?;
+    anstream::eprintln!(
+        "{ACCENT}openbilling:{ACCENT:#} database pool: at most {}, at least {} connections; {}",
+        settings.pool.max_connections,
+        settings.pool.min_connections,
+        if settings.database_direct_url.is_some() {
+            "migrations, advisory locks and LISTEN on the direct URL"
+        } else {
+            "no direct URL: the one URL carries migrations, advisory locks and LISTEN, so it must not be a transaction-mode pooler"
+        }
+    );
     store.migrate().await.context("applying the migrations")?;
     let ledger = PgLedger::new(
         &store,
