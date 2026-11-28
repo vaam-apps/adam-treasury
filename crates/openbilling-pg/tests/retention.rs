@@ -10,7 +10,7 @@ mod support;
 
 use support::{PgFixture, day_text};
 
-use openbilling_core::{PartitionRetention, RetentionMargin, UtcDay};
+use openbilling_core::{PartitionRetention, RetentionMargin};
 use openbilling_pg::{LedgerSettings, PgLedger};
 use openbilling_testkit::fixtures::setup;
 use openbilling_testkit::retention::{Planted, RetentionFixture};
