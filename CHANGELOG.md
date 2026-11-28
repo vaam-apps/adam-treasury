@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.7.1...v0.8.0) (2026-11-28)
+
+
+### Features
+
+* **pg:** configure the database pool and run behind a transaction-mode pooler ([#49](https://github.com/vaam-apps/openbilling-rs/issues/49)) ([d886aa7](https://github.com/vaam-apps/openbilling-rs/commit/d886aa7f1569846628754e89fa6e5eefefa25ad0))
+
+
+### Performance
+
+* hold every API route to a p99 under one second ([#47](https://github.com/vaam-apps/openbilling-rs/issues/47)) ([a3e1e3e](https://github.com/vaam-apps/openbilling-rs/commit/a3e1e3ea1870dca6b6d4b44bb36f092591b6072e))
+
 ## [0.7.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.7.0...v0.7.1) (2026-11-28)
 
 
