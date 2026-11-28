@@ -23,6 +23,7 @@ mod observability_stack;
 mod once_only;
 mod organisation;
 mod payments;
+mod pooler;
 mod prepaid_balance;
 mod price_versions;
 mod sdk;

@@ -1815,12 +1815,15 @@ version = "0.7.1"
 name = "openbilling-pg"
 version = "0.7.1"
 dependencies = [
+ "futures-core",
+ "futures-util",
  "openbilling-core",
  "openbilling-metrics",
  "openbilling-testkit",
  "serde",
  "serde-saphyr",
  "sqlx",
+ "sqlx-postgres",
  "thiserror",
  "tokio",
  "tracing",

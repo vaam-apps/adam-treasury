@@ -23,6 +23,7 @@ does not answer) is exit 1, printed as `error: …`.
 an unknown key or value, an empty file or one over 64 KiB stops `serve` with exit 1, naming the variable and the
 line, never what the file holds. It holds the policy of `getAllowed` (the owner's decision of 2026-11-27,
 ADR 0001, amended, F1 to F4: the service reports the numbers and the deployer decides how they are judged), the
+the database pool and a statement timeout, the
 retention margin and timeout, what to do with a payment no top-up was recorded for, the top-up reconciler, and the tunables of a minted vpay token (below):
 
 ```yaml
@@ -30,6 +31,14 @@ allowed:
   debt_limit: at_or_above   # refuse when debt >= limit; above: debt > limit; never: report only
   balance: at_or_above      # refuse when debt >= the drawable credit (net <= 0); above: net < 0; never
   member_cap: at_or_above   # refuse when the member's usage this month >= cap; above; never
+database:                   # the pool (ADR 0010); the URLs are environment variables, never here
+  pool:
+    maxConnections: 10      # the pool's upper bound; 1 to 1000
+    minConnections: 0       # connections kept open when idle; 0 to maxConnections
+    acquireTimeoutMs: 5000  # how long a request waits for a connection before it fails; 1 to 3600000
+    idleTimeoutMs: 600000   # an idle connection above minConnections is closed after this; 0 is never, else up to 604800000
+    maxLifetimeMs: 1800000  # a connection is replaced after this; 0 is never, else up to 604800000
+  statementTimeoutMs: 0     # each ledger statement, SET LOCAL in its transaction (never a startup option); 0 is none, else up to 86400000
 retention:
   margin: 90d               # drop a day's usage partition this long after the intake window (7 days); 1d to 3650d
   timeout: 5m               # the longest a retention run waits for a lock or runs a statement; 1s to 1h
@@ -59,6 +68,17 @@ partitions ahead, and two instances take turns through an advisory lock. It logs
 their names, and counts them in `openbilling.partitions.dropped`. A failure of the job is logged by class and counted
 in `openbilling.errors` (`source=retention`); it does not stop the service.
 
+**The pool and a pooler** ([ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md)). Each `database`
+key left out is what the service always did (10 connections, none kept idle, a 5 s wait, 10 minutes idle, 30 minutes of life, no
+statement timeout); a bad value stops `serve` at start, naming the key and never the value, and `minConnections` above
+`maxConnections` (10 when left out) is refused. The keys are the file's alone: there is no variable for them, because no
+setting is read from both. `OPENBILLING_DATABASE_URL` may be a PgBouncer in transaction mode (1.21 or later,
+`max_prepared_statements` above 0, which sqlx's named prepared statements need) when `OPENBILLING_DATABASE_DIRECT_URL` names the
+database itself: the migrations, the retention job's session advisory lock and the drain's `LISTEN` use it (a pool of at most
+four connections), and everything else the pooled URL. Without it, one URL carries everything, as before, and `serve` says
+so at start. The store sends no startup option (not `extra_float_digits`, which PgBouncer refuses), and a statement timeout
+is `SET LOCAL` in the transaction each statement runs in, which costs a `BEGIN` and a `COMMIT` around each one while it is on.
+
 `payments.unrecorded` decides what happens to a succeeded payment that no top-up was recorded for (ADR 0003, amended
 2026-11-28): one started before top-ups were recorded, or one openbilling never asked for. **`refuse` is the default**
 (fail closed: nothing is credited, and the payment is kept as a `mismatched` top-up of the field `unrecorded`, with the
@@ -87,7 +107,11 @@ counted in `openbilling.payments.mismatches` and logged as a warning that names 
 
 Each key may be left out (`at_or_above`); every comparison is plain, so under `at_or_above` a limit or cap of zero
 refuses even with nothing used. `serve` prints the policy it runs with. The environment: `OPENBILLING_DATABASE_URL` or
-`OPENBILLING_DATABASE_URL_FILE` (never printed), `OPENBILLING_LISTEN` (default `127.0.0.1:8080`, this machine
+`OPENBILLING_DATABASE_URL_FILE` (never printed; the pooled URL, which may be a PgBouncer or CloudNativePG `Pooler` in
+transaction mode, PgBouncer 1.21 or later with `max_prepared_statements` above 0), `OPENBILLING_DATABASE_DIRECT_URL` or
+`OPENBILLING_DATABASE_DIRECT_URL_FILE` (optional, never printed, never equal to the pooled one: the database itself, for the
+migrations, the retention job's session advisory lock and `LISTEN`; left out, the first serves them and must not be a
+transaction-mode pooler; [ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md)), `OPENBILLING_LISTEN` (default `127.0.0.1:8080`, this machine
 only), the token verifier's `OPENBILLING_AUTH_ISSUER` and `OPENBILLING_AUTH_AUDIENCE` (both or neither; neither:
 every `/v1` call is a `401`, and `serve` says so on start; an empty value is unset) with the optional `OPENBILLING_AUTH_ISSUER_INTERNAL` (where the issuer is reached in the cluster; its discovery and keys are read there, never from the public issuer, and `iss` is still the public one), `OPENBILLING_AUTH_JWKS_URL`,
 `OPENBILLING_AUTH_ROLES_CLAIM` and `OPENBILLING_AUTH_ROLE_MAP` ([`openbilling-jwt`](../../crates/openbilling-jwt/README.md)),

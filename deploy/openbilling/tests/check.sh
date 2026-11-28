@@ -75,7 +75,8 @@ otel|$here/values/otel.yaml|
 vpay-token|$here/values/vpay-token.yaml|
 payments|$here/values/payments.yaml|
 alerts|$here/values/alerts.yaml|
-auth-internal|$here/values/auth-internal.yaml|"
+auth-internal|$here/values/auth-internal.yaml|
+pooler|$here/values/pooler.yaml|"
 
 printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
     set --
@@ -170,6 +171,18 @@ retention:
     config_of "$work/full.yaml" >&2
     die "full.yaml's configuration file is not its own"
 }
+expected_pooler='database:
+  pool:
+    acquireTimeoutMs: 3000
+    idleTimeoutMs: 0
+    maxConnections: 20
+    maxLifetimeMs: 900000
+    minConnections: 2
+  statementTimeoutMs: 15000'
+config_of "$work/pooler.yaml" | grep -q '^database:' && [ "$(config_of "$work/pooler.yaml" | awk '/^database:/{f=1} /^[a-z]/&&!/^database:/{f=0} f')" = "$expected_pooler" ] || {
+    config_of "$work/pooler.yaml" >&2
+    die "pooler.yaml's configuration file does not hold its database section"
+}
 for name in defaults full edge-with-digest payments; do
     awk '
         /-[[:space:]]+name:[[:space:]]+OPENBILLING_CONFIG[[:space:]]*$/ {
@@ -182,7 +195,7 @@ for name in defaults full edge-with-digest payments; do
     ' "$work/$name.yaml" || die "$name: OPENBILLING_CONFIG, its mount and the pod's checksum of the ConfigMap do not agree"
 done
 if [ -n "${OPENBILLING_BIN:-}" ]; then
-    for name in defaults full edge-with-digest; do
+    for name in defaults full edge-with-digest pooler; do
         config_of "$work/$name.yaml" > "$work/$name.config.yaml"
         # A database on a closed port: the file is read first, then the connection fails.
         if OPENBILLING_DATABASE_URL=postgres://nobody@127.0.0.1:1/none OPENBILLING_CONFIG="$work/$name.config.yaml" \
@@ -196,6 +209,24 @@ if [ -n "${OPENBILLING_BIN:-}" ]; then
     done
     printf 'openbilling serve accepts the configuration file of every render\n'
 fi
+
+step "the direct database URL"
+# Optional (ADR 0010): rendered only when a key is named, from the Secret of the pooled URL unless another is named,
+# and never with the pooled URL's own key.
+for name in defaults full; do
+    if grep -q 'OPENBILLING_DATABASE_DIRECT_URL' "$work/$name.yaml"; then
+        die "$name renders OPENBILLING_DATABASE_DIRECT_URL without openbilling.database.directKey"
+    fi
+done
+awk '
+    /-[[:space:]]+name:[[:space:]]+OPENBILLING_DATABASE_DIRECT_URL[[:space:]]*$/ { seen = 1; next }
+    seen && /name:[[:space:]]+billing-db-app[[:space:]]*$/ { name = 1 }
+    seen && /key:[[:space:]]+uri[[:space:]]*$/ { key = 1 }
+    seen && /-[[:space:]]+name:/ { seen = 0 }
+    END { exit (name && key) ? 0 : 1 }
+' "$work/pooler.yaml" || die "pooler.yaml does not read OPENBILLING_DATABASE_DIRECT_URL from key uri of billing-db-app"
+grep -q 'key: pooler-uri' "$work/pooler.yaml" || die "pooler.yaml does not read OPENBILLING_DATABASE_URL from key pooler-uri"
+printf 'OPENBILLING_DATABASE_DIRECT_URL is rendered only when openbilling.database.directKey names its key\n'
 printf 'every render mounts its configuration file where OPENBILLING_CONFIG says, the defaults every check at_or_above\n'
 
 for values in "$here"/values/refused-*.yaml; do

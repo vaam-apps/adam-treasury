@@ -1,0 +1,16 @@
+# The database behind a pooler (ADR 0010): the pooled URL and the direct one from the same Secret, and the pool's
+# settings in the configuration file.
+openbilling:
+  database:
+    existingSecret: billing-db-app
+    key: pooler-uri
+    directKey: uri
+  config:
+    database:
+      pool:
+        maxConnections: 20
+        minConnections: 2
+        acquireTimeoutMs: 3000
+        idleTimeoutMs: 0
+        maxLifetimeMs: 900000
+      statementTimeoutMs: 15000

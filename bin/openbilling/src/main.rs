@@ -42,6 +42,15 @@ environment. No setting is read from both:
           debt_limit: at_or_above   # the debt against its limit
           balance: at_or_above      # the debt against the drawable credit
           member_cap: at_or_above   # a member's usage this month against the cap
+      Also database (ADR 0010), the pool and the statement timeout, each key optional:
+        database:
+          pool:
+            maxConnections: 10      # 1 to 1000
+            minConnections: 0       # 0 to maxConnections
+            acquireTimeoutMs: 5000  # how long a request waits for a connection; 1 to 3600000
+            idleTimeoutMs: 600000   # 0 is never
+            maxLifetimeMs: 1800000  # 0 is never
+          statementTimeoutMs: 0     # per statement, SET LOCAL in its transaction; 0 is none
       Also retention.margin (default 90d, 1d to 3650d): how long after the 7-day intake window
       a day's usage partition is dropped:
         retention:
@@ -54,7 +63,12 @@ environment. No setting is read from both:
             retries: 2              # retries of a transient failure of the token endpoint (at most 10)
             retry_backoff_ms: 200   # the pause before the first retry, doubling (at most 5000)
   OPENBILLING_DATABASE_URL, or OPENBILLING_DATABASE_URL_FILE (a file holding it)
-      The PostgreSQL 19 database. Never printed.
+      The PostgreSQL 19 database. Never printed. May be a PgBouncer or CNPG pooler in transaction
+      mode (PgBouncer 1.21 or later with max_prepared_statements above 0), when the next is set.
+  OPENBILLING_DATABASE_DIRECT_URL, or OPENBILLING_DATABASE_DIRECT_URL_FILE
+      The database itself, for migrations, the retention job's session advisory lock and LISTEN,
+      which a transaction-mode pooler cannot carry. Left out, the URL above serves them. Never
+      printed; never equal to the URL above.
   OPENBILLING_LISTEN
       The address to listen on; default 127.0.0.1:8080, this machine only.
   OPENBILLING_AUTH_ISSUER, OPENBILLING_AUTH_AUDIENCE

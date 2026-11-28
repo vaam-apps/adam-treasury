@@ -10,8 +10,15 @@ openbilling:
     # -- The existing Secret that holds the PostgreSQL 19 database URL (`postgres://…` or `postgresql://…`). The
     # chart never makes it. A CloudNativePG cluster's `<cluster>-app` Secret has the URL under `uri`.
     existingSecret: openbilling-database
-    # -- The key of that Secret that holds the URL.
+    # -- The key of that Secret that holds the URL. OPENBILLING_DATABASE_URL: the pooled URL, which may be a PgBouncer
+    # or CloudNativePG `Pooler` in transaction mode (PgBouncer 1.21 or later, `max_prepared_statements` above 0).
     key: uri
+    # -- Optional (ADR 0010). The key that holds the database's own URL, for what a transaction-mode pooler cannot
+    # carry: the migrations, the retention job's session advisory lock and LISTEN. OPENBILLING_DATABASE_DIRECT_URL.
+    # Empty: the URL above serves them, and must then not be a pooler. Never the same key as `key` in the same Secret.
+    directKey: ""
+    # -- The Secret that holds `directKey`, when it is not `existingSecret`; empty is `existingSecret`.
+    directExistingSecret: ""
   otel:
     # -- The OpenTelemetry collector's base URL (OTLP/HTTP with JSON bodies): `/v1/traces`, `/v1/metrics` and
     # `/v1/logs` are appended. **Empty: OpenTelemetry is off.** Headers, which carry a credential, are never a value:
@@ -67,6 +74,16 @@ openbilling:
       # -- The longest a retention run waits for a lock (a detach waits for every transaction on the table) or runs a
       # statement: `1s` to `1h`, like `300s` or `5m`. A run that times out is retried at the next hour.
       timeout: 5m
+    # `database`, not set by default, so the pool is what the service always was (ADR 0010): the pool's settings, and
+    # the per-statement timeout. The URLs are never here, they are secrets (`openbilling.database`).
+    #   database:
+    #     pool:
+    #       maxConnections: 10      # 1 to 1000
+    #       minConnections: 0       # 0 to maxConnections
+    #       acquireTimeoutMs: 5000  # how long a request waits for a connection; 1 to 3600000
+    #       idleTimeoutMs: 600000   # an idle connection above minConnections is closed after this; 0 is never
+    #       maxLifetimeMs: 1800000  # a connection is replaced after this; 0 is never
+    #     statementTimeoutMs: 0     # each ledger statement, SET LOCAL in its transaction; 0 is none, up to 86400000
     # `payments` and `reconcile`, not set by default, so the binary's defaults stand (ADR 0003, amended 2026-11-28).
     # `payments.unrecorded` is what to do with a succeeded payment no top-up was recorded for (one started before
     # top-ups were recorded, or one openbilling never asked for): `refuse` (the default: credit nothing, count a
@@ -132,6 +149,12 @@ controllers:
               secretKeyRef:
                 name: "{{ .Values.openbilling.database.existingSecret }}"
                 key: "{{ .Values.openbilling.database.key }}"
+          # Only with `openbilling.database.directKey` (templates/common.yaml drops it otherwise).
+          OPENBILLING_DATABASE_DIRECT_URL:
+            valueFrom:
+              secretKeyRef:
+                name: "{{ .Values.openbilling.database.directExistingSecret | default .Values.openbilling.database.existingSecret }}"
+                key: "{{ .Values.openbilling.database.directKey }}"
         # Named, so the probes can say `http`; the common library does not add it. The port is 8080 in three places,
         # here, OPENBILLING_LISTEN and the Service: move them together.
         ports:

@@ -22,6 +22,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgListener;
 
 use crate::sqlstate::{corrupt, ledger_error};
+use crate::timed::Timed;
 use crate::{Error, PgStore};
 
 /// The channel intake notifies and workers listen on. A notification carries no data (ADR 0001, point 16).
@@ -73,7 +74,8 @@ pub struct QueueStats {
 /// The ledger on PostgreSQL. Clones share one pool.
 #[derive(Clone, Debug)]
 pub struct PgLedger {
-    pool: PgPool,
+    pool: Timed,
+    direct: PgPool,
     settings: LedgerSettings,
     last_notify: Arc<Mutex<Option<Instant>>>,
 }
@@ -83,7 +85,8 @@ impl PgLedger {
     #[must_use]
     pub fn new(store: &PgStore, settings: LedgerSettings) -> Self {
         Self {
-            pool: store.pool().clone(),
+            pool: Timed::new(store.pool().clone(), store.statement_timeout()),
+            direct: store.direct_pool().clone(),
             settings,
             last_notify: Arc::default(),
         }
@@ -147,8 +150,8 @@ impl PgLedger {
     /// that does not answer leaves the queue gauges as they were: the errors counter and the drain's lag say so.
     pub async fn sample_metrics(&self) {
         let metrics = global();
-        let size = self.pool.size() as usize;
-        let idle = self.pool.num_idle();
+        let size = self.pool.raw().size() as usize;
+        let idle = self.pool.raw().num_idle();
         #[allow(clippy::cast_precision_loss)]
         {
             metrics.set(Gauge::PoolConnections, &[("state", "idle")], idle as f64);
@@ -160,7 +163,7 @@ impl PgLedger {
             metrics.set(
                 Gauge::PoolMax,
                 &[],
-                f64::from(self.pool.options().get_max_connections()),
+                f64::from(self.pool.raw().options().get_max_connections()),
             );
         }
         if let Ok(queue) = self.queue_stats().await {
@@ -170,14 +173,14 @@ impl PgLedger {
         }
     }
 
-    /// A listener for the workers' wake-up. It holds a connection of its own, which must be a direct session: `LISTEN`
-    /// does not work behind a pooler in transaction mode.
+    /// A listener for the workers' wake-up. It holds a connection of its own from the direct pool: `LISTEN` does not
+    /// work behind a pooler in transaction mode.
     ///
     /// # Errors
     ///
     /// [`Error::Query`] when the connection or the `LISTEN` fails.
     pub async fn wakeup(&self) -> Result<Wakeup, Error> {
-        let mut listener = PgListener::connect_with(&self.pool)
+        let mut listener = PgListener::connect_with(&self.direct)
             .await
             .map_err(Error::Connect)?;
         listener
@@ -999,7 +1002,7 @@ impl PartitionRetention for PgLedger {
         margin: RetentionMargin,
     ) -> Result<RetentionReport, LedgerError> {
         // One connection for the whole run: the lock is the session's, and the detach cannot be in a transaction.
-        let mut conn = self.pool.acquire().await.map_err(ledger_error)?;
+        let mut conn = self.direct.acquire().await.map_err(ledger_error)?;
         // However the run ends, the connection is closed rather than returned to the pool, so the lock cannot
         // outlive the run even if the explicit unlock below fails.
         conn.close_on_drop();

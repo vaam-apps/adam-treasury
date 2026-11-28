@@ -1,0 +1,5 @@
+# expect: openbilling.config.database.url: not a key
+openbilling:
+  config:
+    database:
+      url: postgres://example
