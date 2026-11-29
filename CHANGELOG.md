@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.8.0...v0.8.1) (2026-11-29)
+
+
+### Build System
+
+* internal crates come from the root workspace ([#53](https://github.com/vaam-apps/openbilling-rs/issues/53)) ([51d40ee](https://github.com/vaam-apps/openbilling-rs/commit/51d40eef78ff6e842a3d1d89c9ac7fae23218a05))
+
+
+### Continuous Integration
+
+* cancel only a closed pull request's own pull_request and push runs ([#52](https://github.com/vaam-apps/openbilling-rs/issues/52)) ([3a54dbc](https://github.com/vaam-apps/openbilling-rs/commit/3a54dbca45fa09d6b4b2bec1ed3959660b024303))
+
+
+### Chores
+
+* **skills:** add docker-sandboxes-env ([#50](https://github.com/vaam-apps/openbilling-rs/issues/50)) ([aeeab04](https://github.com/vaam-apps/openbilling-rs/commit/aeeab04be2fb111b37b7995b266a1ae49f435746))
+
 ## [0.8.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.7.1...v0.8.0) (2026-11-28)
 
 
