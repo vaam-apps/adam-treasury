@@ -337,6 +337,14 @@
       "skillPath": "skills/docker-project-foundations/SKILL.md",
       "computedHash": "58fdbbc9acb9264cff9225135998e1fd47f74c28519e2707ee964d408db53afb"
     },
+    "docker-sandboxes-env": {
+      "source": "docker/skills",
+      "ref": "a202dc9ddacd14a0d43b83274f2fff57e4fc09ff",
+      "commit": "a202dc9ddacd14a0d43b83274f2fff57e4fc09ff",
+      "sourceType": "github",
+      "skillPath": "skills/docker-sandboxes-env/SKILL.md",
+      "computedHash": "4ba256cdb74bb1be95d9345aa72d95eee696c09e1ea73bbfe35c9a75ff092791"
+    },
     "docker-sandboxes-kits": {
       "source": "docker/skills",
       "commit": "fbcef37a595f1e0cc992524e31360b25f936706f",
