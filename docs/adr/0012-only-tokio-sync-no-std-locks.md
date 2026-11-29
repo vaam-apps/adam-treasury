@@ -2,6 +2,11 @@
 
 Status: **Accepted** (2026-11-29), by the repository owner, `stephane-segning`.
 
+*Amended 2026-11-29:* `get_or_init` first ran `init` before it stored the value. Threads that arrived together on an empty
+cell each ran `init`, and the cell dropped all but one value. A side-effecting `init` ran twice. It now runs `init` at most
+once: `OnceCell::get_or_init` over an async block with no await, polled by hand, with `yield_now` while another thread
+initialises. The rule that `init` must be idempotent is gone. Source: <https://github.com/vymalo/another-adam-rs/pull/702>.
+
 ## Context
 
 The owner, 2026-11-29: *"Ensure no backend uses std's sync:* too. Only tokio"* and, asked about code with no `await`,
@@ -31,7 +36,7 @@ The workspace used `std::sync` in these places (*verified 2026-11-29 at `e951ac9
    | Touched by code with no `await` (a getter, a setter, a `Drop`, a stand-in) | `openbilling_cell::Cell<T>`: a `tokio::sync::watch` channel with no receiver, changed in place with `send_modify`, read with `borrow`. A new leaf crate, `openbilling-cell`, depends on tokio's `sync` feature alone |
    | Held by async code, or `T` is only `Send` | `tokio::sync::Mutex`, awaited (`openbilling-vpay`'s token cache already is) |
    | A counter, a flag | an atomic |
-   | A `static` computed once | `tokio::sync::OnceCell`, filled by `openbilling_cell::get_or_init` where there is no `await`; `init` must be idempotent |
+   | A `static` computed once | `tokio::sync::OnceCell`, filled by `openbilling_cell::get_or_init` where there is no `await`; `init` runs at most once (amended 2026-11-29) |
    | A signal to another thread | `tokio::sync::mpsc`, `oneshot`, `watch`, `Notify`; a test thread that waits on one waits inside `Runtime::block_on` |
    | The SDK's bearer token | a `tokio::sync::watch::Sender` used directly: the SDK is published to crates.io, so it cannot depend on the unpublished `openbilling-cell` |
 
