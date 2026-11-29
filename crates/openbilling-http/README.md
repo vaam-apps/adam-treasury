@@ -56,7 +56,7 @@ refuses every token, so every `/v1` call is a `401`. `auth::StaticTokens` is a f
 The models are `@@map`ped onto tables `openbilling-pg`'s migrations create. `cratestack migrate` is never run on
 this schema, no snapshot is kept, and every model is read-only: `@@internal` removes its write routes, and no policy
 allows a write. `prepare(pool)` creates CrateStack's own idempotency table, `cratestack_idempotency`, which is
-CrateStack's bookkeeping.
+CrateStack's bookkeeping. `garbage_collect_idempotency(pool)` deletes the records past `IDEMPOTENCY_TTL` (CrateStack never does; `serve` runs it hourly).
 
 ## API
 

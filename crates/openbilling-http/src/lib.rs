@@ -95,6 +95,21 @@ pub async fn prepare(pool: &cratestack::sqlx::PgPool) -> Result<(), CratestackEr
         .await
 }
 
+/// Deletes the idempotency records whose [`IDEMPOTENCY_TTL`] has passed and returns how many it deleted. CrateStack's
+/// request path takes over a single expired row it meets but never deletes the rest, so without this the table grows
+/// with every write ever made; `serve` runs it every hour.
+///
+/// # Errors
+///
+/// CrateStack's error when the database refuses.
+pub async fn garbage_collect_idempotency(
+    pool: &cratestack::sqlx::PgPool,
+) -> Result<u64, CratestackError> {
+    SqlxIdempotencyStore::new(pool.clone())
+        .garbage_collect()
+        .await
+}
+
 /// Refuses a mutation with no `Idempotency-Key`: `400`, before it is authenticated or run.
 async fn require_idempotency_key(request: Request, next: Next) -> Response {
     let path = request.uri().path();

@@ -62,10 +62,14 @@ impl Default for LedgerSettings {
     }
 }
 
+/// The most events [`PgLedger::queue_stats`] counts. Counting the whole queue costs as much as the queue is long, and
+/// it runs every 15 seconds; past this the backlog is reported as this number, which means "at least this many".
+pub const QUEUE_BACKLOG_CAP: u64 = 1_000_000;
+
 /// What the usage queue holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QueueStats {
-    /// Events received and not yet decided.
+    /// Events received and not yet decided, counted up to [`QUEUE_BACKLOG_CAP`] (a value equal to it is "at least").
     pub backlog: u64,
     /// The age of the oldest of them; zero with none.
     pub oldest_age: Duration,
@@ -125,17 +129,28 @@ impl PgLedger {
             .await
     }
 
-    /// What the queue holds now: how many events are received and not yet decided, and how old the oldest is.
+    /// What the queue holds now: how many events are received and not yet decided (at most [`QUEUE_BACKLOG_CAP`]: the
+    /// count stops there, so the query's cost is bounded however long the queue is), and how old the oldest is.
+    ///
+    /// # Errors
+    ///
+    /// A [`LedgerError::Store`] when the database fails.
+    pub async fn queue_stats(&self) -> Result<QueueStats, LedgerError> {
+        self.queue_stats_up_to(QUEUE_BACKLOG_CAP).await
+    }
+
+    /// [`PgLedger::queue_stats`] counting at most `cap` events.
     ///
     /// # Errors
     ///
     /// A [`LedgerError::Store`] when the database fails.
     #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "queue_stats"))]
-    pub async fn queue_stats(&self) -> Result<QueueStats, LedgerError> {
+    pub async fn queue_stats_up_to(&self, cap: u64) -> Result<QueueStats, LedgerError> {
         let (backlog, age): (i64, Option<f64>) = sqlx::query_as(
-            "SELECT count(*)::bigint, extract(epoch FROM now() - min(received_at))::float8 \
-             FROM ob_usage_event WHERE state = 'received'",
+            "SELECT (SELECT count(*) FROM (SELECT 1 FROM ob_usage_event WHERE state = 'received' LIMIT $1) AS capped)::bigint, \
+                    extract(epoch FROM now() - (SELECT min(received_at) FROM ob_usage_event WHERE state = 'received'))::float8",
         )
+        .bind(i64::try_from(cap).map_err(|_| corrupt())?)
         .fetch_one(&self.pool)
         .await
         .map_err(ledger_error)?;

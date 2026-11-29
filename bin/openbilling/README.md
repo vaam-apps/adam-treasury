@@ -10,7 +10,7 @@ OPENBILLING_DATABASE_URL=postgres://… cargo run -p openbilling -- serve
 
 | Command | What |
 |---|---|
-| `serve` | Connects to PostgreSQL 19 or later, applies the migrations, prepares partitions and CrateStack's idempotency table, then serves the API and the payment provider's webhook ([`openbilling-http`](../../crates/openbilling-http/README.md)) and runs the drain (on `LISTEN/NOTIFY`, polling every 5 s), the partition job (hourly: it makes partitions ahead, then drops the expired ones, see below) and, with a payment provider, the top-up reconciler (see `reconcile` below) until Ctrl-C (`SIGINT`) or `SIGTERM`, the signal Kubernetes stops a pod with; then it stops accepting connections and finishes the requests in flight |
+| `serve` | Connects to PostgreSQL 19 or later, applies the migrations, prepares partitions and CrateStack's idempotency table, then serves the API and the payment provider's webhook ([`openbilling-http`](../../crates/openbilling-http/README.md)) and runs the drain (on `LISTEN/NOTIFY`, polling every 5 s), the partition job (hourly: it makes partitions ahead, then drops the expired ones, see below) the idempotency clean-up (hourly: it deletes CrateStack's `Idempotency-Key` records past their 24 hours, which its request path never does) and, with a payment provider, the top-up reconciler (see `reconcile` below) until Ctrl-C (`SIGINT`) or `SIGTERM`, the signal Kubernetes stops a pod with; then it stops accepting connections and finishes the requests in flight |
 | `--help`, `-h`; `--version`, `-V` | Answer and exit 0 |
 
 No command, or an unknown one, is a usage error: exit 2. A refusal of `serve` (a missing variable, a database that

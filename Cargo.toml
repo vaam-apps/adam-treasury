@@ -106,3 +106,10 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"
+
+# The release binary is built once and run for weeks: thin LTO and one codegen unit make it smaller and faster, and
+# stripping the symbols makes the image smaller (a backtrace of a panic still names the frames by address).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

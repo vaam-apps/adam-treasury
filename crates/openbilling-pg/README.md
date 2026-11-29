@@ -31,7 +31,7 @@ is a plain parameterized query (the owner's decision of 2026-11-27). It implemen
 `db.query` span (`db.operation`, never a parameter), and records into `openbilling-telemetry`'s registry: events at
 intake by result and refusal rule, the drain's decisions and a debit posting per applied event, its duration and its
 last success (the drain's lag), and a posting per credit, allowance or reversal that was not a replay.
-`PgLedger::queue_stats` (the backlog and the age of the oldest event) and `sample_metrics` (those and the pool's
+`PgLedger::queue_stats` (the backlog, counted up to `QUEUE_BACKLOG_CAP` = 1 000 000 so the query's cost stays bounded: a gauge at the cap means "at least", and an alert threshold above it never fires; and the age of the oldest event) and `sample_metrics` (those and the pool's
 gauges) feed the gauges the dashboards read.
 
 Each function says why it is `LANGUAGE sql` with a SQL-standard body or `plpgsql`. The functions raise SQLSTATEs of

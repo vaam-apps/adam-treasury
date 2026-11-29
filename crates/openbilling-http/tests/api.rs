@@ -237,3 +237,44 @@ async fn the_webhook_verifies_reads_back_and_believes_nothing_else() {
     let answer = raw(&app, webhook_request(&ignored)).await;
     assert_eq!(answer.body["outcome"], "ignored");
 }
+
+/// ANR-1663: `serve` deletes the idempotency records past their time, once an hour; one still in force stays.
+#[tokio::test]
+async fn expired_idempotency_records_are_deleted_and_live_ones_stay() {
+    let Some((store, _ledger)) = support::fresh().await else {
+        return;
+    };
+    for (key, offset) in [
+        ("old-1", "-1 hour"),
+        ("old-2", "-1 second"),
+        ("live", "+1 hour"),
+    ] {
+        sqlx::query(
+            "INSERT INTO cratestack_idempotency (principal_fingerprint, key, request_hash, reservation_id, expires_at) \
+             VALUES ('p', $1, '\\x00', gen_random_uuid(), now() + $2::interval)",
+        )
+        .bind(key)
+        .bind(offset)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    }
+    let pool = store.pool();
+    assert_eq!(
+        openbilling_http::garbage_collect_idempotency(pool)
+            .await
+            .unwrap(),
+        2
+    );
+    let left: Vec<String> = sqlx::query_scalar("SELECT key FROM cratestack_idempotency")
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(left, ["live"]);
+    assert_eq!(
+        openbilling_http::garbage_collect_idempotency(pool)
+            .await
+            .unwrap(),
+        0
+    );
+}
