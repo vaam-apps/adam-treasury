@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.8.2](https://github.com/vaam-apps/openbilling-rs/compare/v0.8.1...v0.8.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **cell:** get_or_init runs its closure once ([#60](https://github.com/vaam-apps/openbilling-rs/issues/60)) ([658f947](https://github.com/vaam-apps/openbilling-rs/commit/658f9470e10c9d22f482883a151013bf2461866f))
+
+
+### Performance
+
+* cheap wins from the performance review (autovacuum, capped queue count, idempotency clean-up, release profile) ([#54](https://github.com/vaam-apps/openbilling-rs/issues/54)) ([646ea1d](https://github.com/vaam-apps/openbilling-rs/commit/646ea1d025ce185dc8d66dd059b2367d1b62e409))
+
+
+### Refactoring
+
+* only tokio::sync, no std lock, once-cell or channel anywhere ([#59](https://github.com/vaam-apps/openbilling-rs/issues/59)) ([ec0d0e8](https://github.com/vaam-apps/openbilling-rs/commit/ec0d0e8c5b6820fd83562505514c950dd57eecb7))
+
+
+### Documentation
+
+* adopt the AA-SSDLC skills ([#56](https://github.com/vaam-apps/openbilling-rs/issues/56)) ([79372a7](https://github.com/vaam-apps/openbilling-rs/commit/79372a72d7ab198ef12436474db3bb33629997c3))
+* **adr:** accept 0011 ([#58](https://github.com/vaam-apps/openbilling-rs/issues/58)) ([e951ac9](https://github.com/vaam-apps/openbilling-rs/commit/e951ac95d067b63d50c7bdd05d94dc8c510974cb))
+* restructure the docs by AA-SSDLC ([#57](https://github.com/vaam-apps/openbilling-rs/issues/57)) ([6e48692](https://github.com/vaam-apps/openbilling-rs/commit/6e48692ca108e8e290545c11f387badb6e87bac8))
+
 ## [0.8.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.8.0...v0.8.1) (2026-11-29)
 
 
