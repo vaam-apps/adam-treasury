@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 jsonwebtoken.workspace = true
+openbilling-cell.workspace = true
 openbilling-core.workspace = true
 openbilling-http.workspace = true
 reqwest.workspace = true

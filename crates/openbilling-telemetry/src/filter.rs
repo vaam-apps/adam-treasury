@@ -14,8 +14,8 @@
 //! (`openbilling.telemetry.dropped`).
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use opentelemetry::InstrumentationScope;
@@ -205,7 +205,7 @@ pub struct Stats {
 pub struct Tally {
     stats: Arc<Stats>,
     metrics: &'static Metrics,
-    last_warning: Arc<Mutex<Option<Instant>>>,
+    last_warning: Arc<openbilling_cell::Cell<Option<Instant>>>,
 }
 
 impl std::fmt::Debug for Tally {
@@ -251,12 +251,14 @@ impl Tally {
     }
 
     fn warn(&self) {
-        let mut last = self
-            .last_warning
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if last.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
-            *last = Some(Instant::now());
+        let due = self.last_warning.with(|last| {
+            let due = last.is_none_or(|at| at.elapsed() >= Duration::from_secs(60));
+            if due {
+                *last = Some(Instant::now());
+            }
+            due
+        });
+        if due {
             // Stderr, not `tracing`: the exporter must not feed itself. No URL, no header, no body.
             eprintln!("openbilling: telemetry export failed; dropping, will keep trying");
         }

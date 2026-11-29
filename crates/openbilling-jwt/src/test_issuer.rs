@@ -13,8 +13,8 @@
     clippy::missing_panics_doc
 )]
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
@@ -24,6 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use openbilling_cell::Cell;
 use ring::rand::SystemRandom;
 use ring::rsa::{KeyPair as RsaKeyPair, KeyPairComponents, PublicKeyComponents};
 use ring::signature::{
@@ -105,9 +106,9 @@ struct Served {
     /// When set, discovery and the JWKS answer `503`.
     down: AtomicBool,
     /// The JWKS as served.
-    jwks: Mutex<Value>,
+    jwks: Cell<Value>,
     /// The discovery document as served.
-    discovery: Mutex<Value>,
+    discovery: Cell<Value>,
 }
 
 /// A running test issuer.
@@ -122,7 +123,7 @@ async fn discovery(State(served): State<Arc<Served>>) -> Response {
     if served.down.load(Ordering::SeqCst) {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    axum::Json(served.discovery.lock().unwrap().clone()).into_response()
+    axum::Json(served.discovery.get()).into_response()
 }
 
 async fn jwks(State(served): State<Arc<Served>>) -> Response {
@@ -130,7 +131,7 @@ async fn jwks(State(served): State<Arc<Served>>) -> Response {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
     served.jwks_fetches.fetch_add(1, Ordering::SeqCst);
-    axum::Json(served.jwks.lock().unwrap().clone()).into_response()
+    axum::Json(served.jwks.get()).into_response()
 }
 
 fn ec_jwk(kid: &str, key: &EcdsaKeyPair) -> Value {
@@ -175,19 +176,19 @@ impl TestIssuer {
             rng,
         };
         let served = Arc::new(Served::default());
-        *served.jwks.lock().unwrap() = json!({"keys": [
+        served.jwks.set(json!({"keys": [
             ec_jwk(KID_ES256, &keys.es256),
             {"kty": "OKP", "crv": "Ed25519", "kid": KID_EDDSA, "use": "sig",
              "x": b64(keys.eddsa.public_key().as_ref())},
             {"kty": "RSA", "kid": KID_RS256, "use": "sig", "alg": "RS256", "n": a2::N, "e": a2::E},
-        ]});
+        ]}));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let issuer = format!("http://{address}");
-        *served.discovery.lock().unwrap() = json!({
+        served.discovery.set(json!({
             "issuer": issuer, "jwks_uri": format!("{issuer}/jwks"),
             "id_token_signing_alg_values_supported": ["ES256", "EdDSA", "RS256"],
-        });
+        }));
         let app = Router::new()
             .route("/.well-known/openid-configuration", get(discovery))
             .route("/jwks", get(jwks))
@@ -214,14 +215,17 @@ impl TestIssuer {
     /// Serves a discovery document that names `issuer` and `jwks_uri`, as an issuer does whose public address is
     /// not the one it is reached at.
     pub fn set_discovery(&self, issuer: &str, jwks_uri: &str) {
-        *self.served.discovery.lock().unwrap() = json!({"issuer": issuer, "jwks_uri": jwks_uri});
+        self.served
+            .discovery
+            .set(json!({"issuer": issuer, "jwks_uri": jwks_uri}));
     }
 
     /// Publishes the unpublished key too, as an issuer does when it rotates in a new key.
     pub fn publish_unpublished_key(&self) {
         let jwk = ec_jwk(KID_UNPUBLISHED, &self.keys.unpublished);
-        let mut jwks = self.served.jwks.lock().unwrap();
-        jwks["keys"].as_array_mut().unwrap().push(jwk);
+        self.served
+            .jwks
+            .with(|jwks| jwks["keys"].as_array_mut().unwrap().push(jwk));
     }
 
     /// The `kid` and `alg` a signer stands for.

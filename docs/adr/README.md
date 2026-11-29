@@ -13,3 +13,4 @@
 | [0009](0009-every-api-call-answers-in-under-a-second.md) | Every API call answers in under a second: p99 on the server, a test, an alert, and the indexes that hold it | Proposed (2026-11-28) |
 | [0010](0010-the-database-pool-is-configured-and-pooler-ready.md) | The database pool is configured, and the service is ready for a transaction-mode pooler | Proposed (2026-11-28) |
 | [0011](0011-the-docs-are-split-by-reader-and-mode.md) | The docs are split by reader and mode | Accepted (2026-11-29) |
+| [0012](0012-only-tokio-sync-no-std-locks.md) | Only `tokio::sync`: no lock, once-cell or channel of `std` anywhere | Accepted (2026-11-29) |

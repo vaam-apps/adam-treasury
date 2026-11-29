@@ -265,17 +265,15 @@ fn a_full_log_queue_drops_and_counts() {
 /// Records what the subscriber answers when a callsite registers.
 struct Probe<S> {
     inner: S,
-    seen: Arc<std::sync::Mutex<Vec<(String, tracing::Level, bool)>>>,
+    seen: Arc<openbilling_cell::Cell<Vec<(String, tracing::Level, bool)>>>,
 }
 
 impl<S: tracing::Subscriber> tracing::Subscriber for Probe<S> {
     fn register_callsite(&self, meta: &'static Metadata<'static>) -> tracing::subscriber::Interest {
         let interest = self.inner.register_callsite(meta);
-        self.seen.lock().unwrap().push((
-            meta.target().to_owned(),
-            *meta.level(),
-            interest.is_never(),
-        ));
+        self.seen.with(|seen| {
+            seen.push((meta.target().to_owned(), *meta.level(), interest.is_never()));
+        });
         interest
     }
     fn enabled(&self, meta: &Metadata<'_>) -> bool {
@@ -311,7 +309,7 @@ impl<S: tracing::Subscriber> tracing::Subscriber for Probe<S> {
 }
 
 fn interests(providers: &crate::export::Providers) -> Vec<(String, tracing::Level, bool)> {
-    let seen = Arc::new(std::sync::Mutex::default());
+    let seen = Arc::new(openbilling_cell::Cell::default());
     let dispatch = tracing::Dispatch::new(Probe {
         inner: crate::export::subscriber(providers, metrics()),
         seen: Arc::clone(&seen),
@@ -324,8 +322,7 @@ fn interests(providers: &crate::export::Providers) -> Vec<(String, tracing::Leve
         let _ = tracing::debug_span!(target: "openbilling_pg", "debug span");
         tracing::info!(target: "openbilling_pg", "our info");
     });
-    let seen = seen.lock().unwrap();
-    seen.iter().map(|(t, l, i)| (t.clone(), *l, *i)).collect()
+    seen.get()
 }
 
 fn assert_only_ours_at_info_are_dispatched(providers: &crate::export::Providers) {

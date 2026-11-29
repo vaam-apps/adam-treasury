@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 futures-core.workspace = true
 futures-util.workspace = true
+openbilling-cell.workspace = true
 openbilling-core.workspace = true
 openbilling-metrics.workspace = true
 serde.workspace = true

@@ -45,11 +45,11 @@ fn chain(error: &PaymentError) -> String {
 }
 
 fn mints(stand_in: &StandIn) -> u32 {
-    stand_in.state.lock().unwrap().mints
+    stand_in.state.read(|s| s.mints)
 }
 
 fn token_requests(stand_in: &StandIn) -> u32 {
-    stand_in.state.lock().unwrap().token_requests
+    stand_in.state.read(|s| s.token_requests)
 }
 
 #[tokio::test]
@@ -66,43 +66,44 @@ async fn first_use_mints_one_token_with_vpays_request_and_reuses_it() {
     read(&provider).await.unwrap();
     assert_eq!(mints(&stand_in), 1);
 
-    let state = stand_in.state.lock().unwrap();
-    let form = &state.token_forms[0];
-    assert_eq!(form["grant_type"], "client_credentials");
-    assert_eq!(form["client_id"], CLIENT_ID);
-    assert_eq!(
-        form["client_assertion_type"],
-        "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
-    );
-    assert_eq!(form["audience"], "vpay:v1");
-    assert!(!form.contains_key("scope"), "no scope unless configured");
-    let claims = &state.assertions[0];
-    assert_eq!(claims["iss"], CLIENT_ID);
-    assert_eq!(claims["sub"], CLIENT_ID);
-    assert_eq!(
-        claims["aud"],
-        format!("{}/v1/oauth/token", stand_in.base_url),
-        "the assertion names the token endpoint by default"
-    );
-    assert_eq!(
-        claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap(),
-        60
-    );
-    assert!(claims["jti"].as_str().unwrap().len() >= 32);
-    let bearer: Vec<_> = state
-        .seen
-        .iter()
-        .filter_map(|s| s.authorization.clone())
-        .collect();
-    assert_eq!(bearer.len(), 2);
-    assert_eq!(bearer[0], bearer[1], "the cached token is reused");
+    stand_in.state.read(|state| {
+        let form = &state.token_forms[0];
+        assert_eq!(form["grant_type"], "client_credentials");
+        assert_eq!(form["client_id"], CLIENT_ID);
+        assert_eq!(
+            form["client_assertion_type"],
+            "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+        );
+        assert_eq!(form["audience"], "vpay:v1");
+        assert!(!form.contains_key("scope"), "no scope unless configured");
+        let claims = &state.assertions[0];
+        assert_eq!(claims["iss"], CLIENT_ID);
+        assert_eq!(claims["sub"], CLIENT_ID);
+        assert_eq!(
+            claims["aud"],
+            format!("{}/v1/oauth/token", stand_in.base_url),
+            "the assertion names the token endpoint by default"
+        );
+        assert_eq!(
+            claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap(),
+            60
+        );
+        assert!(claims["jti"].as_str().unwrap().len() >= 32);
+        let bearer: Vec<_> = state
+            .seen
+            .iter()
+            .filter_map(|s| s.authorization.clone())
+            .collect();
+        assert_eq!(bearer.len(), 2);
+        assert_eq!(bearer[0], bearer[1], "the cached token is reused");
+    });
 }
 
 #[tokio::test]
 async fn a_token_is_replaced_before_it_expires() {
     let stand_in = start().await;
     // A 4 s token and a 2 s margin: replaced from 2 s on.
-    stand_in.state.lock().unwrap().token_ttl_secs = Some(4);
+    stand_in.state.with(|s| s.token_ttl_secs = Some(4));
     let provider = provider(&stand_in, |s| s.refresh_skew = Duration::from_secs(2));
     read(&provider).await.unwrap();
     read(&provider).await.unwrap();
@@ -115,20 +116,20 @@ async fn a_token_is_replaced_before_it_expires() {
         2,
         "refreshed before the first token's 4 s were up"
     );
-    let state = stand_in.state.lock().unwrap();
-    let bearer: Vec<_> = state
-        .seen
-        .iter()
-        .filter_map(|s| s.authorization.clone())
-        .collect();
-    assert_ne!(bearer[0], bearer[2]);
-    assert_eq!(state.spent_jtis.len(), 2, "each mint is a new assertion");
+    stand_in.state.read(|state| {
+        let bearer: Vec<_> = state
+            .seen
+            .iter()
+            .filter_map(|s| s.authorization.clone())
+            .collect();
+        assert_ne!(bearer[0], bearer[2]);
+        assert_eq!(state.spent_jtis.len(), 2, "each mint is a new assertion");
+    });
 }
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_callers_mint_once() {
     let stand_in = start().await;
-    stand_in.state.lock().unwrap().token_delay_ms = 300;
+    stand_in.state.with(|s| s.token_delay_ms = 300);
     let provider = provider(&stand_in, |_| {});
     let calls: Vec<_> = (0..12)
         .map(|_| {
@@ -186,7 +187,7 @@ async fn a_scope_the_client_may_ask_for_is_sent() {
     let provider = provider(&stand_in, |s| s.scope = Some(SCOPE.to_owned()));
     read(&provider).await.unwrap();
     assert_eq!(
-        stand_in.state.lock().unwrap().token_forms[0]["scope"],
+        stand_in.state.read(|s| s.token_forms[0]["scope"].clone()),
         SCOPE
     );
 }
@@ -194,7 +195,7 @@ async fn a_scope_the_client_may_ask_for_is_sent() {
 #[tokio::test]
 async fn a_transient_failure_is_retried_then_succeeds() {
     let stand_in = start().await;
-    stand_in.state.lock().unwrap().token_fail = Some((503, 2));
+    stand_in.state.with(|s| s.token_fail = Some((503, 2)));
     let provider = provider(&stand_in, |s| {
         s.retries = 2;
         s.retry_backoff = Duration::from_millis(10);
@@ -207,7 +208,7 @@ async fn a_transient_failure_is_retried_then_succeeds() {
 #[tokio::test]
 async fn retries_are_bounded_and_the_error_is_unavailable() {
     let stand_in = start().await;
-    stand_in.state.lock().unwrap().token_fail = Some((503, 100));
+    stand_in.state.with(|s| s.token_fail = Some((503, 100)));
     let provider = provider(&stand_in, |s| {
         s.retries = 1;
         s.retry_backoff = Duration::from_millis(10);
@@ -216,7 +217,7 @@ async fn retries_are_bounded_and_the_error_is_unavailable() {
     assert_eq!(error.class(), ErrorClass::Unavailable);
     assert_eq!(token_requests(&stand_in), 2, "one attempt and one retry");
 
-    stand_in.state.lock().unwrap().token_fail = None;
+    stand_in.state.with(|s| s.token_fail = None);
     read(&provider).await.unwrap();
 }
 
@@ -225,7 +226,7 @@ async fn a_replayed_or_tampered_assertion_is_refused_by_the_stand_in() {
     let stand_in = start().await;
     let provider = provider(&stand_in, |_| {});
     read(&provider).await.unwrap();
-    let form = stand_in.state.lock().unwrap().token_forms[0].clone();
+    let form = stand_in.state.read(|s| s.token_forms[0].clone());
 
     let post = |form: &std::collections::BTreeMap<String, String>| {
         let body = form
@@ -253,8 +254,8 @@ async fn a_replayed_or_tampered_assertion_is_refused_by_the_stand_in() {
     let stand_in2 = start().await;
     let provider2 = self::provider(&stand_in2, |_| {});
     read(&provider2).await.unwrap();
-    let mut forged = stand_in2.state.lock().unwrap().token_forms[0].clone();
-    stand_in2.state.lock().unwrap().spent_jtis.clear();
+    let mut forged = stand_in2.state.read(|s| s.token_forms[0].clone());
+    stand_in2.state.with(|s| s.spent_jtis.clear());
     let assertion = forged["client_assertion"].clone();
     let mut parts: Vec<String> = assertion.split('.').map(str::to_owned).collect();
     let claims = &mut parts[1];
@@ -282,7 +283,9 @@ async fn a_replayed_or_tampered_assertion_is_refused_by_the_stand_in() {
 #[tokio::test]
 async fn the_key_id_is_sent_when_configured_and_required_when_the_client_has_several_keys() {
     let stand_in = start().await;
-    stand_in.state.lock().unwrap().expected_kid = Some("key-2026".to_owned());
+    stand_in
+        .state
+        .with(|s| s.expected_kid = Some("key-2026".to_owned()));
     let without = provider(&stand_in, |_| {});
     assert!(read(&without).await.is_err());
 
@@ -295,7 +298,7 @@ async fn a_token_vpay_refuses_is_dropped_and_the_next_call_mints_another() {
     let stand_in = start().await;
     let provider = provider(&stand_in, |_| {});
     read(&provider).await.unwrap();
-    stand_in.state.lock().unwrap().tokens.clear(); // revoked at vpay
+    stand_in.state.with(|s| s.tokens.clear()); // revoked at vpay
     let error = read(&provider).await.unwrap_err();
     assert_eq!(
         error.class(),
@@ -318,7 +321,7 @@ async fn the_key_file_is_read_at_each_mint_so_a_rotation_needs_no_restart() {
 
     // The key is rotated to one vpay does not know, and the token has to be replaced.
     std::fs::write(&path, OTHER_KEY_PEM).unwrap();
-    stand_in.state.lock().unwrap().tokens.clear();
+    stand_in.state.with(|s| s.tokens.clear());
     let _ = read(&provider).await; // the 401 drops the cached token
     let error = read(&provider).await.unwrap_err();
     assert!(chain(&error).contains("invalid_client"), "{error}");
@@ -327,7 +330,7 @@ async fn the_key_file_is_read_at_each_mint_so_a_rotation_needs_no_restart() {
     read(&provider).await.unwrap();
 
     std::fs::remove_file(&path).unwrap();
-    stand_in.state.lock().unwrap().tokens.clear();
+    stand_in.state.with(|s| s.tokens.clear());
     let _ = read(&provider).await;
     let error = read(&provider).await.unwrap_err();
     assert_eq!(
@@ -399,19 +402,14 @@ async fn no_error_or_debug_output_holds_the_key_or_a_token() {
     read(&provider).await.unwrap();
     let token = stand_in
         .state
-        .lock()
-        .unwrap()
-        .tokens
-        .keys()
-        .next()
-        .cloned()
+        .read(|s| s.tokens.keys().next().cloned())
         .unwrap();
     let key_body = CLIENT_KEY_PEM.lines().nth(2).unwrap();
     let mut shown = vec![
         format!("{provider:?}"),
         format!("{:?}", config(&stand_in.base_url)),
     ];
-    stand_in.state.lock().unwrap().fail_with = Some(403);
+    stand_in.state.with(|s| s.fail_with = Some(403));
     shown.push(chain(&read(&provider).await.unwrap_err()));
     for text in shown {
         assert!(!text.contains(&token), "{text}");

@@ -462,9 +462,9 @@ mod tests {
 
     /// The last-read policy, driven by scripted fakes: no clock and no runtime, so nothing here depends on timing.
     mod last_read {
+        use std::cell::{Cell, RefCell};
         use std::collections::VecDeque;
         use std::pin::pin;
-        use std::sync::Mutex;
         use std::task::{Context, Poll, Waker};
 
         use super::super::*;
@@ -520,8 +520,16 @@ mod tests {
             }
         }
 
+        // The scripts live in thread-locals: each test runs on its own thread, the future is polled on that thread by
+        // `block_on`, and the fakes need no lock (the crate has no lock and no runtime: ADR 0012).
+        thread_local! {
+            static READS: RefCell<VecDeque<Result<PaymentView, PaymentError>>> = const { RefCell::new(VecDeque::new()) };
+            static SETTLES: RefCell<VecDeque<Result<TopUpSettled, LedgerError>>> = const { RefCell::new(VecDeque::new()) };
+            static EXPIRED: Cell<u32> = const { Cell::new(0) };
+        }
+
         /// A provider that answers the scripted reads in order.
-        struct Provider(Mutex<VecDeque<Result<PaymentView, PaymentError>>>);
+        struct Provider;
 
         impl PaymentProvider for Provider {
             fn name(&self) -> &'static str {
@@ -534,7 +542,9 @@ mod tests {
                 unreachable!()
             }
             async fn read_payment(&self, _: &CreditId) -> Result<PaymentView, PaymentError> {
-                self.0.lock().unwrap().pop_front().expect("a scripted read")
+                READS
+                    .with_borrow_mut(VecDeque::pop_front)
+                    .expect("a scripted read")
             }
             async fn read_refund(&self, _: &CreditId) -> Result<crate::RefundView, PaymentError> {
                 unreachable!()
@@ -550,10 +560,23 @@ mod tests {
         }
 
         /// A ledger with one pending top-up, claimed for its last read on every pass; it says what was done to it.
-        #[derive(Default)]
-        struct Ledger {
-            settles: Mutex<VecDeque<Result<TopUpSettled, LedgerError>>>,
-            expired: Mutex<u32>,
+        struct Ledger;
+
+        impl Ledger {
+            /// A ledger with nothing scripted and nothing expired yet on this thread.
+            fn new() -> Self {
+                SETTLES.with_borrow_mut(VecDeque::clear);
+                EXPIRED.set(0);
+                Self
+            }
+
+            fn script_settle(&self, answer: Result<TopUpSettled, LedgerError>) {
+                SETTLES.with_borrow_mut(|q| q.push_back(answer));
+            }
+
+            fn expired(&self) -> u32 {
+                EXPIRED.get()
+            }
         }
 
         impl TopUpLedger for Ledger {
@@ -561,10 +584,8 @@ mod tests {
                 unreachable!()
             }
             async fn settle_top_up(&self, _: &PaymentView) -> Result<TopUpSettled, LedgerError> {
-                self.settles
-                    .lock()
-                    .unwrap()
-                    .pop_front()
+                SETTLES
+                    .with_borrow_mut(VecDeque::pop_front)
                     .expect("a scripted settle")
             }
             async fn resolve_top_up(
@@ -592,7 +613,7 @@ mod tests {
                 _: &CreditId,
                 _: &ReconcileSettings,
             ) -> Result<bool, LedgerError> {
-                *self.expired.lock().unwrap() += 1;
+                EXPIRED.set(EXPIRED.get() + 1);
                 Ok(true)
             }
             async fn expire_stale_top_ups(
@@ -604,7 +625,8 @@ mod tests {
         }
 
         fn pass(ledger: &Ledger, reads: Vec<Result<PaymentView, PaymentError>>) -> ReconcileReport {
-            let provider = Provider(Mutex::new(reads.into()));
+            READS.with_borrow_mut(|q| *q = reads.into());
+            let provider = Provider;
             block_on(reconcile_pending(
                 ledger,
                 &provider,
@@ -620,47 +642,39 @@ mod tests {
                 ErrorClass::Invalid,
                 ErrorClass::Unavailable,
             ] {
-                let ledger = Ledger::default();
-                ledger.settles.lock().unwrap().push_back(Ok(credited()));
+                let ledger = Ledger::new();
+                ledger.script_settle(Ok(credited()));
                 let first = pass(&ledger, vec![Err(io_error(class))]);
                 assert_eq!((first.last.failed, first.expired_unread), (1, 0), "{class}");
-                assert_eq!(*ledger.expired.lock().unwrap(), 0, "{class}: never expired");
+                assert_eq!(ledger.expired(), 0, "{class}: never expired");
                 // The next claim reads it again and credits it.
                 let second = pass(&ledger, vec![Ok(view())]);
                 assert_eq!(second.last.credited, 1, "{class}: {second:?}");
             }
             // A refusal of the provider other than not-found is no answer either.
-            let ledger = Ledger::default();
+            let ledger = Ledger::new();
             let report = pass(&ledger, vec![Err(PaymentRefusal::Conflict.into())]);
             assert_eq!((report.last.failed, report.expired_unread), (1, 0));
-            assert_eq!(*ledger.expired.lock().unwrap(), 0);
+            assert_eq!(ledger.expired(), 0);
         }
 
         #[test]
         fn a_ledger_error_after_a_successful_read_leaves_it_pending() {
-            let ledger = Ledger::default();
-            ledger
-                .settles
-                .lock()
-                .unwrap()
-                .push_back(Err(LedgerError::Refused(Refusal::new(
-                    Rule::UnknownAccount,
-                ))));
+            let ledger = Ledger::new();
+            ledger.script_settle(Err(LedgerError::Refused(Refusal::new(
+                Rule::UnknownAccount,
+            ))));
             let report = pass(&ledger, vec![Ok(view())]);
             assert_eq!((report.last.failed, report.expired_unread), (1, 0));
-            assert_eq!(
-                *ledger.expired.lock().unwrap(),
-                0,
-                "never expired on a ledger error"
-            );
+            assert_eq!(ledger.expired(), 0, "never expired on a ledger error");
         }
 
         #[test]
         fn only_a_not_found_expires_it_unread() {
-            let ledger = Ledger::default();
+            let ledger = Ledger::new();
             let report = pass(&ledger, vec![Err(PaymentRefusal::NotFound.into())]);
             assert_eq!((report.expired_unread, report.last.failed), (1, 0));
-            assert_eq!(*ledger.expired.lock().unwrap(), 1);
+            assert_eq!(ledger.expired(), 1);
         }
     }
 }

@@ -15,7 +15,8 @@
 )]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::token::parse_key;
@@ -31,6 +32,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use openbilling_cell::Cell;
 use openbilling_core::{Amount, CreditId, CurrencyCode, RefundStatus, Timestamp, WebhookHeaders};
 use openbilling_testkit::payments::{Alteration, ProviderFixture, SignedWebhook};
 use ring::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
@@ -121,7 +123,7 @@ impl Vpay {
     }
 }
 
-pub type Shared = Arc<Mutex<Vpay>>;
+pub type Shared = Arc<Cell<Vpay>>;
 
 fn envelope(status: u16, kind: &str, code: &str) -> Response {
     let body = json!({"error": {"type": kind, "code": code, "message": "stand-in"}});
@@ -256,68 +258,68 @@ async fn token_endpoint(State(state): State<Shared>, headers: HeaderMap, body: B
     if !form_encoded {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
-    let delay = state.lock().unwrap().token_delay_ms;
+    let delay = state.read(|vpay| vpay.token_delay_ms);
     if delay > 0 {
         tokio::time::sleep(Duration::from_millis(delay)).await;
     }
-    let mut vpay = state.lock().unwrap();
-    vpay.token_requests += 1;
-    let form = decode(std::str::from_utf8(&body).unwrap());
-    vpay.token_forms.push(form.clone());
-    if let Some((status, left)) = vpay.token_fail
-        && left > 0
-    {
-        vpay.token_fail = Some((status, left - 1));
-        return token_error(status, "server_error");
-    }
-    let field = |name: &str| form.get(name).map(String::as_str);
-    if field("grant_type") != Some("client_credentials") {
-        return token_error(400, "unsupported_grant_type");
-    }
-    if field("client_assertion_type")
-        != Some("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
-        || field("client_id") != Some(CLIENT_ID)
-    {
-        return token_error(401, "invalid_client");
-    }
-    let claims = match verify_assertion(
-        &mut vpay,
-        field("client_assertion").unwrap_or(""),
-        CLIENT_ID,
-    ) {
-        Ok(claims) => claims,
-        Err(code) => return token_error(401, code),
-    };
-    if field("audience") != Some("vpay:v1") {
-        return token_error(400, "invalid_target");
-    }
-    if field("scope").is_some_and(|scope| scope != SCOPE) {
-        return token_error(400, "invalid_scope");
-    }
-    vpay.assertions.push(claims);
-    vpay.mints += 1;
-    let ttl = vpay.token_ttl_secs.unwrap_or(900);
-    let token = format!("vt_{:08}_{}", vpay.mints, vpay.spent_jtis.len());
-    vpay.tokens
-        .insert(token.clone(), Instant::now() + Duration::from_secs(ttl));
-    axum::Json(json!({
-        "access_token": token, "token_type": "Bearer", "expires_in": ttl,
-        "scope": field("scope").unwrap_or(SCOPE),
-    }))
-    .into_response()
+    state.with(|vpay| {
+        vpay.token_requests += 1;
+        let form = decode(std::str::from_utf8(&body).unwrap());
+        vpay.token_forms.push(form.clone());
+        if let Some((status, left)) = vpay.token_fail
+            && left > 0
+        {
+            vpay.token_fail = Some((status, left - 1));
+            return token_error(status, "server_error");
+        }
+        let field = |name: &str| form.get(name).map(String::as_str);
+        if field("grant_type") != Some("client_credentials") {
+            return token_error(400, "unsupported_grant_type");
+        }
+        if field("client_assertion_type")
+            != Some("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
+            || field("client_id") != Some(CLIENT_ID)
+        {
+            return token_error(401, "invalid_client");
+        }
+        let claims =
+            match verify_assertion(vpay, field("client_assertion").unwrap_or(""), CLIENT_ID) {
+                Ok(claims) => claims,
+                Err(code) => return token_error(401, code),
+            };
+        if field("audience") != Some("vpay:v1") {
+            return token_error(400, "invalid_target");
+        }
+        if field("scope").is_some_and(|scope| scope != SCOPE) {
+            return token_error(400, "invalid_scope");
+        }
+        vpay.assertions.push(claims);
+        vpay.mints += 1;
+        let ttl = vpay.token_ttl_secs.unwrap_or(900);
+        let token = format!("vt_{:08}_{}", vpay.mints, vpay.spent_jtis.len());
+        vpay.tokens
+            .insert(token.clone(), Instant::now() + Duration::from_secs(ttl));
+        axum::Json(json!({
+            "access_token": token, "token_type": "Bearer", "expires_in": ttl,
+            "scope": field("scope").unwrap_or(SCOPE),
+        }))
+        .into_response()
+    })
 }
 
 fn record(state: &Shared, method: &str, path: &str, headers: &HeaderMap, body: &str) {
-    state.lock().unwrap().seen.push(Seen {
-        method: method.to_owned(),
-        path: path.to_owned(),
-        authorization: headers
-            .get("authorization")
-            .map(|v| v.to_str().unwrap().to_owned()),
-        idempotency_key: headers
-            .get("idempotency-key")
-            .map(|v| v.to_str().unwrap().to_owned()),
-        body: body.to_owned(),
+    state.with(|vpay| {
+        vpay.seen.push(Seen {
+            method: method.to_owned(),
+            path: path.to_owned(),
+            authorization: headers
+                .get("authorization")
+                .map(|v| v.to_str().unwrap().to_owned()),
+            idempotency_key: headers
+                .get("idempotency-key")
+                .map(|v| v.to_str().unwrap().to_owned()),
+            body: body.to_owned(),
+        })
     });
 }
 
@@ -349,36 +351,37 @@ fn idempotent(
     create: impl FnOnce(&mut Vpay, &BTreeMap<String, String>) -> Result<Value, Response>,
 ) -> Response {
     record(state, "POST", path, headers, body);
-    let mut vpay = state.lock().unwrap();
-    if let Some(status) = vpay.fail_with {
-        return envelope(status, "api_error", "stand_in");
-    }
-    if !authorized(&vpay, headers) {
-        return envelope(401, "authentication_error", "invalid_token");
-    }
-    let Some(key) = headers.get("idempotency-key").and_then(|v| v.to_str().ok()) else {
-        return envelope(400, "invalid_request_error", "invalid_request");
-    };
-    let fingerprint = format!("POST {path} {body}");
-    if let Some((seen, status, answer)) = vpay.keys.get(key) {
-        if *seen != fingerprint {
-            return envelope(400, "idempotency_error", "idempotency_key_in_use");
+    state.with(|vpay| {
+        if let Some(status) = vpay.fail_with {
+            return envelope(status, "api_error", "stand_in");
         }
-        return (
-            StatusCode::from_u16(*status).unwrap(),
-            axum::Json(answer.clone()),
-        )
-            .into_response();
-    }
-    let form = decode(body);
-    match create(&mut vpay, &form) {
-        Ok(answer) => {
-            vpay.keys
-                .insert(key.to_owned(), (fingerprint, 200, answer.clone()));
-            axum::Json(answer).into_response()
+        if !authorized(vpay, headers) {
+            return envelope(401, "authentication_error", "invalid_token");
         }
-        Err(refused) => refused,
-    }
+        let Some(key) = headers.get("idempotency-key").and_then(|v| v.to_str().ok()) else {
+            return envelope(400, "invalid_request_error", "invalid_request");
+        };
+        let fingerprint = format!("POST {path} {body}");
+        if let Some((seen, status, answer)) = vpay.keys.get(key) {
+            if *seen != fingerprint {
+                return envelope(400, "idempotency_error", "idempotency_key_in_use");
+            }
+            return (
+                StatusCode::from_u16(*status).unwrap(),
+                axum::Json(answer.clone()),
+            )
+                .into_response();
+        }
+        let form = decode(body);
+        match create(vpay, &form) {
+            Ok(answer) => {
+                vpay.keys
+                    .insert(key.to_owned(), (fingerprint, 200, answer.clone()));
+                axum::Json(answer).into_response()
+            }
+            Err(refused) => refused,
+        }
+    })
 }
 
 async fn create_intent(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
@@ -470,17 +473,18 @@ fn read(
     found: impl FnOnce(&Vpay) -> Option<Value>,
 ) -> Response {
     record(state, "GET", path, headers, "");
-    let vpay = state.lock().unwrap();
-    if let Some(status) = vpay.fail_with {
-        return envelope(status, "api_error", "stand_in");
-    }
-    if !authorized(&vpay, headers) {
-        return envelope(401, "authentication_error", "invalid_token");
-    }
-    match found(&vpay) {
-        Some(answer) => axum::Json(answer).into_response(),
-        None => envelope(404, "invalid_request_error", "resource_missing"),
-    }
+    state.read(|vpay| {
+        if let Some(status) = vpay.fail_with {
+            return envelope(status, "api_error", "stand_in");
+        }
+        if !authorized(vpay, headers) {
+            return envelope(401, "authentication_error", "invalid_token");
+        }
+        match found(vpay) {
+            Some(answer) => axum::Json(answer).into_response(),
+            None => envelope(404, "invalid_request_error", "resource_missing"),
+        }
+    })
 }
 
 async fn get_intent(
@@ -524,7 +528,7 @@ pub async fn start() -> StandIn {
         .with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    state.lock().unwrap().base_url = format!("http://{address}");
+    state.with(|vpay| vpay.base_url = format!("http://{address}"));
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     StandIn {
         state,
@@ -598,11 +602,12 @@ pub async fn fixture() -> Fixture {
 
 impl Fixture {
     fn set_status(&self, payment: &CreditId, status: &'static str) {
-        let mut vpay = self.stand_in.state.lock().unwrap();
-        vpay.intents
-            .get_mut(payment.as_str())
-            .expect("a known intent")
-            .status = status;
+        self.stand_in.state.with(|vpay| {
+            vpay.intents
+                .get_mut(payment.as_str())
+                .expect("a known intent")
+                .status = status;
+        });
     }
 }
 
@@ -638,58 +643,63 @@ impl ProviderFixture for Fixture {
     }
 
     async fn alter(&self, payment: &CreditId, alteration: Alteration) {
-        let mut vpay = self.stand_in.state.lock().unwrap();
-        let intent = vpay
-            .intents
-            .get_mut(payment.as_str())
-            .expect("a known intent");
-        match alteration {
-            Alteration::Owner => {
-                intent
-                    .metadata
-                    .insert(crate::OWNER_KEY.to_owned(), "someone-else".to_owned());
+        self.stand_in.state.with(|vpay| {
+            let intent = vpay
+                .intents
+                .get_mut(payment.as_str())
+                .expect("a known intent");
+            match alteration {
+                Alteration::Owner => {
+                    intent
+                        .metadata
+                        .insert(crate::OWNER_KEY.to_owned(), "someone-else".to_owned());
+                }
+                Alteration::Label => {
+                    intent
+                        .metadata
+                        .insert(crate::LABEL_KEY.to_owned(), "elsewhere".to_owned());
+                }
+                Alteration::Amount => intent.amount *= 10,
+                Alteration::StripMetadata => intent.metadata.clear(),
             }
-            Alteration::Label => {
-                intent
-                    .metadata
-                    .insert(crate::LABEL_KEY.to_owned(), "elsewhere".to_owned());
-            }
-            Alteration::Amount => intent.amount *= 10,
-            Alteration::StripMetadata => intent.metadata.clear(),
-        }
+        });
     }
 
     async fn refund(&self, payment: &CreditId, amount: Amount, status: RefundStatus) -> CreditId {
-        let mut vpay = self.stand_in.state.lock().unwrap();
-        let id = vpay.mint("re_");
-        let currency = vpay.intents[payment.as_str()].currency.clone();
-        vpay.refunds.insert(
-            id.clone(),
-            RefundRow {
-                id: id.clone(),
-                payment_intent: payment.as_str().to_owned(),
-                amount: amount.micros() / 10_000,
-                currency,
-                status: status.as_str(),
-            },
-        );
+        let id = self.stand_in.state.with(|vpay| {
+            let id = vpay.mint("re_");
+            let currency = vpay.intents[payment.as_str()].currency.clone();
+            vpay.refunds.insert(
+                id.clone(),
+                RefundRow {
+                    id: id.clone(),
+                    payment_intent: payment.as_str().to_owned(),
+                    amount: amount.micros() / 10_000,
+                    currency,
+                    status: status.as_str(),
+                },
+            );
+            id
+        });
         CreditId::new(id).unwrap()
     }
 
     async fn foreign_payment(&self) -> CreditId {
-        let mut vpay = self.stand_in.state.lock().unwrap();
-        let id = vpay.mint("pi_");
-        vpay.intents.insert(
-            id.clone(),
-            Intent {
-                id: id.clone(),
-                amount: 500,
-                currency: "eur".to_owned(),
-                status: "succeeded",
-                metadata: BTreeMap::from([("order".to_owned(), "42".to_owned())]),
-                payment_method_types: vec!["test_rail".to_owned()],
-            },
-        );
+        let id = self.stand_in.state.with(|vpay| {
+            let id = vpay.mint("pi_");
+            vpay.intents.insert(
+                id.clone(),
+                Intent {
+                    id: id.clone(),
+                    amount: 500,
+                    currency: "eur".to_owned(),
+                    status: "succeeded",
+                    metadata: BTreeMap::from([("order".to_owned(), "42".to_owned())]),
+                    payment_method_types: vec!["test_rail".to_owned()],
+                },
+            );
+            id
+        });
         CreditId::new(id).unwrap()
     }
 

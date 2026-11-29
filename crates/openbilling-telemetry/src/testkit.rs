@@ -2,7 +2,7 @@
 //! feature `testkit`; in no image.
 
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -10,6 +10,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
+use openbilling_cell::Cell;
 use serde_json::Value;
 use tokio::task::JoinHandle;
 
@@ -26,7 +27,7 @@ struct Received {
 /// The collector. Dropping it stops it.
 pub struct TestCollector {
     addr: SocketAddr,
-    received: Arc<Mutex<Received>>,
+    received: Arc<Cell<Received>>,
     task: JoinHandle<()>,
 }
 
@@ -36,7 +37,7 @@ impl Drop for TestCollector {
     }
 }
 
-type Shared = Arc<Mutex<Received>>;
+type Shared = Arc<Cell<Received>>;
 
 async fn take(
     shared: &Shared,
@@ -47,12 +48,13 @@ async fn take(
     let Ok(document) = serde_json::from_slice::<Value>(body) else {
         return StatusCode::BAD_REQUEST;
     };
-    let mut received = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    received
-        .bodies
-        .push(String::from_utf8_lossy(body).into_owned());
-    received.headers.push(headers);
-    store(&mut received, document);
+    shared.with(|received| {
+        received
+            .bodies
+            .push(String::from_utf8_lossy(body).into_owned());
+        received.headers.push(headers);
+        store(received, document);
+    });
     StatusCode::OK
 }
 
@@ -112,7 +114,7 @@ impl TestCollector {
     }
 
     fn with<T>(&self, f: impl FnOnce(&Received) -> T) -> T {
-        f(&self.received.lock().unwrap_or_else(PoisonError::into_inner))
+        self.received.read(f)
     }
 
     /// Every span received, flattened out of the request documents.

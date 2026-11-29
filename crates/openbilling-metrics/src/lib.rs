@@ -10,9 +10,11 @@
 //! ([`Metrics::set`]). The drain's lag is computed when the metrics are read.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Instant, SystemTime};
+
+use openbilling_cell::{Cell, OnceCell, get_or_init};
 
 /// One label: a name and a value, both static.
 pub type Pair = (&'static str, &'static str);
@@ -307,8 +309,8 @@ pub trait Recorder: Send + Sync {
 
 /// The registry.
 pub struct Metrics {
-    recorder: OnceLock<Arc<dyn Recorder>>,
-    state: Mutex<State>,
+    recorder: OnceCell<Arc<dyn Recorder>>,
+    state: Cell<State>,
     started: SystemTime,
     born: Instant,
     /// Milliseconds since `born` at the last successful drain pass, plus one; 0 is never.
@@ -376,8 +378,8 @@ impl Metrics {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            recorder: OnceLock::new(),
-            state: Mutex::new(State::default()),
+            recorder: OnceCell::new(),
+            state: Cell::default(),
             started: SystemTime::now(),
             born: Instant::now(),
             last_drain_ok: AtomicU64::new(0),
@@ -390,23 +392,18 @@ impl Metrics {
         self.recorder.set(recorder).is_ok()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     /// Adds `n` to a counter.
     pub fn add(&self, counter: Counter, labels: Labels<'_>, n: u64) {
         if n == 0 {
             return;
         }
-        {
-            let mut state = self.lock();
+        self.state.with(|state| {
             let total = state
                 .counters
                 .entry((counter, labels.to_vec()))
                 .or_insert(0);
             *total = total.saturating_add(n);
-        }
+        });
         if let Some(recorder) = self.recorder.get() {
             recorder.counter(counter, labels, n);
         }
@@ -423,8 +420,7 @@ impl Metrics {
             .iter()
             .position(|bound| seconds <= *bound)
             .unwrap_or(BUCKETS.len());
-        {
-            let mut state = self.lock();
+        self.state.with(|state| {
             let hist = state
                 .histograms
                 .entry((histogram, labels.to_vec()))
@@ -432,7 +428,7 @@ impl Metrics {
             hist.counts[bucket] += 1;
             hist.sum += seconds;
             hist.count += 1;
-        }
+        });
         if let Some(recorder) = self.recorder.get() {
             recorder.histogram(histogram, labels, seconds);
         }
@@ -440,7 +436,9 @@ impl Metrics {
 
     /// Sets a gauge.
     pub fn set(&self, gauge: Gauge, labels: Labels<'_>, value: f64) {
-        self.lock().gauges.insert((gauge, labels.to_vec()), value);
+        self.state.with(|state| {
+            state.gauges.insert((gauge, labels.to_vec()), value);
+        });
     }
 
     /// Notes that a drain pass succeeded now: the drain's lag restarts from zero.
@@ -452,7 +450,6 @@ impl Metrics {
     /// The current values.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
-        let state = self.lock();
         let last = self.last_drain_ok.load(Ordering::Relaxed);
         let since = self.born.elapsed().as_secs_f64();
         // Never succeeded: the lag is the process's age, so a drain that never works shows as a growing lag.
@@ -462,7 +459,7 @@ impl Metrics {
         } else {
             (since - (last - 1) as f64 / 1000.0).max(0.0)
         };
-        Snapshot {
+        self.state.read(|state| Snapshot {
             start: self.started,
             counters: state
                 .counters
@@ -480,15 +477,16 @@ impl Metrics {
                 .map(|((g, l), v)| (*g, l.clone(), *v))
                 .collect(),
             drain_lag,
-        }
+        })
     }
 }
 
 /// The process-wide registry every crate records into.
 #[must_use]
 pub fn global() -> &'static Metrics {
-    static GLOBAL: OnceLock<Metrics> = OnceLock::new();
-    GLOBAL.get_or_init(Metrics::new)
+    static GLOBAL: OnceCell<Metrics> = OnceCell::const_new();
+    // `Metrics::new` registers nothing, so two threads that arrive together and both build one is harmless.
+    get_or_init(&GLOBAL, Metrics::new)
 }
 
 /// The names the instruments have once a Prometheus-compatible backend has them (the OpenTelemetry to Prometheus

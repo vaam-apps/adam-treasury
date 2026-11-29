@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/openbilling-core",
+    "crates/openbilling-cell",
     "crates/openbilling-pg",
     "crates/openbilling-testkit",
     "crates/openbilling-vpay",
@@ -24,6 +25,7 @@ publish = false
 
 [workspace.dependencies]
 openbilling-core = { path = "crates/openbilling-core" }
+openbilling-cell = { path = "crates/openbilling-cell" }
 openbilling-testkit = { path = "crates/openbilling-testkit" }
 openbilling-pg = { path = "crates/openbilling-pg" }
 openbilling-vpay = { path = "crates/openbilling-vpay" }

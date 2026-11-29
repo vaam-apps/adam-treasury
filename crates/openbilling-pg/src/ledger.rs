@@ -4,9 +4,10 @@
 //! its own transaction, and maps the answer to the port's types; a read that carries no rule is a plain query. No
 //! rule of the ledger is written here. It also implements [`PriceBook`] (ADR 0004).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use openbilling_cell::Cell;
 use openbilling_core::{
     AccountBalance, AccountId, AccountLabel, Allowed, AllowedPolicy, Amount, Balance, CreditId,
     CreditTarget, Credited, CurrencyCode, Decided, DrainReport, EventId, EventOutcome, Intake,
@@ -81,7 +82,7 @@ pub struct PgLedger {
     pool: Timed,
     direct: PgPool,
     settings: LedgerSettings,
-    last_notify: Arc<Mutex<Option<Instant>>>,
+    last_notify: Arc<Cell<Option<Instant>>>,
 }
 
 impl PgLedger {
@@ -209,15 +210,13 @@ impl PgLedger {
     /// intake committed. A notification that fails or is skipped costs at most one poll: the table is the truth.
     async fn notify(&self) {
         let due = {
-            let mut last = self
-                .last_notify
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let due = last.is_none_or(|at| at.elapsed() >= self.settings.notify_interval);
-            if due {
-                *last = Some(Instant::now());
-            }
-            due
+            self.last_notify.with(|last| {
+                let due = last.is_none_or(|at| at.elapsed() >= self.settings.notify_interval);
+                if due {
+                    *last = Some(Instant::now());
+                }
+                due
+            })
         };
         if due {
             // Ignored on purpose: intake has committed, and a lost wake-up is covered by the poll.

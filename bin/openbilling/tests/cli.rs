@@ -151,7 +151,6 @@ fn fresh_database() -> Option<String> {
 fn serve_stops_cleanly_on_sigterm() {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
-    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     let Some(url) = fresh_database() else {
@@ -168,7 +167,11 @@ fn serve_stops_cleanly_on_sigterm() {
         .spawn()
         .unwrap();
     let stderr = child.stderr.take().unwrap();
-    let (lines, received) = mpsc::channel();
+    let (lines, mut received) = tokio::sync::mpsc::unbounded_channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             if lines.send(line).is_err() {
@@ -178,9 +181,17 @@ fn serve_stops_cleanly_on_sigterm() {
     });
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        let line = received
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .unwrap_or_else(|_| {
+        let line = runtime
+            .block_on(async {
+                tokio::time::timeout(
+                    deadline.saturating_duration_since(Instant::now()),
+                    received.recv(),
+                )
+                .await
+            })
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| {
                 let _ = child.kill();
                 panic!("serve did not say it was listening");
             });
