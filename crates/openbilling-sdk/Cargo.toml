@@ -22,6 +22,8 @@ serde.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 url.workspace = true
+# `watch` holds the bearer token (ADR 0012): the `sync` feature alone, no runtime.
+tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -28,7 +28,7 @@ async fn a_top_up_is_an_intent_with_metadata_then_a_hosted_session() {
         created.checkout.url.as_deref(),
         Some("http://checkout.invalid/c/cs_00000002#cs_secret")
     );
-    let seen = f.stand_in.state.lock().unwrap().seen.clone();
+    let seen = f.stand_in.state.read(|s| s.seen.clone());
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0].path, "/v1/payment_intents");
     assert_eq!(
@@ -40,15 +40,7 @@ async fn a_top_up_is_an_intent_with_metadata_then_a_hosted_session() {
         seen[0].idempotency_key.as_deref(),
         Some("openbilling:top-1:payment_intent")
     );
-    let minted = f
-        .stand_in
-        .state
-        .lock()
-        .unwrap()
-        .tokens
-        .keys()
-        .next()
-        .cloned();
+    let minted = f.stand_in.state.read(|s| s.tokens.keys().next().cloned());
     assert_eq!(
         seen[0].authorization,
         Some(format!("Bearer {}", minted.expect("a minted token"))),
@@ -94,7 +86,7 @@ async fn a_currency_not_configured_is_refused_before_vpay_is_asked() {
     asked.currency = openbilling_core::CurrencyCode::new("USD").unwrap();
     let error = f.provider.create_payment(&asked).await.unwrap_err();
     assert_eq!(error.refusal(), Some(PaymentRefusal::UnsupportedCurrency));
-    assert!(f.stand_in.state.lock().unwrap().seen.is_empty());
+    assert!(f.stand_in.state.read(|s| s.seen.is_empty()));
 }
 
 #[tokio::test]
@@ -140,7 +132,7 @@ async fn vpay_faults_and_an_unreachable_vpay_are_classed() {
         (500, ErrorClass::Internal),
         (403, ErrorClass::Internal),
     ] {
-        f.stand_in.state.lock().unwrap().fail_with = Some(status);
+        f.stand_in.state.with(|s| s.fail_with = Some(status));
         let error = f.provider.read_payment(&id).await.unwrap_err();
         assert_eq!(error.class(), class, "{status}");
         assert!(!error.to_string().contains(TOKEN));
@@ -163,7 +155,7 @@ async fn an_id_is_escaped_as_a_path_segment() {
     let id = CreditId::new("pi_1/../../v1/refunds/x?y#z").unwrap();
     let error = f.provider.read_payment(&id).await.unwrap_err();
     assert_eq!(error.refusal(), Some(PaymentRefusal::NotFound));
-    let seen = f.stand_in.state.lock().unwrap().seen.clone();
+    let seen = f.stand_in.state.read(|s| s.seen.clone());
     assert_eq!(seen.len(), 1);
     assert!(
         seen[0].path.starts_with("/v1/payment_intents/pi_1"),

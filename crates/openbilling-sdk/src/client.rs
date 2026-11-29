@@ -1,11 +1,12 @@
 //! The facade: base URL, bearer token, idempotency keys, [`Error`].
 
 use std::fmt;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use cratestack::client_rust::{
     AuthorizationRequest, ClientConfig, ClientError, CratestackClient, JsonCodec, RequestAuthorizer,
 };
+use tokio::sync::watch;
 use url::Url;
 
 use crate::error::Error;
@@ -45,9 +46,15 @@ impl IdempotencyKey {
     }
 }
 
-/// The token, behind a lock so [`Client::set_token`] works on a shared client. Its `Debug` says nothing of it.
-#[derive(Default)]
-struct Token(RwLock<Option<String>>);
+/// The token, in a `tokio::sync::watch` channel with no receiver, used as a cell, so [`Client::set_token`] works on a
+/// shared client with no lock of `std`'s. Its `Debug` says nothing of it.
+struct Token(watch::Sender<Option<String>>);
+
+impl Default for Token {
+    fn default() -> Self {
+        Self(watch::Sender::new(None))
+    }
+}
 
 impl fmt::Debug for Token {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -61,10 +68,7 @@ impl RequestAuthorizer for Token {
         &self,
         _request: &AuthorizationRequest,
     ) -> Result<Vec<(String, String)>, ClientError> {
-        let token = self
-            .0
-            .read()
-            .map_or_else(|e| e.into_inner().clone(), |g| g.clone());
+        let token = self.0.borrow().clone();
         Ok(token
             .map(|t| vec![("authorization".to_owned(), format!("Bearer {t}"))])
             .unwrap_or_default())
@@ -112,14 +116,12 @@ impl Client {
     /// Sets the bearer token every later call sends, replacing the last. A token is a JWT the service's issuer
     /// signed, for the service's audience; refreshing one is the caller's, by calling this again.
     pub fn set_token(&self, token: impl Into<String>) {
-        let mut slot = self.token.0.write().unwrap_or_else(|e| e.into_inner());
-        *slot = Some(token.into());
+        self.token.0.send_replace(Some(token.into()));
     }
 
     /// Stops sending a token.
     pub fn clear_token(&self) {
-        let mut slot = self.token.0.write().unwrap_or_else(|e| e.into_inner());
-        *slot = None;
+        self.token.0.send_replace(None);
     }
 
     /// The generated client, for the models (`accounts`, `lots`, `usage_outcomes`: list and get) and for anything the

@@ -1741,6 +1741,7 @@ dependencies = [
  "anyhow",
  "clap",
  "cratestack-pg",
+ "openbilling-cell",
  "openbilling-core",
  "openbilling-http",
  "openbilling-jwt",
@@ -1758,6 +1759,13 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "openbilling-cell"
+version = "0.8.1"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]
@@ -1794,6 +1802,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "jsonwebtoken",
+ "openbilling-cell",
  "openbilling-core",
  "openbilling-http",
  "openbilling-jwt",
@@ -1810,6 +1819,9 @@ dependencies = [
 [[package]]
 name = "openbilling-metrics"
 version = "0.8.1"
+dependencies = [
+ "openbilling-cell",
+]
 
 [[package]]
 name = "openbilling-pg"
@@ -1817,6 +1829,7 @@ version = "0.8.1"
 dependencies = [
  "futures-core",
  "futures-util",
+ "openbilling-cell",
  "openbilling-core",
  "openbilling-metrics",
  "openbilling-testkit",
@@ -1847,6 +1860,7 @@ name = "openbilling-telemetry"
 version = "0.8.1"
 dependencies = [
  "axum",
+ "openbilling-cell",
  "openbilling-core",
  "openbilling-metrics",
  "openbilling-telemetry",
@@ -1881,6 +1895,7 @@ dependencies = [
  "base64 0.22.1",
  "hex",
  "hmac",
+ "openbilling-cell",
  "openbilling-core",
  "openbilling-metrics",
  "openbilling-pg",

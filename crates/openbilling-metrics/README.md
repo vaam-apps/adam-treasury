@@ -1,6 +1,6 @@
 # openbilling-metrics
 
-The registry every crate records its metrics into, and nothing else: **no dependency**, so `openbilling-pg` and
+The registry every crate records its metrics into, and nothing else: **no dependency but `openbilling-cell`** (tokio's `sync` feature alone, ADR 0012; no runtime, no I/O), so `openbilling-pg` and
 `openbilling-http` record without depending on an HTTP client. [`openbilling-telemetry`](../openbilling-telemetry/README.md)
 exports it over OTLP and lists every instrument, label and meaning. The registry has one seam, `Metrics::attach`
 of a `Recorder`, which receives each counter increment and histogram observation: that is how the telemetry crate

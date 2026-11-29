@@ -12,9 +12,10 @@ use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use openbilling_cell::Cell;
 use openbilling_telemetry::exposed_names;
 use serde_json::{Value, json};
 
@@ -92,11 +93,7 @@ struct SinkState {
 /// One request per connection, `Connection: close`, a body with `Content-Length` or chunked; a request it cannot read
 /// or parse is recorded as an error, which fails the test.
 struct Sink {
-    state: Arc<Mutex<SinkState>>,
-}
-
-fn lock(state: &Mutex<SinkState>) -> MutexGuard<'_, SinkState> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
+    state: Arc<Cell<SinkState>>,
 }
 
 /// Reads one request: the raw bytes (head and body) and the body alone.
@@ -189,7 +186,7 @@ impl Sink {
     fn start(port: u16) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", port))
             .unwrap_or_else(|e| panic!("the alert sink cannot bind 127.0.0.1:{port}: {e}"));
-        let state = Arc::new(Mutex::new(SinkState::default()));
+        let state = Arc::new(Cell::<SinkState>::default());
         let kept = state.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
@@ -198,20 +195,21 @@ impl Sink {
                     Ok(stream) => {
                         std::thread::spawn(move || match read_request(stream) {
                             Ok((raw, body)) => {
-                                let mut state = lock(&kept);
-                                match serde_json::from_slice::<Value>(&body) {
-                                    Ok(json) => state.bodies.push(json),
-                                    Err(e) => state.errors.push(format!(
-                                        "a body that is not JSON ({e}): {}",
-                                        String::from_utf8_lossy(&body)
-                                    )),
-                                }
-                                state.raw.push(raw);
+                                kept.with(|state| {
+                                    match serde_json::from_slice::<Value>(&body) {
+                                        Ok(json) => state.bodies.push(json),
+                                        Err(e) => state.errors.push(format!(
+                                            "a body that is not JSON ({e}): {}",
+                                            String::from_utf8_lossy(&body)
+                                        )),
+                                    }
+                                    state.raw.push(raw);
+                                });
                             }
-                            Err(e) => lock(&kept).errors.push(e),
+                            Err(e) => kept.with(|state| state.errors.push(e)),
                         });
                     }
-                    Err(e) => lock(&kept).errors.push(format!("accept: {e}")),
+                    Err(e) => kept.with(|state| state.errors.push(format!("accept: {e}"))),
                 }
             }
         });
@@ -220,18 +218,20 @@ impl Sink {
 
     /// Fails the test on anything the sink could not read or parse.
     fn assert_clean(&self) {
-        let errors = lock(&self.state).errors.clone();
+        let errors = self.state.read(|state| state.errors.clone());
         assert!(errors.is_empty(), "the alert sink failed: {errors:?}");
     }
 
     /// Every alert received so far (a body holds a group of alerts), as `(status, alert)`, in arrival order.
     fn alerts(&self) -> Vec<(String, Value)> {
-        lock(&self.state)
-            .bodies
-            .iter()
-            .flat_map(|body| body["alerts"].as_array().cloned().unwrap_or_default())
-            .map(|a| (a["status"].as_str().unwrap_or_default().to_owned(), a))
-            .collect()
+        self.state.read(|state| {
+            state
+                .bodies
+                .iter()
+                .flat_map(|body| body["alerts"].as_array().cloned().unwrap_or_default())
+                .map(|a| (a["status"].as_str().unwrap_or_default().to_owned(), a))
+                .collect()
+        })
     }
 
     /// A position in the arrival order: what came after it is what came after this call.
@@ -261,12 +261,14 @@ impl Sink {
 
     /// Every request as received, head and body, as text.
     fn raw_text(&self) -> String {
-        lock(&self.state)
-            .raw
-            .iter()
-            .map(|r| String::from_utf8_lossy(r).into_owned())
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.state.read(|state| {
+            state
+                .raw
+                .iter()
+                .map(|r| String::from_utf8_lossy(r).into_owned())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
     }
 }
 
@@ -936,7 +938,10 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
         assert_eq!(alert["labels"]["job"], "openbilling", "{alert}");
     }
     // Everything the sink received, parsed and as raw bytes (head included), against everything the test sent.
-    let parsed = serde_json::to_string(&lock(&sink.state).bodies).unwrap();
+    let parsed = sink
+        .state
+        .read(|state| serde_json::to_string(&state.bodies))
+        .unwrap();
     let everything = format!("{parsed}\n{}", sink.raw_text());
     for secret in sent_identities() {
         assert!(

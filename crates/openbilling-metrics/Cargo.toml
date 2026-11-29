@@ -1,6 +1,6 @@
 [package]
 name = "openbilling-metrics"
-description = "The metrics registry of openbilling-rs: closed counters, histograms and gauges, with no dependency."
+description = "The metrics registry of openbilling-rs: closed counters, histograms and gauges, with no dependency but `openbilling-cell` (tokio's `sync` feature alone)."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -8,6 +8,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+
+[dependencies]
+openbilling-cell.workspace = true
 
 [lints]
 workspace = true

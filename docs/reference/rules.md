@@ -36,3 +36,11 @@ The twelve rules every change is checked against, in full. The agent guide carri
     - Custom SQLSTATEs are class `OB`. They are mapped to a refusal or a class in one place,
       `crates/openbilling-pg/src/sqlstate.rs`, whose tests hold the table and the migrations to the same codes.
     - Never edit an applied migration: add one.
+13. **Only `tokio::sync`** (ADR 0012, the owner's rule, no exceptions). No `std::sync` lock, once-cell or channel
+    (`Mutex`, `RwLock`, `Condvar`, `Barrier`, `Once`, `OnceLock`, `LazyLock`, `mpsc`, `PoisonError`), no `parking_lot`,
+    `once_cell::sync` or `lazy_static`, and no `blocking_*` method of tokio's own, in code, tests or test kits.
+    `clippy.toml` refuses each. `Arc` and atomics stay.
+    - Async code awaits a `tokio::sync::Mutex`.
+    - Code with no `await` (a getter, a `Drop`, a stand-in) uses `openbilling_cell::Cell`.
+    - A static is a `tokio::sync::OnceCell`.
+    - `openbilling-core` takes no tokio, so it holds no lock: its tests use `thread_local!`.

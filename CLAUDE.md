@@ -35,6 +35,7 @@ Full text: [docs/reference/rules.md](docs/reference/rules.md).
 10. Database tests skip without `OPENBILLING_TEST_DATABASE_URL`; CI sets `OPENBILLING_TEST_REQUIRE_DB=1`.
 11. PostgreSQL 19 is the minimum.
 12. SQL first: ledger rules live in PostgreSQL migrations. Never edit an applied migration.
+13. Only `tokio::sync`: no `std::sync` lock, once-cell or channel, no `parking_lot`. Use `openbilling_cell::Cell`.
 
 ## Commands
 
