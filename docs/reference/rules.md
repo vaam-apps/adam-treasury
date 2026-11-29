@@ -1,0 +1,38 @@
+# Rules of this repository
+
+The twelve rules every change is checked against, in full. The agent guide carries a short form.
+
+1. **PostgreSQL is the only infrastructure.** No broker, no cache in the write path. A notification wakes a worker; the
+   table is the truth.
+2. **Every write is once-only.** An event, a credit and a debit each have a caller-given id; a replay changes nothing.
+3. **Money is integers** in micro-units of the account's currency (10^-6 of its major unit; ADR 0001, amended
+   2026-11-27), never a float, never converted between currencies. Time is UTC.
+4. **Ports and adapters.** Storage and identity are traits with a conformance testkit; binaries only compose them.
+5. **Decisions are ADRs** in `docs/adr/NNNN-kebab-title.md`, next number, with a row in `docs/adr/README.md`. Change a
+   past decision with a dated *Amended* note, never silently.
+6. **Mark facts** about third parties *verified* (date and source) or *unverified*.
+7. **This repository is public.** No customer, deployment, price list or market of any operator goes in it.
+8. **Every crate has a `README.md`** next to its `Cargo.toml` (with `readme = "README.md"` and
+   `license = "Apache-2.0"`). Update it in the same change as its public API, environment variables or tests.
+9. **Errors carry a class** (`openbilling_core::Classify`). Callers decide from the class, never from the variant, and
+   an error never holds a secret or the value it refused. `thiserror` in libraries, `anyhow` in binaries.
+10. **Tests that need a database skip when `OPENBILLING_TEST_DATABASE_URL` is unset** and fail instead under
+    `OPENBILLING_TEST_REQUIRE_DB=1` (CI sets it).
+11. **PostgreSQL 19 is the minimum.** Use its features rather than workarounds for older versions (ADR 0001, amended
+    2026-11-27); the store refuses an older server at connect.
+12. **SQL first: the ledger's rules live in PostgreSQL** (ADR 0002).
+    - Debit, credit by source, reversal, the drain, the draw order, intake's checks and the reads are functions,
+      constraints, triggers and views in `crates/openbilling-pg/migrations/`.
+    - So are the price book's checks, its content hash, rating and rounding (ADR 0004).
+    - Rust keeps the port, the types, the wiring, the YAML parsing and the tests. It never implements a rule a second
+      time.
+    - Writes and internal operations are functions called as `SELECT … FROM fn($1, …)`. A read that carries no rule is
+      a plain parameterized query. Reads for external clients are CrateStack's (the owner's decisions of 2026-11-27).
+    - Plain SQL gets a SQL-standard body: `LANGUAGE sql`, `RETURN` or `BEGIN ATOMIC … END`. These are parsed at
+      creation, their dependencies are tracked, and they take no polymorphic arguments.
+    - `LANGUAGE plpgsql` is for control flow or `RAISE` with a SQLSTATE only, and the function's comment says which.
+    - Use functions, not procedures, where the caller needs rows back.
+    - Atomicity is the caller's transaction, not `BEGIN ATOMIC`.
+    - Custom SQLSTATEs are class `OB`. They are mapped to a refusal or a class in one place,
+      `crates/openbilling-pg/src/sqlstate.rs`, whose tests hold the table and the migrations to the same codes.
+    - Never edit an applied migration: add one.
