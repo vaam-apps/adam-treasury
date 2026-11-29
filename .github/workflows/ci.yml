@@ -225,6 +225,21 @@ jobs:
       - name: cargo publish --dry-run
         run: cargo publish --dry-run -p openbilling-sdk --locked
 
+  docs:
+    name: Docs (budget, prose, links)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The prose check reads the paragraphs a pull request changed, so it needs the history of the base.
+          fetch-depth: 0
+      - name: The docs check
+        run: sh tools/docs-check.sh "origin/${BASE_REF:-main}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   deny:
     name: Dependencies (cargo deny)
     runs-on: ubuntu-24.04

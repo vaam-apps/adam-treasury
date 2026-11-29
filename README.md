@@ -155,6 +155,7 @@ version with `workflow_dispatch`, or after a release.
 | `deploy/openbilling/` | The Helm chart, on the bjw-s common library 5.3.0, and its checks (`tests/`) |
 | `release-please-config.json`, `.release-please-manifest.json` | The versions release-please writes |
 | `.github/workflows/` | `ci.yml` (Rust, the end-to-end suite, the API contract, the image's smoke test, the chart), `observability.yml`, `release-please.yml`, `release.yml`, `release-check.yml`, `vpay-sandbox.yml` |
+| `docs/README.md` | The index of the docs, by mode; `docs/reference/` and `docs/how-to/` hold what the agent guide used to carry. `tools/docs-check.sh` is the docs check CI runs |
 | `docs/features.md` | Every feature, its status, its notes and its evidence; and what is not ready for production |
 | `docs/adr/` | The decisions |
 | `docs/api/` | The API's contract, as CrateStack states it |

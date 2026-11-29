@@ -20,15 +20,19 @@ The twelve rules every change is checked against, in full. The agent guide carri
     `OPENBILLING_TEST_REQUIRE_DB=1` (CI sets it).
 11. **PostgreSQL 19 is the minimum.** Use its features rather than workarounds for older versions (ADR 0001, amended
     2026-11-27); the store refuses an older server at connect.
-12. **SQL first: the ledger's rules live in PostgreSQL** (ADR 0002). Debit, credit by source, reversal, the drain, the
-    draw order, intake's checks and the reads are functions, constraints, triggers and views in
-    `crates/openbilling-pg/migrations/`, and so are the price book's checks, its content hash, rating and rounding
-    (ADR 0004). Rust keeps the port, the types, the wiring, the YAML parsing and the tests, and never implements a
-    rule a second time. Writes and internal operations are functions called as `SELECT … FROM fn($1, …)`; a read that
-    carries no rule is a plain parameterized query, and reads for external clients are CrateStack's (the owner's
-    decisions of 2026-11-27). Plain SQL gets a SQL-standard body (`LANGUAGE sql`, `RETURN` or
-    `BEGIN ATOMIC … END`: parsed at creation, dependencies tracked, no polymorphic arguments); `LANGUAGE plpgsql` only
-    for control flow or `RAISE` with a SQLSTATE, and the function's comment says which. Functions, not procedures,
-    where the caller needs rows back. Atomicity is the caller's transaction, not `BEGIN ATOMIC`. Custom SQLSTATEs are
-    class `OB` and are mapped to a refusal or a class in one place, `crates/openbilling-pg/src/sqlstate.rs`, whose
-    tests hold the table and the migrations to the same codes. Never edit an applied migration: add one.
+12. **SQL first: the ledger's rules live in PostgreSQL** (ADR 0002).
+    - Debit, credit by source, reversal, the drain, the draw order, intake's checks and the reads are functions,
+      constraints, triggers and views in `crates/openbilling-pg/migrations/`.
+    - So are the price book's checks, its content hash, rating and rounding (ADR 0004).
+    - Rust keeps the port, the types, the wiring, the YAML parsing and the tests. It never implements a rule a second
+      time.
+    - Writes and internal operations are functions called as `SELECT … FROM fn($1, …)`. A read that carries no rule is
+      a plain parameterized query. Reads for external clients are CrateStack's (the owner's decisions of 2026-11-27).
+    - Plain SQL gets a SQL-standard body: `LANGUAGE sql`, `RETURN` or `BEGIN ATOMIC … END`. These are parsed at
+      creation, their dependencies are tracked, and they take no polymorphic arguments.
+    - `LANGUAGE plpgsql` is for control flow or `RAISE` with a SQLSTATE only, and the function's comment says which.
+    - Use functions, not procedures, where the caller needs rows back.
+    - Atomicity is the caller's transaction, not `BEGIN ATOMIC`.
+    - Custom SQLSTATEs are class `OB`. They are mapped to a refusal or a class in one place,
+      `crates/openbilling-pg/src/sqlstate.rs`, whose tests hold the table and the migrations to the same codes.
+    - Never edit an applied migration: add one.

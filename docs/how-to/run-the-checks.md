@@ -30,13 +30,13 @@ export OPENBILLING_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
 
 ## Commits and releases
 
-Conventional Commits: `<type>[(scope)][!]: <description>`. They are the release notes: release-please turns `feat`,
-`fix` and the other types into the changelog and the next version (ADR 0005), so a commit's type and description are
+Conventional Commits: `<type>[(scope)][!]: <description>`. They are the release notes. release-please turns `feat`,
+`fix` and the other types into the changelog and the next version (ADR 0005). A commit's type and description are
 what a reader of the release sees.
 
 ### Releases
 
 Never edit a version line, tag by hand or push `latest`. Merging release-please's pull request tags `vX.Y.Z`;
 `release.yml` refuses a tag whose `Cargo.toml` or `Chart.yaml` version differs. A change to the image or the chart
-runs `sh deploy/openbilling/tests/check.sh` and, where a daemon exists, the smoke build; a new base image or chart
-dependency is pinned by version and digest, read from its registry and marked *verified* with the date.
+runs `sh deploy/openbilling/tests/check.sh` and, where a daemon exists, the smoke build. A new base image or chart
+dependency is pinned by version and digest. Read the digest from its registry and mark it *verified* with the date.
