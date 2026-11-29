@@ -57,12 +57,9 @@ gates, the risk tiers and the documentation rules. Install or update the skills 
 
 Rules of this repository that override the skills:
 
-- Decisions are ADRs in `docs/adr/NNNN-kebab-title.md` with dated *Amended* notes, never silent edits: see Rule 5. It overrides `aa-madr`'s format and numbering where they differ.
-- This repository is public. No customer, deployment, price list or market goes in a change record, a threat note or a KPI page: see Rule 7.
-- SQL first: the ledger's rules live in PostgreSQL migrations, and an applied migration is never edited: see Rule 12.
-- release-please owns versions and the changelog; never edit a version line or tag by hand: see *Commits* and *Releases*.
-- Every crate has a `README.md`, kept current with its public API; documentation of third-party facts is marked *verified* or *unverified*: see Rules 6 and 8.
-- Skills are installed with the skills CLI and pinned in `skills-lock.json`; never edit them by hand: see *Skills*.
+- Decisions are ADRs in `docs/adr/` with dated *Amended* notes (Rule 5): use that place and numbering instead of `aa-madr`'s; the MADR sections still apply.
+- Public repository (Rule 7): no customer, deployment, price list or market in a change record, threat note or KPI.
+- SQL first (Rule 12): a guardrail or ADR never moves a ledger rule out of PostgreSQL.
 
 ## Layout
 
