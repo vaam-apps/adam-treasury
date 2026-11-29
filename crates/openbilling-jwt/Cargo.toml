@@ -31,7 +31,7 @@ axum = { workspace = true, optional = true }
 test-issuer = ["dep:axum", "tokio/net", "tokio/rt"]
 
 [dev-dependencies]
-openbilling-jwt = { path = ".", features = ["test-issuer"] }
+openbilling-jwt = { workspace = true, features = ["test-issuer"] }
 tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [lints]

@@ -31,7 +31,7 @@ tracing-subscriber.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-openbilling-telemetry = { path = ".", features = ["testkit"] }
+openbilling-telemetry = { workspace = true, features = ["testkit"] }
 axum.workspace = true
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 serde-saphyr.workspace = true

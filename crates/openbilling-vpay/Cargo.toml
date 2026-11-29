@@ -33,7 +33,7 @@ openbilling-testkit = { workspace = true, optional = true }
 stand-in = ["dep:axum", "dep:openbilling-testkit", "tokio/net", "tokio/rt", "tokio/sync"]
 
 [dev-dependencies]
-openbilling-vpay = { path = ".", features = ["stand-in"] }
+openbilling-vpay = { workspace = true, features = ["stand-in"] }
 openbilling-pg.workspace = true
 openbilling-metrics.workspace = true
 openbilling-testkit.workspace = true
