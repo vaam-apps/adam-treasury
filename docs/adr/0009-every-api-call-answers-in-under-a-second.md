@@ -120,3 +120,13 @@ the commit of the drain, and a list that does not count; neither is built, and t
 
 *Verified:* the local figures above, on 2026-11-28, with the commands of this repository (`cargo test -p openbilling
 --test e2e latency -- --nocapture`, `EXPLAIN (ANALYZE)` on PostgreSQL 19.0). **In CI** (run 46161177629, job 141028609576, at 741d11c, a GitHub-hosted runner, PostgreSQL 19.0 service): all 26 routes passed; the slowest p99 was 267 ms (`GET /v1/usage_outcomes`, operator, every owner), then 236 ms (`startTopUp`), 208 ms (`reconcileRefund`), 201 ms (`reconcilePayment`) and 196 ms (`recordRawUsage`); every other route's p99 was under 195 ms.
+
+## Amended 2026-11-29 (ANR-1663): cheap wins
+
+- `20261129000001_autovacuum.sql`: vacuum at 2% (analyze at 1%) on `ob_event_outcome` and every usage partition, so the
+  visibility map the index-only scans of `…005` rely on does not go stale on a large table. `fillfactor` is left alone:
+  the one update of a row changes `state`, which the partial indexes' predicates read, so it is never heap-only.
+- The queue gauge counts at most 1 000 000 events (`QUEUE_BACKLOG_CAP`) instead of the whole queue every 15 s; a value at
+  the cap means "at least". An alert threshold above it would never fire.
+- `serve` deletes the expired idempotency records every hour; CrateStack never does.
+- The release profile is thin LTO, one codegen unit, symbols stripped. The latency figures above are a debug build.

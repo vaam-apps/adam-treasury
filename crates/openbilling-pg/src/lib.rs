@@ -24,10 +24,12 @@ mod price_list;
 pub mod sqlstate;
 mod timed;
 
-pub use ledger::{LedgerSettings, NOTIFY_CHANNEL, PgLedger, QueueStats, Wakeup, Woken};
+pub use ledger::{
+    LedgerSettings, NOTIFY_CHANNEL, PgLedger, QUEUE_BACKLOG_CAP, QueueStats, Wakeup, Woken,
+};
 
 /// The migrations, in order: hand-written SQL, embedded in the binary.
-const MIGRATIONS: [(i64, &str, &str); 13] = [
+const MIGRATIONS: [(i64, &str, &str); 14] = [
     (
         20_261_127_000_001,
         "configuration and accounts",
@@ -92,6 +94,11 @@ const MIGRATIONS: [(i64, &str, &str); 13] = [
         20_261_128_000_005,
         "read indexes",
         include_str!("../migrations/20261128000005_read_indexes.sql"),
+    ),
+    (
+        20_261_129_000_001,
+        "autovacuum",
+        include_str!("../migrations/20261129000001_autovacuum.sql"),
     ),
 ];
 

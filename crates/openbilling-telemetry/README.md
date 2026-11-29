@@ -84,7 +84,7 @@ Names below are OTLP names; a Prometheus-compatible store has them as `openbilli
 | `openbilling.drain.runs` | counter | `result` (`ok`, `error`) | Drain passes |
 | `openbilling.drain.duration` | histogram, s | none | One drain pass |
 | `openbilling.drain.lag` | gauge, s | none | Seconds since a drain pass last succeeded |
-| `openbilling.queue.backlog` | gauge | none | Events received and not yet decided |
+| `openbilling.queue.backlog` | gauge | none | Events received and not yet decided, counted up to 1 000 000 (that value means "at least") |
 | `openbilling.queue.oldest_age` | gauge, s | none | Age of the oldest of them |
 | `openbilling.ledger.postings` | counter | `kind` (`usage_debit`, `credit`, `allowance`, `reversal`) | Transactions booked; replays not counted |
 | `openbilling.allowed.checks` | counter | `verdict` (`allowed`, `refused`), `check` (`debt_limit`, `balance`, `member_cap`, `none`, `other`), `mode` (`at_or_above`, `above`, `never`: the deployer's comparison for that check; `none` when allowed) | `getAllowed` verdicts |

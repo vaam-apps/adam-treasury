@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use openbilling_core::{Classify, ErrorClass, LedgerStore, ReconcileSettings, reconcile_pending};
 use openbilling_http::auth::{BearerAuth, RefuseAll};
-use openbilling_http::{Services, prepare, router};
+use openbilling_http::{Services, garbage_collect_idempotency, prepare, router};
 use openbilling_jwt::JwtVerifier;
 use openbilling_pg::{LedgerSettings, PgLedger, PgStore, Woken};
 use openbilling_telemetry::{Counter, global};
@@ -24,6 +24,8 @@ const DRAIN_BATCH: u32 = 500;
 const POLL: Duration = Duration::from_secs(5);
 /// How often partitions are made ahead (ADR 0001, point 10).
 const PARTITIONS_EVERY: Duration = Duration::from_secs(3600);
+/// How often the expired idempotency records are deleted.
+const IDEMPOTENCY_GC_EVERY: Duration = Duration::from_secs(3600);
 /// How often the queue and pool gauges are read.
 const SAMPLE_EVERY: Duration = Duration::from_secs(15);
 /// How long the exporter may take to flush when the service stops.
@@ -139,6 +141,27 @@ async fn partitions_forever(ledger: PgLedger) {
                 );
             }
         }
+    }
+}
+
+/// Deletes the expired idempotency records every hour (the table is CrateStack's, and it never deletes them itself).
+/// Deleting is idempotent, so several instances running it only share the work. Only counts are logged.
+async fn idempotency_gc_forever(pool: cratestack::sqlx::PgPool) {
+    loop {
+        match garbage_collect_idempotency(&pool).await {
+            Ok(0) => {}
+            Ok(deleted) => {
+                tracing::info!(deleted, "deleted expired idempotency records");
+            }
+            Err(_) => {
+                count_error(ErrorClass::Unavailable, "idempotency_gc");
+                tracing::warn!("deleting expired idempotency records failed");
+                anstream::eprintln!(
+                    "{WARN}openbilling:{WARN:#} deleting expired idempotency records failed"
+                );
+            }
+        }
+        tokio::time::sleep(IDEMPOTENCY_GC_EVERY).await;
     }
 }
 
@@ -455,6 +478,7 @@ async fn run(settings: Settings) -> Result<()> {
             every,
         ))
     });
+    let idempotency_gc = tokio::spawn(idempotency_gc_forever(store.pool().clone()));
     let sampler = tokio::spawn(sample_forever(ledger));
 
     let listener = tokio::net::TcpListener::bind(settings.listen)
@@ -476,12 +500,14 @@ async fn run(settings: Settings) -> Result<()> {
     drain.abort();
     partitions.abort();
     sampler.abort();
+    idempotency_gc.abort();
     if let Some(reconcile) = &reconcile {
         reconcile.abort();
     }
     let _ = drain.await;
     let _ = partitions.await;
     let _ = sampler.await;
+    let _ = idempotency_gc.await;
     if let Some(reconcile) = reconcile {
         let _ = reconcile.await;
     }

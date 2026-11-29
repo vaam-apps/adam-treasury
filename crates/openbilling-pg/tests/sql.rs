@@ -51,7 +51,7 @@ async fn migrations_apply_once_and_every_function_answers() {
     migrator().run(&pool).await.expect("a second run");
     assert_eq!(
         scalar(&pool, "SELECT count(*) FROM _sqlx_migrations").await,
-        13
+        14
     );
     // The flag of owners past their debt limit is a view, read as a plain query (ADR 0001, amended, E3).
     assert_eq!(
@@ -840,4 +840,61 @@ async fn the_price_book_refusals_reach_the_caller_with_their_class() {
         (unpriced.rule(), unpriced.class()),
         (Some(Rule::UnpricedMeter), ErrorClass::Invalid)
     );
+}
+
+/// ANR-1663: the two tables updated once after their insert vacuum at 2%, and so does every partition, the ones
+/// there when the migration ran and the ones the job makes later.
+#[tokio::test]
+async fn the_updated_tables_and_every_partition_carry_the_autovacuum_settings() {
+    let Some((ledger, pool)) = ledger_and_pool().await else {
+        return;
+    };
+    // A day further ahead than the job made at start, so the partition is made by the function as it is now.
+    ledger.prepare_partitions().await.unwrap();
+    sqlx::query("SELECT ob_prepare_partitions(7, 40)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let tables: Vec<(String, Option<Vec<String>>)> = sqlx::query_as(
+        "SELECT c.relname::text, c.reloptions FROM pg_class c \
+         WHERE c.relname = 'ob_event_outcome' \
+            OR c.oid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = 'ob_usage_event'::regclass) \
+         ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(
+        tables.len() > 30,
+        "the far partition exists: {}",
+        tables.len()
+    );
+    for (name, options) in tables {
+        let options = options.unwrap_or_default();
+        assert!(
+            options.contains(&"autovacuum_vacuum_scale_factor=0.02".to_owned()),
+            "{name}: {options:?}"
+        );
+    }
+}
+
+/// ANR-1663: the backlog is counted up to a cap, so the query's cost does not grow with the queue.
+#[tokio::test]
+async fn the_queue_backlog_is_counted_up_to_its_cap() {
+    let Some((ledger, _pool)) = ledger_and_pool().await else {
+        return;
+    };
+    setup(&ledger).await;
+    let empty = ledger.queue_stats().await.unwrap();
+    assert_eq!((empty.backlog, empty.oldest_age), (0, Duration::ZERO));
+    let t = now(&ledger).await;
+    let batch: Vec<_> = (0..5)
+        .map(|i| event(&format!("e{i}"), "o1", "m1", 1, t))
+        .collect();
+    take(&ledger, &batch).await;
+    assert_eq!(ledger.queue_stats().await.unwrap().backlog, 5);
+    assert_eq!(ledger.queue_stats_up_to(3).await.unwrap().backlog, 3);
+    assert_eq!(ledger.queue_stats_up_to(5).await.unwrap().backlog, 5);
+    assert_eq!(ledger.queue_stats_up_to(100).await.unwrap().backlog, 5);
+    assert_eq!(openbilling_pg::QUEUE_BACKLOG_CAP, 1_000_000);
 }
