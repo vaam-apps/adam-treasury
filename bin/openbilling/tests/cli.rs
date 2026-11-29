@@ -182,10 +182,13 @@ fn serve_stops_cleanly_on_sigterm() {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let line = runtime
-            .block_on(tokio::time::timeout(
-                deadline.saturating_duration_since(Instant::now()),
-                received.recv(),
-            ))
+            .block_on(async {
+                tokio::time::timeout(
+                    deadline.saturating_duration_since(Instant::now()),
+                    received.recv(),
+                )
+                .await
+            })
             .ok()
             .flatten()
             .unwrap_or_else(|| {
