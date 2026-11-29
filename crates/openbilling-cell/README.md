@@ -32,10 +32,10 @@ assert_eq!(seen.get(), vec!["a".to_owned()]);
   database connection, a boxed future) goes behind an awaited `tokio::sync::Mutex`.
 - **No poisoning.** A panic in the closure leaves the state as the closure left it.
 - **`get_or_init` can run `init` twice.** When two threads arrive together on an empty `OnceCell`, both run
-  `init` and the loser's value is dropped, so `init` must be idempotent. A compiled pattern, a generated key
+  `init` and the cell drops the loser's value. So `init` must be idempotent. A compiled pattern, a generated key
   pair or a `create_dir_all` is; a process-wide registration is not (check for what it makes first).
-- **`get_or_init` may yield its thread, never block it.** A `tokio::sync::OnceCell` reads as empty for the few
-  instructions in which another thread is storing its value; the loser keeps its value and `yield_now`s until that store
+- **`get_or_init` may yield its thread, never block it.** A `tokio::sync::OnceCell` reads as empty for a few
+  instructions while another thread stores its value. The loser keeps its value. It calls `yield_now` until that store
   ends. Nothing waits on a lock.
 - **No blocking.** There is no `blocking_lock` anywhere: `clippy.toml` refuses it.
 

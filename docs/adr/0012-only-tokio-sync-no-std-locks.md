@@ -5,7 +5,7 @@ Status: **Accepted** (2026-11-29), by the repository owner, `stephane-segning`.
 ## Context
 
 The owner, 2026-11-29: *"Ensure no backend uses std's sync:* too. Only tokio"* and, asked about code with no `await`,
-*"Everything, no exceptions"*. The same rule was applied the same day to the orchestration layer of the same family
+*"Everything, no exceptions"*. The owner had the same rule applied the same day to the orchestration layer of the same family
 ([its ADR 0115](https://github.com/vymalo/another-agentic-system/pull/765)).
 
 The workspace used `std::sync` in these places (*verified 2026-11-29 at `e951ac9`*, by
@@ -36,24 +36,24 @@ The workspace used `std::sync` in these places (*verified 2026-11-29 at `e951ac9
    | The SDK's bearer token | a `tokio::sync::watch::Sender` used directly: the SDK is published to crates.io, so it cannot depend on the unpublished `openbilling-cell` |
 
 3. **`openbilling-core` takes no tokio.** Its rule is no async runtime, and it holds no lock in its code. Its tests had a
-   scripted provider and ledger behind `Mutex`es; they keep their scripts in `thread_local!` cells instead (each test runs
-   on its own thread, and the test's `block_on` polls on that thread), and a counter is a `std::cell::Cell`. The fakes'
+   scripted provider and ledger behind `Mutex`es. They now keep their scripts in `thread_local!` cells. Each test runs
+   on its own thread, and the test's `block_on` polls on that thread. A counter is a `std::cell::Cell`. The fakes'
    `Send + Sync` bound is met because the fakes hold no state. The ledger fake resets its thread-local on creation, so a
    test never sees another's script.
 4. **`openbilling-metrics` gains one dependency.** It had none. It now depends on `openbilling-cell`, which depends on
    tokio's `sync` feature alone: no runtime, no I/O. Its callers (`openbilling-pg`, `openbilling-http`) already depend on
    tokio. The registry's state is a `Cell`, its recorder and `global()` are `OnceCell`s.
 5. **The build refuses a return.** `clippy.toml` lists each type, method and macro under `disallowed-types`,
-   `disallowed-methods` and `disallowed-macros`, each with a reason that points here; `cargo clippy ... -D warnings`
+   `disallowed-methods` and `disallowed-macros`, each with a reason that points here. `cargo clippy ... -D warnings`
    turns a use into an error. *Proven once, 2026-11-29*: a scratch file with a `std::sync::Mutex`, an `OnceLock`,
-   `mpsc::channel()` and `blocking_lock()` raised the `disallowed` errors, and was removed.
+   `mpsc::channel()` and `blocking_lock()` raised the `disallowed` errors, and the author deleted it.
 
 ## Consequences
 
 - **API changes.** `openbilling_vpay::stand_in::Shared` (feature `stand-in`, test code) is `Arc<Cell<Vpay>>`, not
   `Arc<Mutex<Vpay>>`: callers use `read` and `with` instead of `lock().unwrap()`. `openbilling-metrics` gains a
   dependency. No port, no HTTP route and no public item of a published crate changes.
-- **A `Cell` is not a `Mutex`.** It needs `T: Send + Sync`; a closure cannot return a borrow of the state; `with` on the
+- **A `Cell` is not a `Mutex`.** It needs `T: Send + Sync`. A closure cannot return a borrow of the state. A `with` on the
   same cell from inside its own closure deadlocks, as a second `lock()` would.
 - **A panic no longer poisons.** The old code took poisoned locks over; tokio's primitives never poison.
 - **Not covered:** locks that third-party crates use inside themselves, and the vendored skills under `.agents/`.
