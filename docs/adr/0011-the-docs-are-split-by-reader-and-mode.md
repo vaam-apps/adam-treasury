@@ -30,8 +30,12 @@ and `CONTRIBUTING.md`.
    | Skills | `docs/reference/skills.md` | Reference |
    | Commands, commits, releases | `docs/how-to/run-the-checks.md` | How-to |
 
-2. The guide keeps one paragraph, the repository's overrides of the skills, a one-line form of each rule, the commands
-   that differ from the defaults, and a link to `docs/README.md`.
+2. The guide keeps:
+   - one paragraph on what the repository is;
+   - the repository's overrides of the skills;
+   - a one-line form of each rule;
+   - the commands that differ from the defaults;
+   - a link to `docs/README.md`.
 3. `docs/README.md` indexes the pages by mode. Tutorial: none yet.
 4. `tools/docs-check.sh` runs the budget check, `prose-check --strict --diff` on the Markdown pages a change touches,
    and `tools/docs-links.mjs`, which fails on a broken relative link. CI's `docs` job calls it.
