@@ -60,8 +60,12 @@ then starts the processes. At the end it stops and removes all of it. These vari
 | `PG_BIN` | The `bin` directory of a PostgreSQL 19, when `pg_config` does not name it. When you are root, the script starts it as the `postgres` user |
 | `OPENBILLING_BIN`, `STAND_INS_BIN` | Paths of binaries you built, to skip `cargo build` |
 
-The script always uses these ports: 8080 for the API, 9100 for the identity stand-in, 9200 for the payment stand-in and 9300 for the
-control API. Stop whatever uses them first.
+The script always uses these ports. Stop whatever uses them first.
+
+- 8080: the API.
+- 9100: the identity stand-in.
+- 9200: the payment stand-in.
+- 9300: the control API.
 
 ## What each step proves
 
