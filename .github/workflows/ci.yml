@@ -18,8 +18,39 @@ env:
   RUST_TOOLCHAIN: "1.98.1"
 
 jobs:
+  # The gate: one cheap job, so a docs-only change does not pay for eleven jobs and a chart change does
+  # not pay for the Rust suite. What counts is in tools/ci-changes.sh, which **fails open**: no usable
+  # diff base, or a change to Cargo.toml, Cargo.lock, the toolchain, clippy.toml, deny.toml or
+  # `.github/`, runs every area.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
+      contract: ${{ steps.changes.outputs.contract }}
+      docs: ${{ steps.changes.outputs.docs }}
+      chart: ${{ steps.changes.outputs.chart }}
+      dashboards: ${{ steps.changes.outputs.dashboards }}
+      image: ${{ steps.changes.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The gate diffs the pull request's base against its head, so it needs the history.
+          fetch-depth: 0
+      - id: changes
+        env:
+          # On a pull request, the two commits of the comparison; on a push to main, the pushed range;
+          # on anything else both are empty and the script runs everything.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash tools/ci-changes.sh "$BASE" "$HEAD"
+
   fmt:
     name: Format
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -34,6 +65,8 @@ jobs:
 
   clippy:
     name: Clippy
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -49,6 +82,8 @@ jobs:
 
   test:
     name: Test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -130,6 +165,8 @@ jobs:
 
   api-contract:
     name: API contract (CrateStack)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.contract != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -162,6 +199,8 @@ jobs:
 
   dashboards:
     name: Dashboards and alerts are generated (no drift)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.dashboards != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -198,6 +237,8 @@ jobs:
 
   sdk:
     name: SDK (schema copy, publish dry run)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.contract != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -227,6 +268,8 @@ jobs:
 
   docs:
     name: Docs (budget, prose, links)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -242,6 +285,8 @@ jobs:
 
   deny:
     name: Dependencies (cargo deny)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -254,6 +299,8 @@ jobs:
 
   msrv:
     name: MSRV
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -274,10 +321,11 @@ jobs:
 
   image:
     name: Image (${{ matrix.arch }}, static musl build and smoke test)
+    needs: changes
     # On pull requests; on main, release.yml builds the same stages and pushes. Nothing is pushed here. One job per
     # architecture on a runner of that architecture, as release.yml does: `x86_64-unknown-linux-musl` and
-    # `aarch64-unknown-linux-musl` (ADR 0006).
-    if: github.event_name == 'pull_request'
+    # `aarch64-unknown-linux-musl` (ADR 0006). Gated on the image area, and fail open like the others.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.image != 'false' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -348,6 +396,8 @@ jobs:
 
   chart:
     name: Helm chart
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.chart != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:

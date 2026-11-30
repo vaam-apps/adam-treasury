@@ -2,7 +2,10 @@
 
 The commands of CI (`.github/workflows/ci.yml`), and a database for the tests.
 
-What CI runs (`.github/workflows/ci.yml`):
+What CI runs (`.github/workflows/ci.yml`). The `changes` job runs first and decides which of these a pull
+request needs (`tools/ci-changes.sh`: the areas `rust`, `contract`, `docs`, `chart`, `dashboards`, `image`). It
+fails open: no usable base, or a change to `Cargo.toml`, `Cargo.lock`, the toolchain, `clippy.toml`, `deny.toml`
+or `.github/`, runs everything. A docs-only change runs the docs check alone.
 
 ```sh
 cargo fmt --all --check
