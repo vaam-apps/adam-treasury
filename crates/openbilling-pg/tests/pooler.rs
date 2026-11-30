@@ -18,7 +18,11 @@ openbilling_testkit::ledger_conformance!(support::fresh_pooled_ledger);
 
 async fn fixture() -> Option<support::PgFixture> {
     let store = support::fresh_pooled_store().await?;
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     ledger.prepare_partitions().await.expect("partitions");
     Some(support::PgFixture {
         ledger,
@@ -36,7 +40,11 @@ async fn listen_and_the_retention_lock_use_the_direct_pool() {
         return;
     };
     assert!(!std::ptr::eq(store.pool(), store.direct_pool()));
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     ledger.prepare_partitions().await.expect("partitions");
     let mut wakeup = ledger.wakeup().await.expect("listen");
     assert_eq!(

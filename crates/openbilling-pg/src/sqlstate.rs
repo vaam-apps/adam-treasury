@@ -55,17 +55,18 @@ const fn refused_at(rule: Rule) -> Meaning {
 }
 
 /// Every SQLSTATE the migrations raise, and what it means.
-pub const LEDGER_SQLSTATES: [(&str, Meaning); 36] = [
+pub const LEDGER_SQLSTATES: [(&str, Meaning); 37] = [
     ("OB001", refused(Rule::CreditConflict)),
     ("OB002", refused(Rule::UnknownAccount)),
     ("OB003", refused(Rule::UnknownCurrency)),
     ("OB004", refused(Rule::ReversalCap)),
-    ("OB005", refused(Rule::IncompleteConfig)),
+    // Retired: raised only by `ob_configure` and its checks, which migration `…20261130000001` drops (ADR 0013).
+    ("OB005", Meaning::Fault(ErrorClass::Internal)),
     ("OB006", refused(Rule::UnknownLabel)),
     ("OB007", refused(Rule::UnknownPayment)),
     ("OB008", refused(Rule::AccountConflict)),
     ("OB009", refused(Rule::InvalidAmount)),
-    ("OB010", refused(Rule::InvalidConfig)),
+    ("OB010", Meaning::Fault(ErrorClass::Internal)),
     ("OB011", refused(Rule::TopUpConflict)),
     ("OB012", refused(Rule::TopUpNotMismatched)),
     ("OB013", refused(Rule::ResolutionConflict)),
@@ -92,6 +93,8 @@ pub const LEDGER_SQLSTATES: [(&str, Meaning); 36] = [
     ("OB902", Meaning::Fault(ErrorClass::Internal)),
     ("OB903", Meaning::Fault(ErrorClass::Internal)),
     ("OB904", Meaning::Fault(ErrorClass::Internal)),
+    // A migration found a code or a label it has no number for (ADR 0013); raised while migrating, never by a call.
+    ("OB905", Meaning::Fault(ErrorClass::Internal)),
 ];
 
 /// The rules no SQLSTATE raises: [`Rule::MalformedPriceList`], which the store's parser decides before anything
@@ -207,12 +210,10 @@ mod tests {
             ("OB002", Rule::UnknownAccount, nothing),
             ("OB003", Rule::UnknownCurrency, nothing),
             ("OB004", Rule::ReversalCap, nothing),
-            ("OB005", Rule::IncompleteConfig, nothing),
             ("OB006", Rule::UnknownLabel, nothing),
             ("OB007", Rule::UnknownPayment, nothing),
             ("OB008", Rule::AccountConflict, nothing),
             ("OB009", Rule::InvalidAmount, nothing),
-            ("OB010", Rule::InvalidConfig, nothing),
             ("OB011", Rule::TopUpConflict, nothing),
             ("OB012", Rule::TopUpNotMismatched, nothing),
             ("OB013", Rule::ResolutionConflict, nothing),
@@ -243,7 +244,9 @@ mod tests {
                 "{code}"
             );
         }
-        for code in ["OB900", "OB901", "OB902", "OB903", "OB904"] {
+        for code in [
+            "OB005", "OB010", "OB900", "OB901", "OB902", "OB903", "OB904", "OB905",
+        ] {
             assert_eq!(
                 meaning_of(code),
                 Some(Meaning::Fault(ErrorClass::Internal)),

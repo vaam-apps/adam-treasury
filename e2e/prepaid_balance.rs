@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::support::{Deployment, TempDir, Who, micros, now, priced};
+use crate::support::{Deployment, Extra, Who, micros, now, priced};
 
 const OWNER: &str = "tenant-ex-2";
 const MEMBER: &str = "member-ex-1";
@@ -52,18 +52,12 @@ fn refused(reason: &str) -> Option<String> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_prepaid_balance_is_drawn_and_usage_past_the_debt_limit_is_booked_as_debt_and_flagged() {
-    let dir = TempDir::new();
-    let config = dir.path().join("config.yaml");
-    std::fs::write(
-        &config,
-        "allowed:\n  debt_limit: above\n  balance: never\n  member_cap: at_or_above\n",
-    )
-    .unwrap();
-    let lenient = vec![(
-        "OPENBILLING_CONFIG".to_owned(),
-        config.to_str().unwrap().to_owned(),
-    )];
-    let Some(deployment) = Deployment::start_each(&[Vec::new(), lenient]).await else {
+    let lenient = Extra {
+        yaml: "allowed:\n  debt_limit: above\n  balance: never\n  member_cap: at_or_above\n"
+            .to_owned(),
+        ..Extra::default()
+    };
+    let Some(deployment) = Deployment::start_each(&[Extra::default(), lenient]).await else {
         return;
     };
     let d = &deployment;
@@ -81,7 +75,6 @@ async fn a_prepaid_balance_is_drawn_and_usage_past_the_debt_limit_is_booked_as_d
         "{}",
         d.services[1].log()
     );
-    d.configure().await;
     d.open("acct-ex-2", OWNER).await;
     let limit = async |micros: i64| {
         d.write(

@@ -5,20 +5,20 @@
 
 use openbilling_core::{
     Allowed, AllowedPolicy, Amount, CreditSource, CreditTarget, EventOutcome, Intake, LedgerConfig,
-    LedgerStore, LotKind, LotOrder, NotAllowed, RefusalReason, RefuseWhen, Reversal, ReversalKind,
-    Rule, UsageEvent, UtcDay, Window, WithinKind,
+    LedgerStore, LotKind, LotOrder, NewAccount, NotAllowed, RefusalReason, RefuseWhen, Reversal,
+    ReversalKind, Rule, UsageEvent, UtcDay, Window, WithinKind,
 };
 
 use crate::fixtures::{
-    DAY, HOUR, MINUTE, account, allowed_at, allowed_now, allowed_under, config, credit_id,
-    credit_to, debt, drain_all, eur, event, event_id, label, lots, member, micros, net, now, open,
-    owner, pay, plus, refusal_of, remaining, remainings, rule_of, setup, take, usd,
+    DAY, HOUR, MINUTE, account, allowed_at, allowed_now, allowed_under, credit_id, credit_to,
+    currency_entry, debt, drain_all, eur, event, event_id, label, label_entry, lots, member,
+    micros, net, now, open, owner, pay, plus, refusal_of, remaining, remainings, rule_of, take,
+    usd,
 };
 
 /// The same batch applied twice debits once; a mixed batch debits only the new id; a repeat inside one batch
 /// counts once.
 pub async fn the_same_batch_twice_debits_once<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 10_000).await;
     let t = now(&store).await;
@@ -69,7 +69,6 @@ pub async fn the_same_batch_twice_debits_once<S: LedgerStore>(store: S) {
 
 /// A bad event refuses the whole batch, names it, and nothing is recorded or debited.
 pub async fn a_bad_event_refuses_the_whole_batch_and_writes_nothing<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 1_000).await;
     let t = now(&store).await;
@@ -107,7 +106,6 @@ pub async fn a_bad_event_refuses_the_whole_batch_and_writes_nothing<S: LedgerSto
 /// Concurrent batches for one account sum correctly. 20 intakes at once, each with 10 events of its own and
 /// the same 5 shared ones, then 4 drains at once: every id applies once.
 pub async fn concurrent_intake_and_drains_sum_exactly<S: LedgerStore + Clone + 'static>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 1_000_000).await;
     let t = now(&store).await;
@@ -155,7 +153,6 @@ pub async fn concurrent_drains_with_scarce_credit_split_credit_and_debt_exactly<
 >(
     store: S,
 ) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 5_000).await;
     let t = now(&store).await;
@@ -196,7 +193,6 @@ pub async fn concurrent_drains_over_many_owners_neither_deadlock_nor_lose_money<
 >(
     store: S,
 ) {
-    setup(&store).await;
     let owners = ["oa", "ob", "oc"];
     for who in owners {
         open(&store, &format!("acc-{who}"), who, eur(), "main").await;
@@ -259,7 +255,6 @@ pub async fn concurrent_drains_over_many_owners_neither_deadlock_nor_lose_money<
 /// A payment applied twice credits once, by retries one after the other and at once; the same payment id
 /// for another amount or account is a conflict.
 pub async fn a_payment_credits_once<S: LedgerStore + Clone + 'static>(store: S) {
-    setup(&store).await;
     for (id, who) in [("a1", "o1"), ("a2", "o2"), ("a3", "o3")] {
         open(&store, id, who, eur(), "main").await;
     }
@@ -298,7 +293,6 @@ pub async fn a_payment_credits_once<S: LedgerStore + Clone + 'static>(store: S) 
 /// A payment id credits once whichever way it names its account, by id
 /// or by owner, currency and label. The same id under another source is another credit.
 pub async fn a_payment_id_credits_once_by_either_route<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     let by_label = |id: &str, amount: i64| openbilling_core::Credit {
         source: CreditSource::Payment,
@@ -357,7 +351,6 @@ pub async fn a_payment_id_credits_once_by_either_route<S: LedgerStore>(store: S)
 /// Grants, refunds and chargebacks, and the rules of each; a chargeback after the credit was spent leaves debt,
 /// and the next payment repays it first.
 pub async fn sources_reversals_and_debt_repayment<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     open(&store, "a2", "o2", eur(), "main").await;
     store
@@ -437,7 +430,6 @@ pub async fn sources_reversals_and_debt_repayment<S: LedgerStore>(store: S) {
 /// A reversal never exceeds what the payment has left to reverse; refunds and chargebacks count together; a
 /// partial refund after partial spend takes the unspent part from the lot and the rest is debt.
 pub async fn reversals_are_capped_at_the_payment<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     open(&store, "a2", "o2", eur(), "main").await;
     pay(&store, "p1", "a1", 1_000).await;
@@ -502,7 +494,6 @@ pub async fn reversals_are_capped_at_the_payment<S: LedgerStore>(store: S) {
 
 /// Eight refunds of 300 at once against a payment of 1 000: exactly three pass the cap.
 pub async fn concurrent_reversals_never_pass_the_cap<S: LedgerStore + Clone + 'static>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 1_000).await;
     let tasks: Vec<_> = (0..8)
@@ -534,7 +525,6 @@ pub async fn concurrent_reversals_never_pass_the_cap<S: LedgerStore + Clone + 's
 
 /// A credit replay must match the expiry, the amount and the payment reversed.
 pub async fn a_credit_replay_must_match_its_terms<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     let t = now(&store).await;
     let (soon, later) = (plus(t, 30 * DAY), plus(t, 60 * DAY));
@@ -605,7 +595,6 @@ pub async fn a_credit_replay_must_match_its_terms<S: LedgerStore>(store: S) {
 /// A debit draws the allowance, then promotions by soonest expiry, then payments oldest first; past all credit
 /// the rest is debt. Across an owner's accounts, the label order comes first.
 pub async fn the_debit_draws_in_the_configured_order<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     // Booked in the opposite of the order they are spent in.
     pay(&store, "pay-old", "a1", 1_000).await;
@@ -692,20 +681,30 @@ pub async fn the_debit_draws_in_the_configured_order<S: LedgerStore>(store: S) {
     assert_eq!(balance.available, micros(400));
 }
 
-/// The label order and the lot order are configuration.
-pub async fn the_draw_order_is_configuration<S: LedgerStore>(store: S) {
-    setup(&store).await;
-    let reordered = LedgerConfig {
-        labels: vec![label("main"), label("promo")],
-        lot_order: LotOrder(vec![
+/// The label order and the lot order are configuration, the deployer's file: a store started with another order draws
+/// in it, whatever numbers the labels have (ADR 0013). `factory` makes a fresh empty store with the configuration given.
+pub async fn the_draw_order_is_configuration<S, F, Fut>(factory: F)
+where
+    S: LedgerStore,
+    F: Fn(LedgerConfig) -> Fut,
+    Fut: std::future::Future<Output = Option<S>>,
+{
+    // Labels `main` then `promo` (the default configuration has `promo` first), and payments before promotions. The
+    // numbers are not the positions: `main` is 40, `promo` is 9.
+    let reordered = LedgerConfig::new(
+        vec![currency_entry(7, "EUR", 2), currency_entry(3, "USD", 2)],
+        vec![label_entry(40, "main"), label_entry(9, "promo")],
+        LotOrder(vec![
             (LotKind::Payment, WithinKind::OldestFirst),
             (LotKind::Promotion, WithinKind::SoonestExpiryFirst),
             (LotKind::Allowance, WithinKind::SoonestExpiryFirst),
             (LotKind::Adjustment, WithinKind::OldestFirst),
         ]),
-        ..config()
+    )
+    .expect("a configuration");
+    let Some(store) = factory(reordered).await else {
+        return;
     };
-    store.configure(&reordered).await.expect("a new order");
     open(&store, "a-main", "o1", eur(), "main").await;
     open(&store, "a-promo", "o1", eur(), "promo").await;
     pay(&store, "p1", "a-main", 100).await;
@@ -739,30 +738,60 @@ pub async fn the_draw_order_is_configuration<S: LedgerStore>(store: S) {
         .collect();
     assert_eq!(main, [(LotKind::Payment, 0), (LotKind::Promotion, 50)]);
     assert_eq!(remaining(&store, "a-promo").await, 100);
-    // A configuration may not drop a label or a currency accounts may name.
-    let dropping = LedgerConfig {
-        labels: vec![label("main")],
-        ..config()
-    };
+    // The API's names come back for the numbers, in the file's draw order.
+    let balance = store
+        .balance(&owner("o1"), &eur(), now(&store).await)
+        .await
+        .expect("balance");
+    let labels: Vec<_> = balance.accounts.iter().map(|a| a.label.as_str()).collect();
+    assert_eq!(labels, ["main", "promo"]);
+    // A currency or a label the file does not list is refused, whatever the numbers hold.
+    let gbp = openbilling_core::CurrencyCode::new("GBP").expect("a currency");
     assert_eq!(
-        rule_of(store.configure(&dropping).await),
-        Rule::IncompleteConfig
+        rule_of(
+            store
+                .open_account(&NewAccount {
+                    id: account("a-gbp"),
+                    owner: owner("o1"),
+                    currency: gbp,
+                    label: label("main"),
+                })
+                .await
+        ),
+        Rule::UnknownCurrency
     );
-    let more = LedgerConfig {
-        currencies: vec![
-            eur(),
-            usd(),
-            openbilling_core::CurrencyCode::new("GBP").expect("a currency"),
-        ],
-        ..reordered
-    };
-    store.configure(&more).await.expect("a currency added");
+    assert_eq!(
+        rule_of(
+            store
+                .open_account(&NewAccount {
+                    id: account("a-vip"),
+                    owner: owner("o1"),
+                    currency: usd(),
+                    label: label("vip"),
+                })
+                .await
+        ),
+        Rule::UnknownLabel
+    );
+    // USD is number 3 here and EUR 7: money in one is never in the other.
+    open(&store, "a-usd", "o2", usd(), "main").await;
+    pay(&store, "p-usd", "a-usd", 70).await;
+    assert_eq!(remaining(&store, "a-usd").await, 70);
+    let usd_balance = store
+        .balance(&owner("o2"), &usd(), now(&store).await)
+        .await
+        .expect("balance");
+    assert_eq!(usd_balance.available, micros(70));
+    let none = store
+        .balance(&owner("o2"), &eur(), now(&store).await)
+        .await
+        .expect("balance");
+    assert!(none.accounts.is_empty());
 }
 
 /// A balance at zero or below is refused and above zero is allowed; an owner the ledger has never seen reads
 /// as zero; an expired lot is not spendable.
 pub async fn allowed_refuses_at_zero_or_below<S: LedgerStore>(store: S) {
-    setup(&store).await;
     let unknown = allowed_now(&store, "o-new", "m1").await;
     assert_eq!(
         (unknown.refused, unknown.balance),
@@ -813,7 +842,6 @@ pub async fn allowed_refuses_at_zero_or_below<S: LedgerStore>(store: S) {
 
 /// The member cap is per owner, currency, member and calendar month (UTC).
 pub async fn the_member_cap_is_per_owner_currency_member_and_month<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 10_000).await;
     store
@@ -890,7 +918,6 @@ pub async fn the_member_cap_is_per_owner_currency_member_and_month<S: LedgerStor
 /// An event outside the time window refuses the whole batch, naming it and not the good one; just inside both
 /// edges is accepted. Assumes the default window: seven days and five minutes.
 pub async fn an_event_outside_the_window_refuses_the_batch_naming_it<S: LedgerStore>(store: S) {
-    setup(&store).await;
     let window = Window::default();
     let t = now(&store).await;
     let first_day = UtcDay::from_unix_days(t.utc_day().unix_days() - i64::from(window.days()) + 1)
@@ -938,7 +965,6 @@ pub async fn an_event_outside_the_window_refuses_the_batch_naming_it<S: LedgerSt
 /// A batch whose sums overflow is refused, naming the owner's events, not a fault. A debt never
 /// overflows; the debit that would make it is refused `overflow` (not the debt limit, which refuses no debit).
 pub async fn sums_that_overflow_are_refused_and_a_debt_never_overflows<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 10_000).await;
     let t = now(&store).await;
@@ -981,7 +1007,6 @@ pub async fn sums_that_overflow_are_refused_and_a_debt_never_overflows<S: Ledger
 /// A repeated event id in one batch counts once unless the copies differ. An id already stored for its
 /// day with another payload is a conflict, naming it, and the batch writes nothing.
 pub async fn a_repeat_counts_once_and_a_differing_payload_is_refused<S: LedgerStore>(store: S) {
-    setup(&store).await;
     let t = now(&store).await;
     let e = event("dup", "o1", "m1", 10, t);
     let same = take(&store, &[e.clone(), e.clone()]).await;
@@ -1046,7 +1071,6 @@ pub async fn a_repeat_counts_once_and_a_differing_payload_is_refused<S: LedgerSt
 /// ADR 0001, point 15: the same id on another occurrence day is accepted at intake and refused `id_reused` at
 /// the drain; the first received wins, in one drain or a later one.
 pub async fn the_same_id_on_another_day_is_refused_as_id_reused<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 1_000).await;
     let t = now(&store).await;
@@ -1101,7 +1125,6 @@ pub async fn the_same_id_on_another_day_is_refused_as_id_reused<S: LedgerStore>(
 
 /// An event for an owner with no account in its currency is refused `unknown_account` and moves nothing.
 pub async fn an_owner_without_an_account_in_the_currency_is_refused<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 100).await;
     let t = now(&store).await;
@@ -1134,7 +1157,6 @@ pub async fn an_owner_without_an_account_in_the_currency_is_refused<S: LedgerSto
 pub async fn a_debit_past_the_debt_limit_is_booked_as_debt_and_flags_the_owner<S: LedgerStore>(
     store: S,
 ) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 100).await;
     store
@@ -1223,7 +1245,6 @@ pub async fn allowed_compares_as_the_policy_says<S: LedgerStore>(store: S) {
         balance,
         member_cap,
     };
-    setup(&store).await;
     let t = now(&store).await;
     let verdicts = async |who: &str, by: &str, policies: [AllowedPolicy; 3]| {
         let mut verdicts = Vec::new();
@@ -1431,7 +1452,6 @@ pub async fn allowed_compares_as_the_policy_says<S: LedgerStore>(store: S) {
 /// The allowance is granted once per account and month; a month that is not this one is not spendable now;
 /// new allowance repays debt first.
 pub async fn the_allowance_is_granted_once_per_account_and_month<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     open(&store, "a2", "o2", eur(), "main").await;
     let t = now(&store).await;
@@ -1512,7 +1532,6 @@ pub async fn the_allowance_is_granted_once_per_account_and_month<S: LedgerStore>
 /// A positive adjustment opens a lot; a negative one takes credit from its
 /// account's lots in lot order, and what they lack is debt; both are once-only.
 pub async fn adjustments_add_and_take_credit<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     open(&store, "a-promo", "o1", eur(), "promo").await;
     store
@@ -1582,7 +1601,6 @@ pub async fn adjustments_add_and_take_credit<S: LedgerStore>(store: S) {
 
 /// ADR 0002: accounts are once-only by id, and an owner has one account per currency and label.
 pub async fn accounts_are_once_only_and_one_per_owner_currency_and_label<S: LedgerStore>(store: S) {
-    setup(&store).await;
     let new = |id: &str, who: &str, currency, name: &str| openbilling_core::NewAccount {
         id: account(id),
         owner: owner(who),
@@ -1652,19 +1670,10 @@ pub async fn accounts_are_once_only_and_one_per_owner_currency_and_label<S: Ledg
         rule_of(store.credit(&by_missing_label).await),
         Rule::UnknownAccount
     );
-    let dropping = LedgerConfig {
-        currencies: vec![eur()],
-        ..config()
-    };
-    assert_eq!(
-        rule_of(store.configure(&dropping).await),
-        Rule::IncompleteConfig
-    );
 }
 
 /// Debits are summed per owner, currency and UTC day of occurrence, and refused events are not counted.
 pub async fn daily_usage_sums_applied_debits_per_utc_day<S: LedgerStore>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 100_000).await;
     let t = now(&store).await;
@@ -1706,9 +1715,8 @@ pub async fn daily_usage_sums_applied_debits_per_utc_day<S: LedgerStore>(store: 
     );
 }
 
-/// The store refuses amounts with the wrong sign for their source or kind, and a malformed configuration.
-pub async fn invalid_amounts_and_configurations_are_refused<S: LedgerStore>(store: S) {
-    setup(&store).await;
+/// The store refuses amounts with the wrong sign for their source or kind, and a batch with too many events.
+pub async fn invalid_amounts_are_refused<S: LedgerStore>(store: S) {
     open(&store, "a1", "o1", eur(), "main").await;
     let t = now(&store).await;
     for (source, amount, expires) in [
@@ -1743,22 +1751,6 @@ pub async fn invalid_amounts_and_configurations_are_refused<S: LedgerStore>(stor
         ),
         Rule::InvalidAmount
     );
-    for bad in [
-        LedgerConfig {
-            currencies: vec![],
-            ..config()
-        },
-        LedgerConfig {
-            labels: vec![label("main"), label("main")],
-            ..config()
-        },
-        LedgerConfig {
-            lot_order: LotOrder(LotOrder::default().0[..3].to_vec()),
-            ..config()
-        },
-    ] {
-        assert_eq!(rule_of(store.configure(&bad).await), Rule::InvalidConfig);
-    }
     let too_many: Vec<UsageEvent> = (0..1001)
         .map(|n| event(&format!("e{n}"), "o1", "m1", 1, t))
         .collect();

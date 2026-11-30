@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::support::{Deployment, SECOND, Who, micros, now, plus, raw, text};
+use crate::support::{Deployment, Extra, SECOND, Who, micros, now, plus, raw, text};
 
 const OWNER: &str = "tenant-ex-6";
 
@@ -32,11 +32,10 @@ fn compute(id: &str, seconds: i64, at: openbilling_core::Timestamp) -> serde_jso
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_price_version_applies_from_its_start_and_older_events_keep_their_price() {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-6", OWNER).await;
 
     // Version 1 from T1 at 100 a second, version 2 from T2 at 150. Both ahead of the clock (a version is never

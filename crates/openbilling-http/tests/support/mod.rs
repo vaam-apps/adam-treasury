@@ -12,10 +12,10 @@ use cratestack::axum::body::{Body, to_bytes};
 use cratestack::axum::http::{HeaderMap, Method, Request, StatusCode};
 use openbilling_core::{
     AccountId, Allowed, AllowedPolicy, Amount, Balance, Credited, CurrencyCode, DrainReport,
-    ErrorClass, EventId, IntakeReport, LedgerConfig, LedgerError, LedgerStore, Loaded, LotView,
-    MemberId, NewAccount, Opened, OutcomeView, OwnerId, PriceBook, PriceVersionView, Rated,
-    RawEvent, ReconcileSettings, Reversal, Timestamp, TopUp, TopUpLedger, TopUpSettled, UsageEvent,
-    UtcDay, UtcMonth,
+    ErrorClass, EventId, IntakeReport, LedgerError, LedgerStore, Loaded, LotView, MemberId,
+    NewAccount, Opened, OutcomeView, OwnerId, PriceBook, PriceVersionView, Rated, RawEvent,
+    ReconcileSettings, Reversal, Timestamp, TopUp, TopUpLedger, TopUpSettled, UsageEvent, UtcDay,
+    UtcMonth,
 };
 use openbilling_http::auth::{BearerAuth, Principal, StaticTokens};
 use openbilling_http::{Services, router};
@@ -68,9 +68,6 @@ fn down<T>() -> Result<T, LedgerError> {
 
 impl LedgerStore for DownLedger {
     async fn now(&self) -> Result<Timestamp, LedgerError> {
-        down()
-    }
-    async fn configure(&self, _: &LedgerConfig) -> Result<(), LedgerError> {
         down()
     }
     async fn open_account(&self, _: &NewAccount) -> Result<Opened, LedgerError> {
@@ -224,6 +221,7 @@ pub fn app_with<L: PriceBook + TopUpLedger + 'static>(
             ledger,
             provider,
             allowed,
+            config: openbilling_testkit::fixtures::config(),
         }),
         pool,
         tokens(),
@@ -333,9 +331,16 @@ pub async fn fresh() -> Option<(PgStore, PgLedger)> {
     let store = PgStore::connect_with(admin.database(&name), 8)
         .await
         .unwrap();
-    store.migrate().await.unwrap();
+    store
+        .migrate(&openbilling_testkit::fixtures::config())
+        .await
+        .unwrap();
     openbilling_http::prepare(store.pool()).await.unwrap();
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     ledger.prepare_partitions().await.unwrap();
     Some((store, ledger))
 }

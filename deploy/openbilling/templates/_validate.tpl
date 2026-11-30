@@ -30,10 +30,22 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- fail "openbilling.auth.issuer: set it with openbilling.auth.audience, or set neither" -}}
   {{- end -}}
   {{- if not $issuer -}}
-    {{- range $name := list "issuerInternal" "jwksUrl" "rolesClaim" "roleMap" -}}
+    {{- range $name := list "issuerInternal" "jwksUrl" "rolesClaim" -}}
       {{- if trim (toString (dig $name "" $auth)) -}}
         {{- fail (printf "openbilling.auth.%s: needs openbilling.auth.issuer and openbilling.auth.audience" $name) -}}
       {{- end -}}
+    {{- end -}}
+    {{- if dig "roleMap" dict $auth -}}
+      {{- fail "openbilling.auth.roleMap: needs openbilling.auth.issuer and openbilling.auth.audience" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $roleMap := dig "roleMap" dict $auth -}}
+  {{- if not (kindIs "map" $roleMap) -}}
+    {{- fail "openbilling.auth.roleMap: a map of the issuer's role value to operator or producer, such as {admin: operator, meter: producer}" -}}
+  {{- end -}}
+  {{- range $value, $role := $roleMap -}}
+    {{- if not (has (toString $role) (list "operator" "producer")) -}}
+      {{- fail "openbilling.auth.roleMap: each value maps to operator or producer" -}}
     {{- end -}}
   {{- end -}}
   {{- if and $issuer (not (regexMatch "^https://|^http://(127\\.[0-9.]+|localhost|\\[::1\\])([:/]|$)" $issuer)) -}}
@@ -52,15 +64,106 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- end -}}
   {{- end -}}
 
-  {{- /* The configuration file (OPENBILLING_CONFIG): what the binary takes, refused here as it refuses it at start.
-  The file holds policy only; secrets and endpoints are environment variables. */ -}}
+  {{- /* The currencies, the labels and the lot order (ADR 0013), refused here as the binary refuses them at start:
+  a number or a code or a name twice, a number outside 1 to 32767, an exponent past 6, a lot order that does not name
+  each kind once. A number never changes meaning and is never reused: only add entries. */ -}}
+  {{- $currencies := dig "currencies" (list) (.Values.openbilling | default dict) -}}
+  {{- if or (not (kindIs "slice" $currencies)) (not $currencies) -}}
+    {{- fail "openbilling.currencies: a list of {id, code, exponent}; at least one" -}}
+  {{- end -}}
+  {{- $ids := list -}}
+  {{- $codes := list -}}
+  {{- range $currencies -}}
+    {{- if not (kindIs "map" .) -}}
+      {{- fail "openbilling.currencies: each entry is a map of id, code and exponent" -}}
+    {{- end -}}
+    {{- range $key, $_ := . -}}
+      {{- if not (has $key (list "id" "code" "exponent")) -}}
+        {{- fail (printf "openbilling.currencies: %s is not a key; the keys are id, code and exponent" $key) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $id := dig "id" "" . -}}
+    {{- if or (not (or (kindIs "float64" $id) (kindIs "int64" $id) (kindIs "int" $id))) (lt (float64 $id) 1.0) (gt (float64 $id) 32767.0) (ne (float64 $id) (floor (float64 $id))) -}}
+      {{- fail "openbilling.currencies: an id is a whole number from 1 to 32767" -}}
+    {{- end -}}
+    {{- if has (int $id) $ids -}}
+      {{- fail (printf "openbilling.currencies: id %d appears twice" (int $id)) -}}
+    {{- end -}}
+    {{- $ids = append $ids (int $id) -}}
+    {{- $code := toString (dig "code" "" .) -}}
+    {{- if not (regexMatch "^[A-Z0-9]{1,16}$" $code) -}}
+      {{- fail (printf "openbilling.currencies: the code of id %d is capital letters and digits, 1 to 16" (int $id)) -}}
+    {{- end -}}
+    {{- if has $code $codes -}}
+      {{- fail (printf "openbilling.currencies: the code of id %d is also another currency's" (int $id)) -}}
+    {{- end -}}
+    {{- $codes = append $codes $code -}}
+    {{- $exponent := dig "exponent" "" . -}}
+    {{- if or (not (or (kindIs "float64" $exponent) (kindIs "int64" $exponent) (kindIs "int" $exponent))) (lt (float64 $exponent) 0.0) (gt (float64 $exponent) 6.0) (ne (float64 $exponent) (floor (float64 $exponent))) -}}
+      {{- fail (printf "openbilling.currencies: the exponent of id %d is a whole number from 0 to 6" (int $id)) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $labels := dig "labels" (list) (.Values.openbilling | default dict) -}}
+  {{- if or (not (kindIs "slice" $labels)) (not $labels) -}}
+    {{- fail "openbilling.labels: a list of {id, name}, in draw order; at least one" -}}
+  {{- end -}}
+  {{- $labelIds := list -}}
+  {{- $labelNames := list -}}
+  {{- range $labels -}}
+    {{- if not (kindIs "map" .) -}}
+      {{- fail "openbilling.labels: each entry is a map of id and name" -}}
+    {{- end -}}
+    {{- range $key, $_ := . -}}
+      {{- if not (has $key (list "id" "name")) -}}
+        {{- fail (printf "openbilling.labels: %s is not a key; the keys are id and name" $key) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $id := dig "id" "" . -}}
+    {{- if or (not (or (kindIs "float64" $id) (kindIs "int64" $id) (kindIs "int" $id))) (lt (float64 $id) 1.0) (gt (float64 $id) 32767.0) (ne (float64 $id) (floor (float64 $id))) -}}
+      {{- fail "openbilling.labels: an id is a whole number from 1 to 32767" -}}
+    {{- end -}}
+    {{- if has (int $id) $labelIds -}}
+      {{- fail (printf "openbilling.labels: id %d appears twice" (int $id)) -}}
+    {{- end -}}
+    {{- $labelIds = append $labelIds (int $id) -}}
+    {{- $name := toString (dig "name" "" .) -}}
+    {{- if not (regexMatch "^[a-z0-9_-]{1,64}$" $name) -}}
+      {{- fail (printf "openbilling.labels: the name of id %d is lowercase letters, digits, _ and -, 1 to 64" (int $id)) -}}
+    {{- end -}}
+    {{- if has $name $labelNames -}}
+      {{- fail (printf "openbilling.labels: the name of id %d is also another label's" (int $id)) -}}
+    {{- end -}}
+    {{- $labelNames = append $labelNames $name -}}
+  {{- end -}}
+  {{- $lots := dig "lots" (list) (.Values.openbilling | default dict) -}}
+  {{- if $lots -}}
+    {{- $kinds := list -}}
+    {{- if not (kindIs "slice" $lots) -}}
+      {{- fail "openbilling.lots: a list of {kind, within}" -}}
+    {{- end -}}
+    {{- range $lots -}}
+      {{- if not (and (kindIs "map" .) (has (toString (dig "kind" "" .)) (list "allowance" "promotion" "adjustment" "payment")) (has (toString (dig "within" "" .)) (list "soonest_expiry_first" "oldest_first"))) -}}
+        {{- fail "openbilling.lots: each entry is {kind: allowance, promotion, adjustment or payment; within: soonest_expiry_first or oldest_first}" -}}
+      {{- end -}}
+      {{- $kinds = append $kinds (toString .kind) -}}
+    {{- end -}}
+    {{- if ne (len ($kinds | uniq)) 4 -}}
+      {{- fail "openbilling.lots: name each of allowance, promotion, adjustment and payment once" -}}
+    {{- end -}}
+    {{- if ne (len $kinds) 4 -}}
+      {{- fail "openbilling.lots: name each of allowance, promotion, adjustment and payment once" -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- /* The rest of the configuration file (`serve --config`): what the binary takes, refused here as it refuses it
+  at start. A secret is never in it: a `*_file` key names a file that holds one. */ -}}
   {{- $config := dig "config" dict (.Values.openbilling | default dict) -}}
   {{- if not (kindIs "map" $config) -}}
-    {{- fail "openbilling.config: a map; it holds `allowed`, `database`, `retention`, `vpay`, `payments` and `reconcile`" -}}
+    {{- fail "openbilling.config: a map; it holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile` and `telemetry`" -}}
   {{- end -}}
   {{- range $key, $_ := $config -}}
-    {{- if not (has $key (list "allowed" "database" "retention" "vpay" "payments" "reconcile")) -}}
-      {{- fail (printf "openbilling.config.%s: not a key of the configuration file, which holds `allowed`, `database`, `retention`, `vpay`, `payments` and `reconcile`; secrets and endpoints are environment variables" $key) -}}
+    {{- if not (has $key (list "allowed" "database" "retention" "vpay" "payments" "reconcile" "telemetry")) -}}
+      {{- fail (printf "openbilling.config.%s: not a key the chart leaves to config, which holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile` and `telemetry`; the listen address, the database URLs, the currencies, the labels, the lots and the token verifier are the chart's own values" $key) -}}
     {{- end -}}
   {{- end -}}
   {{- $allowed := dig "allowed" dict $config -}}
@@ -166,11 +269,11 @@ The refusals values cannot say. Each names the value to change. Run before the c
   {{- /* vpay.token: the tunables of a minted vpay token (the binary also refuses them without a client key). */ -}}
   {{- $vpay := dig "vpay" dict $config -}}
   {{- if not (kindIs "map" $vpay) -}}
-    {{- fail "openbilling.config.vpay: a map holding `token`" -}}
+    {{- fail "openbilling.config.vpay: a map of base_url, token_file, client, token, webhook_secrets_file, webhook_tolerance_secs and payment_method_types" -}}
   {{- end -}}
   {{- range $key, $_ := $vpay -}}
-    {{- if ne $key "token" -}}
-      {{- fail (printf "openbilling.config.vpay.%s: not a key; vpay holds only `token` (the adapter's endpoints and secrets are environment variables)" $key) -}}
+    {{- if not (has $key (list "token" "base_url" "token_file" "client" "webhook_secrets_file" "webhook_tolerance_secs" "payment_method_types")) -}}
+      {{- fail (printf "openbilling.config.vpay.%s: not a key; the keys are base_url, token_file, client, token, webhook_secrets_file, webhook_tolerance_secs and payment_method_types" $key) -}}
     {{- end -}}
   {{- end -}}
   {{- $token := dig "token" dict $vpay -}}
@@ -195,14 +298,14 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- end -}}
   {{- end -}}
 
-  {{- /* database: the pool and the statement timeout (ADR 0010). The URLs are never here: they are secrets. */ -}}
+  {{- /* database: the pool and the statement timeout (ADR 0010). The URLs are the chart's: files of the Secrets it mounts. */ -}}
   {{- $dbConfig := dig "database" dict $config -}}
   {{- if not (kindIs "map" $dbConfig) -}}
     {{- fail "openbilling.config.database: a map of pool and statementTimeoutMs" -}}
   {{- end -}}
   {{- range $key, $_ := $dbConfig -}}
     {{- if not (has $key (list "pool" "statementTimeoutMs")) -}}
-      {{- fail (printf "openbilling.config.database.%s: not a key; the keys are pool and statementTimeoutMs (the URLs are environment variables)" $key) -}}
+      {{- fail (printf "openbilling.config.database.%s: not a key; the keys are pool and statementTimeoutMs (the URLs are files of the Secrets openbilling.database names)" $key) -}}
     {{- end -}}
   {{- end -}}
   {{- if hasKey $dbConfig "statementTimeoutMs" -}}
@@ -233,6 +336,17 @@ The refusals values cannot say. Each names the value to change. Run before the c
   {{- end -}}
   {{- if gt (int (dig "minConnections" 0 $pool)) (int (dig "maxConnections" 10 $pool)) -}}
     {{- fail "openbilling.config.database.pool.minConnections: from 0 to maxConnections (10 when maxConnections is left out)" -}}
+  {{- end -}}
+
+  {{- /* telemetry: the keys beyond the collector's URL, which `openbilling.otel` sets (the binary checks the rest). */ -}}
+  {{- $telemetry := dig "telemetry" dict $config -}}
+  {{- if not (kindIs "map" $telemetry) -}}
+    {{- fail "openbilling.config.telemetry: a map of the keys `openbilling.otel` has no value for, such as headers_file and service_name" -}}
+  {{- end -}}
+  {{- if or (hasKey $telemetry "endpoint") (hasKey $telemetry "resource_attributes") -}}
+    {{- if and (hasKey $telemetry "endpoint") -}}
+      {{- fail "openbilling.config.telemetry.endpoint: set openbilling.otel.endpoint instead" -}}
+    {{- end -}}
   {{- end -}}
 
   {{- $otel := dig "otel" dict (.Values.openbilling | default dict) -}}

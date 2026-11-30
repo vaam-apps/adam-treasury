@@ -8,22 +8,39 @@
 openbilling:
   database:
     # -- The existing Secret that holds the PostgreSQL 19 database URL (`postgres://…` or `postgresql://…`). The
-    # chart never makes it. A CloudNativePG cluster's `<cluster>-app` Secret has the URL under `uri`.
+    # chart never makes it. A CloudNativePG cluster's `<cluster>-app` Secret has the URL under `uri`. The Secret's key is
+    # mounted as the file /etc/openbilling/secrets/database/url, which the configuration file names (`database.url_file`):
+    # the service reads no variable.
     existingSecret: openbilling-database
-    # -- The key of that Secret that holds the URL. OPENBILLING_DATABASE_URL: the pooled URL, which may be a PgBouncer
-    # or CloudNativePG `Pooler` in transaction mode (PgBouncer 1.21 or later, `max_prepared_statements` above 0).
+    # -- The key of that Secret that holds the URL: the pooled URL, which may be a PgBouncer or CloudNativePG `Pooler` in
+    # transaction mode (PgBouncer 1.21 or later, `max_prepared_statements` above 0).
     key: uri
     # -- Optional (ADR 0010). The key that holds the database's own URL, for what a transaction-mode pooler cannot
-    # carry: the migrations, the retention job's session advisory lock and LISTEN. OPENBILLING_DATABASE_DIRECT_URL.
+    # carry: the migrations, the retention job's session advisory lock and LISTEN. Mounted as
+    # /etc/openbilling/secrets/database-direct/url (`database.direct_url_file`).
     # Empty: the URL above serves them, and must then not be a pooler. Never the same key as `key` in the same Secret.
     directKey: ""
     # -- The Secret that holds `directKey`, when it is not `existingSecret`; empty is `existingSecret`.
     directExistingSecret: ""
+  # -- The currencies (ADR 0013). A currency is a number in the database; this says which number is which ISO 4217 code,
+  # and how many decimal places its minor unit has (`exponent`, 0 to 6: 2 for a euro cent). **A number never changes
+  # meaning and is never reused: only add entries.** The service refuses a number or a code twice, an exponent past 6,
+  # and a database that holds a number this list does not. Required: no API call sets it. The examples are generic.
+  currencies:
+    - {id: 1, code: EUR, exponent: 2}
+  # -- The account labels, in the order the debit draws an owner's accounts of one currency: the first label first. A label
+  # is a number in the database like a currency, and the same rules hold. Required.
+  labels:
+    - {id: 1, name: main}
+  # -- Optional: the order lots are drawn in within an account, each kind once, `within` `soonest_expiry_first` or
+  # `oldest_first`. Left empty, the service's own default: the allowance and promotions by soonest expiry, then
+  # adjustments and payments oldest first.
+  lots: []
   otel:
     # -- The OpenTelemetry collector's base URL (OTLP/HTTP with JSON bodies): `/v1/traces`, `/v1/metrics` and
     # `/v1/logs` are appended. **Empty: OpenTelemetry is off.** Headers, which carry a credential, are never a value:
-    # mount a file from a Secret of your own with `persistence` and point OPENBILLING_OTEL_HEADERS_FILE at it
-    # (README, *OpenTelemetry*).
+    # mount a file from a Secret of your own with `persistence` and name it in `config.telemetry.headers_file`
+    # (README, *OpenTelemetry*). `telemetry.endpoint`.
     endpoint: ""
     # -- `deployment.environment.name` on every signal; empty leaves it out.
     environment: ""
@@ -32,26 +49,27 @@ openbilling:
   # `audience` together, or neither; the other three need both. None of them is a secret.
   auth:
     # -- The issuer, exactly as tokens name it in `iss`; its keys are found through its discovery document
-    # (`<issuer>/.well-known/openid-configuration`). `https`, or `http` to a loopback address. OPENBILLING_AUTH_ISSUER.
+    # (`<issuer>/.well-known/openid-configuration`). `https`, or `http` to a loopback address. `auth.issuer`.
     issuer: ""
-    # -- The audience a token's `aud` must hold. OPENBILLING_AUTH_AUDIENCE.
+    # -- The audience a token's `aud` must hold. `auth.audience`.
     audience: ""
     # -- Where the issuer is reached inside the cluster, such as `http://another-idp.<namespace>.svc:8080`: its
     # discovery document and keys are read there and never from the public `issuer`, which `iss` must still equal.
     # `https`, or `http` to a loopback or cluster-local host (`*.svc`, `*.svc.cluster.local`, a single label).
-    # Not with `jwksUrl`. OPENBILLING_AUTH_ISSUER_INTERNAL.
+    # Not with `jwksUrl`. `auth.issuer_internal`.
     issuerInternal: ""
-    # -- The issuer's JWKS URL, when its discovery document is not to be used. OPENBILLING_AUTH_JWKS_URL.
+    # -- The issuer's JWKS URL, when its discovery document is not to be used. `auth.jwks_url`.
     jwksUrl: ""
     # -- The claim that holds the roles, a dotted path (`realm_access.roles` for Keycloak); empty is `roles`.
-    # OPENBILLING_AUTH_ROLES_CLAIM.
+    # `auth.roles_claim`.
     rolesClaim: ""
-    # -- How the issuer's role values map to openbilling's two roles: `value=operator,value=producer`; empty is
-    # each value as itself. OPENBILLING_AUTH_ROLE_MAP.
-    roleMap: ""
-  # -- The service's configuration file: the deployer's policy, never a secret or an endpoint (those are the
-  # environment's). Rendered as YAML into the ConfigMap `config`, mounted read-only at /etc/openbilling/config.yaml
-  # and named by OPENBILLING_CONFIG; a change rolls the pods. Refused when wrong by templates/_validate.tpl, as the
+    # -- How the issuer's role values map to openbilling's two roles: `{admin: operator, meter: producer}`; empty is
+    # each value as itself. `auth.role_map`.
+    roleMap: {}
+  # -- The rest of the service's configuration file: the deployer's policy, and the keys the chart has no value for
+  # (`vpay`, `telemetry`'s other keys). Never a secret: a `*_file` key names a file that holds one. With what the chart
+  # owns (above) it is rendered as YAML into the ConfigMap `config`, mounted read-only at /etc/openbilling/config.yaml
+  # and named by `serve --config`; a change rolls the pods. Refused when wrong by templates/_validate.tpl, as the
   # binary refuses it at start. The owner's decision of 2026-11-27: the service reports the numbers, and the
   # deployer decides here how `getAllowed` judges them; and the retention margin of the usage partitions.
   config:
@@ -92,12 +110,13 @@ openbilling:
     # `read_again_after: 15m` (`1s` to `1d`), `stop_after: 7d` (a last read at this age, `1m` to `90d`, longer than
     # `pending_after`; only a top-up still pending then is `expired`), `last_read_for: 1d` (how long a failing last read is
     # retried, `1m` to `30d`, at least `read_again_after`), `every: 1m` (a pass, `1s` to `1h`) and `batch: 100` (`1` to `1000`). Only with a payment provider.
-    # `vpay.token`, not set by default: the tunables of a vpay token the service mints itself (only with OPENBILLING_VPAY_CLIENT_ID and
-    # OPENBILLING_VPAY_CLIENT_KEY_FILE in `controllers.main.containers.main.env`; the binary refuses them otherwise).
+    # `vpay`, not set by default (without it top-ups and webhooks answer 503): `base_url`, `token_file` (or `client`: `id`,
+    # `key_file`, `key_id`, `token_url`, `assertion_audience`), `webhook_secrets_file`, `webhook_tolerance_secs` and
+    # `payment_method_types`; each `*_file` is a file you mount from a Secret of your own with `persistence`. And `vpay.token`:
+    # the tunables of a vpay token the service mints itself (only with `vpay.client`; the binary refuses them otherwise).
     # Each key is optional and left out here, so the adapter's default stands: `audience: vpay:v1`, `scope` none (vpay
     # grants the client's registered scopes), `refresh_skew_secs: 30` (at most 600, and at most half the token's life),
-    # `retries: 2` (at most 10), `retry_backoff_ms: 200` (at most 5000). The client's id, key and endpoints are
-    # environment variables, never here. For example:
+    # `retries: 2` (at most 10), `retry_backoff_ms: 200` (at most 5000). For example:
     #   vpay:
     #     token:
     #       scope: payments:write
@@ -124,37 +143,15 @@ controllers:
         # `openbilling serve` applies the migrations (compiled into the binary), then serves the API, the payment
         # provider's webhook, `/healthz` and `/readyz`, and runs the drain. There is no separate migrate command,
         # so there is no migration Job.
+        # The service reads one file and no environment variable (ADR 0014): the ConfigMap `config`, mounted below, which
+        # `templates/_config.tpl` renders from `openbilling`. It listens on 0.0.0.0:8080 there: the binary's own default is
+        # 127.0.0.1:8080, this machine only, and a pod must listen on its address for the Service and the probes to reach
+        # it. Without `openbilling.auth` every /v1 call answers 401 (ADR 0003); enable the NetworkPolicy below to choose
+        # who may connect.
         args:
           - serve
-        env:
-          # The binary's own default is 127.0.0.1:8080, this machine only; a pod must listen on its address for the
-          # Service and the probes to reach it. Without `openbilling.auth` every /v1 call answers 401 (ADR 0003);
-          # enable the NetworkPolicy below to choose who may connect.
-          OPENBILLING_LISTEN: "0.0.0.0:8080"
-          # OpenTelemetry: empty is off (the binary reads a blank variable as unset).
-          OTEL_EXPORTER_OTLP_ENDPOINT: "{{ .Values.openbilling.otel.endpoint }}"
-          OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name={{ .Values.openbilling.otel.environment }}"
-          # The token verifier, from `openbilling.auth`. An empty value is unset to the binary, so the defaults
-          # render these empty and the service keeps refusing every /v1 call.
-          OPENBILLING_AUTH_ISSUER: "{{ .Values.openbilling.auth.issuer }}"
-          OPENBILLING_AUTH_AUDIENCE: "{{ .Values.openbilling.auth.audience }}"
-          OPENBILLING_AUTH_ISSUER_INTERNAL: "{{ .Values.openbilling.auth.issuerInternal }}"
-          OPENBILLING_AUTH_JWKS_URL: "{{ .Values.openbilling.auth.jwksUrl }}"
-          OPENBILLING_AUTH_ROLES_CLAIM: "{{ .Values.openbilling.auth.rolesClaim }}"
-          OPENBILLING_AUTH_ROLE_MAP: "{{ .Values.openbilling.auth.roleMap }}"
-          # The configuration file, from `openbilling.config` (the ConfigMap `config`, mounted below).
-          OPENBILLING_CONFIG: /etc/openbilling/config.yaml
-          OPENBILLING_DATABASE_URL:
-            valueFrom:
-              secretKeyRef:
-                name: "{{ .Values.openbilling.database.existingSecret }}"
-                key: "{{ .Values.openbilling.database.key }}"
-          # Only with `openbilling.database.directKey` (templates/common.yaml drops it otherwise).
-          OPENBILLING_DATABASE_DIRECT_URL:
-            valueFrom:
-              secretKeyRef:
-                name: "{{ .Values.openbilling.database.directExistingSecret | default .Values.openbilling.database.existingSecret }}"
-                key: "{{ .Values.openbilling.database.directKey }}"
+          - --config
+          - /etc/openbilling/config.yaml
         # Named, so the probes can say `http`; the common library does not add it. The port is 8080 in three places,
         # here, OPENBILLING_LISTEN and the Service: move them together.
         ports:
@@ -212,7 +209,7 @@ configMaps:
   config:
     enabled: true
     data:
-      config.yaml: "{{ toYaml .Values.openbilling.config }}"
+      config.yaml: '{{ include "openbilling.configfile" . }}'
   # -- Off by default. The Grafana dashboards (deploy/dashboards, copied into this chart's dashboards/ and held equal
   # by a test) as a ConfigMap labelled for Grafana's dashboard sidecar. Set `enabled: true` to ship them.
   dashboards:
@@ -230,6 +227,26 @@ persistence:
     globalMounts:
       - path: /etc/openbilling/config.yaml
         subPath: config.yaml
+        readOnly: true
+  # The database URL, a file (`database.url_file`): only the key the chart is told, not the whole Secret.
+  database:
+    type: secret
+    name: "{{ .Values.openbilling.database.existingSecret }}"
+    items:
+      - key: "{{ .Values.openbilling.database.key }}"
+        path: url
+    globalMounts:
+      - path: /etc/openbilling/secrets/database
+        readOnly: true
+  # Only with `openbilling.database.directKey` (templates/common.yaml drops it otherwise): `database.direct_url_file`.
+  database-direct:
+    type: secret
+    name: "{{ .Values.openbilling.database.directExistingSecret | default .Values.openbilling.database.existingSecret }}"
+    items:
+      - key: "{{ .Values.openbilling.database.directKey }}"
+        path: url
+    globalMounts:
+      - path: /etc/openbilling/secrets/database-direct
         readOnly: true
 
 defaultPodOptions:

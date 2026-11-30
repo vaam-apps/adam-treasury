@@ -34,17 +34,6 @@ fn now_text() -> String {
 }
 
 async fn setup(app: &cratestack::axum::Router) {
-    let config = json!({
-        "currencies": ["EUR", "USD"],
-        "labels": ["promo", "main"],
-        "lotOrder": [
-            {"kind": "allowance", "soonestExpiryFirst": true},
-            {"kind": "promotion", "soonestExpiryFirst": true},
-            {"kind": "adjustment", "soonestExpiryFirst": false},
-            {"kind": "payment", "soonestExpiryFirst": false}
-        ]
-    });
-    ok(&procedure(app, "configure", Some(OPERATOR), Some("cfg-1"), config).await);
     for (id, owner, label) in [
         ("a1", "o1", "main"),
         ("b1", "o1", "promo"),
@@ -173,6 +162,12 @@ async fn credit_usage_and_the_reads_through_the_api() {
     let rows = balance.body.as_array().unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["accountId"], "b1");
+    // The answer names the label and the currency, not their numbers, in the file's draw order.
+    assert_eq!(
+        (rows[0]["label"].as_str(), rows[0]["currency"].as_str()),
+        (Some("promo"), Some("EUR"))
+    );
+    assert_eq!(rows[1]["label"], "main");
     assert_eq!(rows[0]["availableMicros"], "30000000");
     assert_eq!(rows[0]["netMicros"], "30000000");
     assert_eq!(rows[0]["debtLimitMicros"], Value::Null);
@@ -339,6 +334,53 @@ async fn credit_usage_and_the_reads_through_the_api() {
     )
     .await;
     assert_eq!(all.body["totalCount"], 3);
+    // The models speak ISO codes and label names, though the database holds numbers (ADR 0013): in the rows, and in the
+    // filters. A name the file does not list matches nothing.
+    let first = &all.body["items"][0];
+    assert!(
+        ["EUR"].contains(&first["currency"].as_str().unwrap())
+            && ["main", "promo"].contains(&first["label"].as_str().unwrap()),
+        "{first}"
+    );
+    let promo = call(
+        &app,
+        Method::GET,
+        "/v1/accounts?currency=EUR&label=promo",
+        Some(OPERATOR),
+        None,
+        None,
+    )
+    .await;
+    ok(&promo);
+    assert_eq!(promo.body["totalCount"], 1);
+    assert_eq!(promo.body["items"][0]["accountId"], "b1");
+    assert_eq!(promo.body["items"][0]["label"], "promo");
+    let gbp = call(
+        &app,
+        Method::GET,
+        "/v1/accounts?currency=GBP",
+        Some(OPERATOR),
+        None,
+        None,
+    )
+    .await;
+    ok(&gbp);
+    assert_eq!(gbp.body["totalCount"], 0);
+    // `configure` is gone: the configuration is the deployer's file and no call sets it.
+    let configure = procedure(
+        &app,
+        "configure",
+        Some(OPERATOR),
+        Some("cfg-1"),
+        json!({"currencies": ["EUR"], "labels": ["main"], "lotOrder": []}),
+    )
+    .await;
+    assert_eq!(
+        configure.status,
+        StatusCode::NOT_FOUND,
+        "{}",
+        configure.text
+    );
     let outcomes = call(
         &app,
         Method::GET,

@@ -21,10 +21,11 @@ is a plain parameterized query (the owner's decision of 2026-11-27). It implemen
 | `20261128000002_top_ups.sql` | Top-ups (ADR 0003, amended 2026-11-28, ANR-1405): the table `ob_top_up` and its guard (terms never change, no delete, a final state is final: `OB901`; `pending` may become `expired`, an `expired` one is still settled, and a `mismatched`/`unrecorded` row is upgraded to `pending` by a late record with the very terms, nothing else leaves `mismatched`), `ob_record_top_up` (once-only by payment id; `OB011` for other terms, `OB002` for an account that does not exist; a late record whose terms equal a refused `unrecorded` payment upgrades it to pending), `ob_settle_top_up` (the comparison with the read-back, the credit from the recorded terms, a mismatch answered and kept with `o_marked` true only in the call that marked it, the policy for an unrecorded payment as an argument; under `refuse` the payment is kept as a mismatched top-up of the field `unrecorded`) `ob_expire_pending_top_ups` (pending older than `stop_after` to `expired`, bounded, oldest first by `ob_top_up_pending`) and `ob_claim_pending_top_ups` (a SQL-standard body: a materialized `picked` CTE with `FOR UPDATE SKIP LOCKED` under the `LIMIT`, then `UPDATE … RETURNING`; ordered `last_read_at NULLS FIRST, created_at`, served by the partial index `ob_top_up_pending_read`) |
 | `20261128000003_top_up_last_read.sql` | One last read at expiry (ANR-1473, ADR 0003 amended 2026-11-28): `ob_claim_expiring_top_ups` (the pending rows at least `stop_after` old and not claimed in the last `read_again_after`, oldest first, the same `FOR UPDATE SKIP LOCKED` claim; disjoint from `ob_claim_pending_top_ups`) and `ob_expire_top_up` (moves one row to `expired` only while it is still pending and old enough, `false` when settled meanwhile, so no `OB901`); both SQL-standard bodies |
 | `20261128000004_top_up_resolution.sql` | An operator resolves a mismatched top-up (ANR-1474, ADR 0003 amended 2026-11-28): `ob_top_up` gains `resolved_at` and `resolved_by` and the states `resolved_credited` and `resolved_dismissed` (checks tie them together; a credit needs the idempotency key); the guard allows exactly one more move, `mismatched` to a resolved state with terms, key, field and last read unchanged, and a resolved row is final; `ob_settle_top_up` (same signature) answers a resolved credit as `credited` (replay) and a dismissal as `mismatch`, never marked again; `ob_resolve_top_up(payment, outcome, by)` (`plpgsql`: branches and `RAISE`) locks the row and is once-only: `OB012` not mismatched, `OB013` resolved the other way, `OB014` credit of a mismatch no top-up was recorded for, `OB007` no such payment |
-| `…004_ledger_functions.sql` | The payload hash, `ob_configure`, `ob_open_account`, `ob_set_debt_limit`, `ob_set_member_cap`, `ob_draw`, `ob_add_debt`, `ob_repay_from_lot`, `ob_credit`, `ob_reverse`, `ob_grant_allowance`, `ob_intake`, `ob_drain`, and the reads `ob_balance_of`, `ob_allowed`, `ob_lots_of`, `ob_outcome_of` (dropped by `…006`), `ob_daily_usage` |
+| `…004_ledger_functions.sql` | The payload hash, `ob_configure` (dropped by `…20261130000001`), `ob_open_account`, `ob_set_debt_limit`, `ob_set_member_cap`, `ob_draw`, `ob_add_debt`, `ob_repay_from_lot`, `ob_credit`, `ob_reverse`, `ob_grant_allowance`, `ob_intake`, `ob_drain`, and the reads `ob_balance_of`, `ob_allowed`, `ob_lots_of`, `ob_outcome_of` (dropped by `…006`), `ob_daily_usage` |
 | `…005_rated_events.sql` | Raw events ([ADR 0004](../../docs/adr/0004-a-versioned-price-book-in-sql.md)): `meter`, `quantity`, `dimensions` and `price_version` on the event and its outcome, the partial index of rated events that occurred after they were received, the guards again, and the raw payload hash (`ob_raw_payload_canonical`, `ob_raw_payload_hash`) |
 | `…006_price_book.sql` | The price book: `ob_price_version`, `ob_price_meter`, `ob_price_dimension`, `ob_price`; the content hash, the seal and append-only triggers, `ob_price_back_dated`; `ob_load_price_list`; `ob_round_half_even`, `ob_price_of`, `ob_rate`; `ob_intake` and `ob_drain` again, with raw events |
 | `…007_always_book_debt.sql` | The owner's decision of 2026-11-27, "Always book as debt": `ob_drain` again, with no `limit` refusal (what finds no credit is debt whatever the limit; a debt past the largest amount is `overflow`); `ob_allowed` again, refusing `debt_limit` first; the view `ob_past_debt_limit`, the owners flagged |
+| `20261130000001_numbered_currencies_and_labels.sql` | Currencies and labels are numbers (ADR 0013): drops `ob_currency`, `ob_label`, `ob_lot_order` and `ob_configure`; every `currency` and `label` column becomes a `smallint` (converted through the file's numbers, read from two session settings `PgStore::migrate` sets; a code with no number stops the migration, naming it); the functions that need a name or the draw order take `p_config jsonb` (`ob_currency_code`, `ob_currency_listed`, `ob_label_listed`, `ob_label_rank`, `ob_lot_rank`, `ob_lot_soonest` read it); `ob_config_gaps` lists the numbers in use that a configuration does not list; the views `ob_account_api` and `ob_usage_outcome_api` that the API's models read |
 | `…008_allowed_policy.sql` | The owner's decision of 2026-11-27, "Its not the role of this service to judge that" (ADR 0001, amended, F1 to F4): the domain `ob_comparison` (`at_or_above`, `above`, `never`; anything else, or nothing, fails at the call), `ob_reached`, a plain comparison with no special case, and `ob_allowed` again, taking one mode per check (debt limit, balance, member cap) and answering the numbers beside the verdict: net balance, drawable credit, debt, limit, `past_limit`, the member's usage this month, cap and remainder |
 
 **Telemetry.** Every `LedgerStore` and `PriceBook` method, `prepare_partitions` and `queue_stats` runs in a
@@ -39,28 +40,34 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
 
 ## API
 
-- `PgStore::connect(url)` and `connect_with(options, max_connections)` open a pool and check the server version;
+- `PgStore::connect(url)` and `connect_with(options, max_connections)` open a pool and check the server version.
   `connect_pooled(url, direct_url, PoolSettings)` (and `connect_pooled_options` with parsed options) opens the pool with
-  every setting of [ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md) and, with a direct
-  URL, a second small pool (at most four connections) for what needs a session. `PoolSettings` holds `max_connections`
-  (10), `min_connections` (0), `acquire_timeout` (5 s), `idle_timeout` (10 min, `None` is never), `max_lifetime` (30 min,
-  `None` is never) and `statement_timeout` (`None`: none); `Default` is the old behaviour. `migrate()` applies
-  `migrator()` **on the direct pool**; `server_version_num()`, `ping()`, `pool()`, `direct_pool()` (the same pool as
-  `pool()` when no direct URL was given), `statement_timeout()`, `close()`. No startup option is sent (sqlx's
-  `extra_float_digits` is turned off, because PgBouncer refuses it), so the pooled URL can be a PgBouncer in transaction
-  mode, 1.21 or later with `max_prepared_statements` above 0 (sqlx keeps its default cache of 100 named statements;
-  *verified 2026-11-28*, PgBouncer 1.26.1).
+  every setting of [ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md). With a direct URL
+  it also opens a second small pool, of at most four connections, for what needs a session.
+- `PoolSettings` holds `max_connections` (10), `min_connections` (0), `acquire_timeout` (5 s), `idle_timeout` (10 min,
+  `None` is never), `max_lifetime` (30 min, `None` is never) and `statement_timeout` (`None`: none). `Default` is the old
+  behaviour.
+- `migrate(&LedgerConfig)` applies `migrator()` **on the direct pool**. It runs on one connection that has the file's
+  currency and label numbers as two session settings. The migration that numbers them reads those settings to convert
+  rows that exist; see below. The store also has `server_version_num()`, `ping()`, `pool()`, `direct_pool()` (the same
+  pool as `pool()` when no direct URL was given), `statement_timeout()` and `close()`.
+- No startup option is sent. sqlx's `extra_float_digits` is turned off, because PgBouncer refuses it. So the pooled URL can be a PgBouncer in transaction mode. That needs 1.21 or later, with `max_prepared_statements` above 0. sqlx keeps its default cache of 100 named statements (*verified 2026-11-28*, PgBouncer 1.26.1).
 - **A statement timeout** (`PoolSettings::statement_timeout`) is `SET LOCAL`: `src/timed.rs` is an `sqlx::Executor` over
   the pooled pool that runs each statement of `PgLedger` in a transaction whose first statement is
   `set_config('statement_timeout', '<n>ms', true)`; with none, a statement runs as before, with no transaction. The
   retention run and the listener are not wrapped (they use the direct pool).
-- `migrator()`: the ten migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
+- `migrator()`: the fifteen migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
   `BEGIN ATOMIC` body is split on `;`.
-- `PgLedger::new(&store, LedgerSettings)` implements `openbilling_core::LedgerStore` and `openbilling_core::PriceBook`.
-  `load_price_list` parses the YAML (`src/price_list.rs`) and calls `ob_load_price_list`; `rate` calls `ob_rate`;
-  `intake` and `intake_raw` call `ob_intake`; `price_versions` and `outcome` are plain queries. `LedgerSettings` holds the window
-  (default seven days and five minutes), the partitions made ahead (default 2 days), the `NOTIFY` interval (default
-  100 ms) and the retention margin (default 90 days). `prepare_partitions()` makes the partitions of every day intake accepts and of the days ahead.
+- `PgLedger::new(&store, LedgerSettings, LedgerConfig)` takes the deployer's currencies, labels and lot order (ADR 0013). It
+  implements `openbilling_core::LedgerStore` and `openbilling_core::PriceBook`. `load_price_list` parses the YAML
+  (`src/price_list.rs`) and calls `ob_load_price_list`. `rate` calls `ob_rate`. `intake` and `intake_raw` call
+  `ob_intake`. `price_versions` and `outcome` are plain queries.
+- `LedgerSettings` holds four values. They are the window (default seven days and five minutes) and the partitions made ahead (default 2 days). They are also the `NOTIFY` interval (default 100 ms) and the retention margin (default 90 days). `prepare_partitions()` makes the
+  partitions of every day intake accepts and of the days ahead.
+- The ledger turns a currency code or a label name into the number the database holds, and back, at its edge. A name the
+  file does not list is sent as `0`, which no row has, so the SQL refuses it by its own rules. The ledger passes the
+  configuration to each function that needs it as `p_config jsonb` (`LedgerConfig::to_json`). `verify_config()` returns
+  `Error::UnlistedNumbers` when the database holds a currency or label number the file does not list.
 - `PgLedger` implements `openbilling_core::PartitionRetention`: `drop_expired_partitions(margin)` drops every partition whose
   whole day is older than the window plus the margin (ADR 0001, point 10, amended 2026-11-28) and answers the days it dropped;
   `run_retention()` does so with `LedgerSettings::retention_margin` (default 90 days; the deployer's, from `retention.margin`

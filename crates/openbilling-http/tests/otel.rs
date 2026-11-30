@@ -105,15 +105,6 @@ async fn one_flow_gives_spans_metrics_and_a_log_and_leaks_nothing() {
     let app = app(ledger.clone(), None, store.pool().clone());
     tracing::info!(target: "openbilling_http", "the scripted flow starts");
 
-    let config = json!({
-        "currencies": ["EUR"], "labels": ["main"],
-        "lotOrder": [
-            {"kind": "allowance", "soonestExpiryFirst": true},
-            {"kind": "promotion", "soonestExpiryFirst": true},
-            {"kind": "adjustment", "soonestExpiryFirst": false},
-            {"kind": "payment", "soonestExpiryFirst": false}
-        ]
-    });
     let ok = |answer: support::Answer| {
         assert!(
             answer.status.is_success(),
@@ -122,14 +113,6 @@ async fn one_flow_gives_spans_metrics_and_a_log_and_leaks_nothing() {
             answer.text
         );
     };
-    ok(procedure(
-        &app,
-        "configure",
-        Some(OPERATOR),
-        Some("key-sentinel-cfg"),
-        config,
-    )
-    .await);
     ok(procedure(
         &app,
         "openAccount",
@@ -246,7 +229,6 @@ async fn one_flow_gives_spans_metrics_and_a_log_and_leaks_nothing() {
         .filter_map(|s| attr(s, "db.operation.name"))
         .collect();
     for operation in [
-        "configure",
         "open_account",
         "credit",
         "intake",

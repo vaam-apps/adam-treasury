@@ -38,15 +38,19 @@ fn version_prints_the_package_version() {
 }
 
 #[test]
-fn help_prints_the_usage_and_the_environment() {
+fn help_prints_the_usage_and_the_configuration_file() {
     let output = run(&["--help"]);
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(stdout.contains("Usage: openbilling"), "{stdout}");
     assert!(stdout.contains("serve"), "{stdout}");
     assert!(stdout.contains("--version"), "{stdout}");
-    assert!(stdout.contains("OPENBILLING_DATABASE_URL"), "{stdout}");
+    assert!(stdout.contains("--config"), "{stdout}");
+    assert!(stdout.contains("url_file"), "{stdout}");
+    assert!(stdout.contains("currencies"), "{stdout}");
+    // The one variable names the file; nothing else is read from the environment.
     assert!(stdout.contains("OPENBILLING_CONFIG"), "{stdout}");
+    assert!(!stdout.contains("OPENBILLING_DATABASE_URL"), "{stdout}");
 }
 
 #[test]
@@ -75,31 +79,54 @@ fn no_argument_and_an_unknown_one_are_usage_errors() {
 }
 
 #[test]
-fn serve_without_a_database_says_what_is_missing() {
-    let output = run_with(&["serve"], &[("OPENBILLING_DATABASE_URL", "")]);
+fn serve_without_a_configuration_file_says_what_is_missing() {
+    let output = run_with(&["serve"], &[("OPENBILLING_CONFIG", "")]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains("OPENBILLING_DATABASE_URL"), "{stderr}");
+    assert!(stderr.contains("--config"), "{stderr}");
+    assert!(stderr.contains("OPENBILLING_CONFIG"), "{stderr}");
+}
+
+/// The environment variables of earlier releases are not read: a deployment that still sets them is refused for the
+/// missing file, not run on them.
+#[test]
+fn the_old_environment_variables_are_not_read() {
+    let output = run_with(
+        &["serve"],
+        &[
+            (
+                "OPENBILLING_DATABASE_URL",
+                "postgres://nobody@127.0.0.1:1/none",
+            ),
+            ("OPENBILLING_LISTEN", "127.0.0.1:0"),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("no configuration file"), "{stderr}");
 }
 
 /// The configuration file is checked at start, before any connection: a bad one stops `serve` with exit 1, saying
-/// which variable and where, never what the file holds.
+/// where, never what the file holds.
 #[test]
 fn serve_refuses_a_configuration_file_it_does_not_understand() {
     let dir = std::env::temp_dir().join(format!("ob-cli-config-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let bad = dir.join("config.yaml");
     std::fs::write(&bad, "allowed:\n  debt_limit: sometimes\n").unwrap();
-    // A database that is never reached: the file is refused first.
-    let db = (
-        "OPENBILLING_DATABASE_URL",
-        "postgres://nobody@127.0.0.1:1/none",
-    );
-    for config in [bad.to_str().unwrap(), "/nowhere/config.yaml"] {
-        let output = run_with(&["serve"], &[db, ("OPENBILLING_CONFIG", config)]);
-        assert_eq!(output.status.code(), Some(1), "{config}");
+    // The path by the argument, and by the variable that holds only a path.
+    for (args, env) in [
+        (vec!["serve", "--config", bad.to_str().unwrap()], vec![]),
+        (vec!["serve", "--config", "/nowhere/config.yaml"], vec![]),
+        (
+            vec!["serve"],
+            vec![("OPENBILLING_CONFIG", bad.to_str().unwrap())],
+        ),
+    ] {
+        let output = run_with(&args, &env);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
         let stderr = String::from_utf8(output.stderr).unwrap();
-        assert!(stderr.contains("OPENBILLING_CONFIG"), "{stderr}");
+        assert!(stderr.contains("configuration file"), "{stderr}");
         assert!(!stderr.contains("sometimes"), "{stderr}");
         assert!(!stderr.contains("connecting"), "{stderr}");
     }
@@ -156,12 +183,24 @@ fn serve_stops_cleanly_on_sigterm() {
     let Some(url) = fresh_database() else {
         return;
     };
+    let dir = std::env::temp_dir().join(format!("ob-cli-sigterm-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let url_file = dir.join("database-url");
+    std::fs::write(&url_file, url).unwrap();
+    let config = dir.join("config.yaml");
+    std::fs::write(
+        &config,
+        format!(
+            "listen: 127.0.0.1:0\ndatabase: {{url_file: '{}'}}\ncurrencies: [{{id: 1, code: EUR, exponent: 2}}]\n\
+             labels: [{{id: 1, name: main}}]\n",
+            url_file.display()
+        ),
+    )
+    .unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_openbilling"))
         .arg("serve")
-        .env("OPENBILLING_DATABASE_URL", url)
-        .env("OPENBILLING_LISTEN", "127.0.0.1:0")
-        .env_remove("OPENBILLING_DATABASE_URL_FILE")
-        .env_remove("OPENBILLING_VPAY_BASE_URL")
+        .arg("--config")
+        .arg(&config)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()

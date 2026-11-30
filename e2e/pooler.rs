@@ -24,7 +24,6 @@ async fn usage_is_taken_in_and_drained_through_a_transaction_mode_pooler() {
         log.contains("database pool: at most 6, at least 1 connections; migrations, advisory locks and LISTEN on the direct URL"),
         "{log}"
     );
-    d.configure().await;
     d.open("acct-pool-1", OWNER).await;
     d.grant("adjustment", "prepaid-pool-1", OWNER, 10_000_000)
         .await;

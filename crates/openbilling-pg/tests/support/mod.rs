@@ -61,13 +61,26 @@ async fn create_database() -> Option<(String, PgConnectOptions)> {
     Some((name, admin))
 }
 
+/// A new, empty database, not migrated.
+pub async fn unmigrated_store() -> Option<PgStore> {
+    let (name, admin) = create_database().await?;
+    Some(
+        PgStore::connect_with(admin.database(&name), POOL)
+            .await
+            .expect("connect to the new database"),
+    )
+}
+
 /// A new, empty database, migrated.
 pub async fn fresh_store() -> Option<PgStore> {
     let (name, admin) = create_database().await?;
     let store = PgStore::connect_with(admin.database(&name), POOL)
         .await
         .expect("connect to the new database");
-    store.migrate().await.expect("migrate");
+    store
+        .migrate(&openbilling_testkit::fixtures::config())
+        .await
+        .expect("migrate");
     Some(store)
 }
 
@@ -106,14 +119,27 @@ pub async fn fresh_pooled_store() -> Option<PgStore> {
     let store = PgStore::connect_pooled_options(pooled, Some(direct), settings)
         .await
         .expect("connect to the new database through the pooler");
-    store.migrate().await.expect("migrate");
+    store
+        .migrate(&openbilling_testkit::fixtures::config())
+        .await
+        .expect("migrate");
     Some(store)
 }
 
 /// A fresh ledger with the default settings and its partitions made.
 pub async fn fresh_ledger() -> Option<PgLedger> {
-    let store = fresh_store().await?;
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    fresh_ledger_with(openbilling_testkit::fixtures::config()).await
+}
+
+/// A fresh ledger with the default settings, the configuration given, and its partitions made. The database is
+/// migrated with the same configuration, as the service does.
+pub async fn fresh_ledger_with(config: openbilling_core::LedgerConfig) -> Option<PgLedger> {
+    let (name, admin) = create_database().await?;
+    let store = PgStore::connect_with(admin.database(&name), POOL)
+        .await
+        .expect("connect to the new database");
+    store.migrate(&config).await.expect("migrate");
+    let ledger = PgLedger::new(&store, LedgerSettings::default(), config);
     ledger.prepare_partitions().await.expect("partitions");
     Some(ledger)
 }
@@ -121,7 +147,11 @@ pub async fn fresh_ledger() -> Option<PgLedger> {
 /// A fresh ledger on a database reached through the pooler, its partitions made.
 pub async fn fresh_pooled_ledger() -> Option<PgLedger> {
     let store = fresh_pooled_store().await?;
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     ledger.prepare_partitions().await.expect("partitions");
     Some(ledger)
 }
@@ -171,7 +201,7 @@ impl RetentionFixture for PgFixture {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO ob_usage_event (event_id, occurred_on, occurred_at, owner, currency, member, amount, \
              payload_hash, state) \
-             VALUES ($1, ob_utc_day(now()) - $2::int, {at}, 'o1', 'EUR', 'm1', 10, decode(repeat('00', 32), 'hex'), $3)"
+             VALUES ($1, ob_utc_day(now()) - $2::int, {at}, 'o1', 1, 'm1', 10, decode(repeat('00', 32), 'hex'), $3)"
         )))
         .bind(id)
         .bind(days)
@@ -182,7 +212,7 @@ impl RetentionFixture for PgFixture {
         if applied {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO ob_event_outcome (event_id, occurred_on, occurred_at, owner, currency, member, amount, state) \
-                 VALUES ($1, ob_utc_day(now()) - $2::int, {at}, 'o1', 'EUR', 'm1', 10, 'applied')"
+                 VALUES ($1, ob_utc_day(now()) - $2::int, {at}, 'o1', 1, 'm1', 10, 'applied')"
             )))
             .bind(id)
             .bind(days)

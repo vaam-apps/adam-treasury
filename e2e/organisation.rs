@@ -6,18 +6,17 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::support::{Deployment, Who, micros, now, priced};
+use crate::support::{Deployment, Extra, Who, micros, now, priced};
 
 const ORG: &str = "org-ex-1";
 const EUR_1: i64 = 1_000_000;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_organisation_pays_and_a_members_cap_refuses_that_member_alone() {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-org-ex-1", ORG).await;
     d.grant("adjustment", "prepaid-org-ex-1", ORG, 100 * EUR_1)
         .await;

@@ -1,0 +1,4 @@
+# expect: openbilling.currencies: the exponent of id 1 is a whole number from 0 to 6
+openbilling:
+  currencies:
+    - {id: 1, code: EUR, exponent: 7}

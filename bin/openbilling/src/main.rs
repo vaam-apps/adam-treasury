@@ -1,7 +1,7 @@
 //! The openbilling-rs service. `serve` runs the API, the provider's webhook and the drain. The binary only
 //! composes the crates (agent guide, rule 4).
 //!
-//! The command line is clap's. Its help, and the binary's own status lines and refusals, are coloured through
+//! The command line is clap's, and the one thing it takes is the path of the configuration file (ADR 0014). Its help, and the binary's own status lines and refusals, are coloured through
 //! `anstream`, which writes plain text when the stream is not a terminal, and honours `NO_COLOR` and
 //! `CLICOLOR_FORCE`.
 
@@ -31,103 +31,56 @@ pub const WARN: Style = AnsiColor::Yellow.on_default().effects(Effects::BOLD);
 /// A refusal.
 pub const ERROR: Style = AnsiColor::Red.on_default().effects(Effects::BOLD);
 
-const ENVIRONMENT: &str = "\
-serve reads its policy from an optional YAML file, and its secrets and endpoints from the
-environment. No setting is read from both:
-  OPENBILLING_CONFIG
-      The YAML file of policy, checked at start: an unknown key or value is refused.
-      Unset: every check at_or_above. A check is at_or_above (refuse when used >= bound),
-      above (used > bound) or never (report only):
-        allowed:
-          debt_limit: at_or_above   # the debt against its limit
-          balance: at_or_above      # the debt against the drawable credit
-          member_cap: at_or_above   # a member's usage this month against the cap
-      Also database (ADR 0010), the pool and the statement timeout, each key optional:
-        database:
-          pool:
-            maxConnections: 10      # 1 to 1000
-            minConnections: 0       # 0 to maxConnections
-            acquireTimeoutMs: 5000  # how long a request waits for a connection; 1 to 3600000
-            idleTimeoutMs: 600000   # 0 is never
-            maxLifetimeMs: 1800000  # 0 is never
-          statementTimeoutMs: 0     # per statement, SET LOCAL in its transaction; 0 is none
-      Also retention.margin (default 90d, 1d to 3650d): how long after the 7-day intake window
-      a day's usage partition is dropped:
-        retention:
-          margin: 90d
-        vpay:
-          token:                    # only with a client key below; each key optional
-            audience: vpay:v1       # the audience of the token asked for
-            scope: payments:write   # the scope asked for; default none: the client's registered scopes
-            refresh_skew_secs: 30   # how long before expiry a token is replaced (at most half its life, at most 600)
-            retries: 2              # retries of a transient failure of the token endpoint (at most 10)
-            retry_backoff_ms: 200   # the pause before the first retry, doubling (at most 5000)
-  OPENBILLING_DATABASE_URL, or OPENBILLING_DATABASE_URL_FILE (a file holding it)
-      The PostgreSQL 19 database. Never printed. May be a PgBouncer or CNPG pooler in transaction
-      mode (PgBouncer 1.21 or later with max_prepared_statements above 0), when the next is set.
-  OPENBILLING_DATABASE_DIRECT_URL, or OPENBILLING_DATABASE_DIRECT_URL_FILE
-      The database itself, for migrations, the retention job's session advisory lock and LISTEN,
-      which a transaction-mode pooler cannot carry. Left out, the URL above serves them. Never
-      printed; never equal to the URL above.
-  OPENBILLING_LISTEN
-      The address to listen on; default 127.0.0.1:8080, this machine only.
-  OPENBILLING_AUTH_ISSUER, OPENBILLING_AUTH_AUDIENCE
-      The issuer whose JWT bearer tokens /v1 accepts (its iss, exactly; its keys from its discovery
-      document) and the audience they must name. Both or neither; unset: every /v1 call answers 401.
-  OPENBILLING_AUTH_ISSUER_INTERNAL
-      Where the issuer is reached from here, such as http://idp.ns.svc:8080: its discovery document
-      and keys are read there and never from the public issuer; iss is still checked against
-      OPENBILLING_AUTH_ISSUER. https, or http to a loopback or cluster-local host. Not with
-      OPENBILLING_AUTH_JWKS_URL.
-  OPENBILLING_AUTH_JWKS_URL
-      The issuer's JWKS, instead of the one its discovery document names.
-  OPENBILLING_AUTH_ROLES_CLAIM
-      The claim that holds the roles, a dotted path; default roles.
-  OPENBILLING_AUTH_ROLE_MAP
-      How the claim's values map to roles, such as admin=operator,meter=producer;
-      default operator=operator,producer=producer.
-  OPENBILLING_VPAY_BASE_URL
-      vpay's base URL. Unset: no payment provider, and top-ups and webhooks answer 503.
-  OPENBILLING_VPAY_TOKEN_FILE
-      A file holding the bearer token for vpay's /v1, read on every call: something else mints it.
-      Or let openbilling mint it (client_credentials with an RS256 private_key_jwt); not both:
-  OPENBILLING_VPAY_CLIENT_ID, OPENBILLING_VPAY_CLIENT_KEY_FILE
-      The client id vpay registered, and a PEM file holding its RSA private key (PKCS#8 or PKCS#1),
-      read at each mint. Never printed.
-  OPENBILLING_VPAY_CLIENT_KEY_ID
-      The key's kid, when vpay holds several keys for the client; default none.
-  OPENBILLING_VPAY_TOKEN_URL
-      vpay's token endpoint; default <base URL>/v1/oauth/token.
-  OPENBILLING_VPAY_ASSERTION_AUDIENCE
-      The assertion's aud: vpay's own name for its token endpoint or issuer, when vpay is reached by
-      another URL than the one it publishes; default the token endpoint.
-  OPENBILLING_VPAY_WEBHOOK_SECRETS_FILE
-      A file holding vpay's webhook secrets, one per line.
-  OPENBILLING_VPAY_CURRENCIES
-      Currencies and their minor-unit exponents, such as EUR:2,USD:2.
-  OPENBILLING_VPAY_PAYMENT_METHOD_TYPES
-      The payment method types every intent offers, comma-separated.
-  OPENBILLING_VPAY_WEBHOOK_TOLERANCE_SECS
-      How old a webhook signature may be; default 300.
+const CONFIGURATION: &str = "\
+serve reads its whole configuration from one YAML file, and nothing from the environment. Name it with
+--config <FILE>, or with the variable OPENBILLING_CONFIG, which holds only that path. The file is read once, at
+start, and refused whole when anything in it is not the configuration: an unknown key or a value out of its range.
+A secret is never in the file: it names a file that holds it (a key ending in _file).
 
-OpenTelemetry is off unless an endpoint is set (traces, metrics and logs over OTLP/HTTP with JSON bodies):
-  OTEL_EXPORTER_OTLP_ENDPOINT
-      The collector's base URL; /v1/traces, /v1/metrics and /v1/logs are appended. The per-signal
-      OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT give a full URL instead.
-  OPENBILLING_OTEL_HEADERS_FILE
-      A file of `Name: value` lines sent with every export (a credential): https, or this machine only.
-      OTEL_EXPORTER_OTLP_HEADERS is refused: an environment variable shows in a process listing.
-  OTEL_SERVICE_NAME, OTEL_RESOURCE_ATTRIBUTES
-      service.name (default openbilling); deployment.environment.name and service.instance.id are read.
-  OTEL_TRACES_SAMPLER_ARG, OTEL_METRIC_EXPORT_INTERVAL, OTEL_BSP_SCHEDULE_DELAY, OTEL_EXPORTER_OTLP_TIMEOUT
-      The share of traces kept (0 to 1, default 1) and the intervals and timeout in milliseconds.
-  OTEL_TRACES_EXPORTER, OTEL_METRICS_EXPORTER, OTEL_LOGS_EXPORTER
-      none turns a signal off. OTEL_SDK_DISABLED=true turns all off. OTEL_EXPORTER_OTLP_PROTOCOL, when set,
-      must be http/json.";
+  listen: 0.0.0.0:8080       The address to listen on; default 127.0.0.1:8080, this machine only.
+  database:
+    url_file                 A file holding the PostgreSQL 19 URL. Never printed. May be a PgBouncer or CNPG
+                             pooler in transaction mode (PgBouncer 1.21 or later with max_prepared_statements
+                             above 0), when direct_url_file is set.
+    direct_url_file          A file holding the database's own URL, for migrations, the retention job's session
+                             advisory lock and LISTEN, which a transaction-mode pooler cannot carry. Left out,
+                             the URL above serves them. Never equal to the URL above.
+    pool: {maxConnections: 10, minConnections: 0, acquireTimeoutMs: 5000, idleTimeoutMs: 600000,
+           maxLifetimeMs: 1800000}, statementTimeoutMs: 0        (ADR 0010; each optional)
+  currencies:                A currency is a number in the database (1 to 32767); this maps it to its ISO 4217
+    - {id: 1, code: EUR, exponent: 2}   code and its exponent (0 to 6, the decimal places of its minor unit).
+                             A number never changes meaning and is never reused: only add entries. Refused at
+                             start: a number or a code twice, an exponent past 6, a database that holds a number
+                             the file does not list.
+  labels:                    An account label is a number too; the list is the draw order, first drawn first.
+    - {id: 1, name: promo}
+  lots:                      Optional: the order lots are drawn in within an account (each kind once, each
+    - {kind: allowance, within: soonest_expiry_first}   within soonest_expiry_first or oldest_first). Default:
+                             allowance and promotion by soonest expiry, then adjustment and payment oldest first.
+  auth:                      The issuer whose JWT bearer tokens /v1 accepts. Without issuer and audience (both or
+                             neither) every /v1 call answers 401.
+    issuer, audience, issuer_internal (where the issuer is reached from here, never the public issuer; https, or
+    http to a loopback or cluster-local host), jwks_url, roles_claim (a dotted path; default roles), role_map
+    ({admin: operator, meter: producer}; default operator and producer as themselves)
+  allowed: {debt_limit, balance, member_cap}   each at_or_above (default), above or never
+  retention: {margin: 90d, timeout: 5m}        margin 1d to 3650d; timeout 1s to 1h
+  payments: {unrecorded: refuse}               or credit
+  reconcile: {pending_after: 15m, read_again_after: 15m, stop_after: 7d, last_read_for: 1d, every: 1m, batch: 100}
+  vpay:                      The payment provider. Left out: no provider, and top-ups and webhooks answer 503.
+    base_url, webhook_secrets_file, webhook_tolerance_secs (default 300), payment_method_types ([card, ...]),
+    and one of token_file (a bearer token something else keeps fresh) or client ({id, key_file, key_id,
+    token_url, assertion_audience}: mint it with an RS256 private_key_jwt). token: {audience, scope,
+    refresh_skew_secs, retries, retry_backoff_ms} tunes a minted token. Every configured currency may be
+    paid, with its exponent.
+  telemetry:                 OpenTelemetry over OTLP/HTTP with JSON bodies, off without an endpoint.
+    endpoint (or traces_endpoint, metrics_endpoint, logs_endpoint), headers_file (`Name: value` lines sent with
+    every export: https, or this machine only), service_name, resource_attributes ({deployment.environment.name:
+    prod}), traces_sampler_arg (0 to 1), metric_export_interval_ms, bsp_schedule_delay_ms, exporter_timeout_ms,
+    traces_exporter / metrics_exporter / logs_exporter (none turns one off), sdk_disabled.";
 
 /// Usage billing on PostgreSQL alone.
 #[derive(Debug, Parser)]
-#[command(name = "openbilling", version, styles = STYLES, after_long_help = ENVIRONMENT)]
+#[command(name = "openbilling", version, styles = STYLES, after_long_help = CONFIGURATION)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -136,7 +89,11 @@ struct Cli {
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 enum Command {
     /// Apply the migrations, then serve the API, the payment provider's webhook and the drain
-    Serve,
+    Serve {
+        /// The YAML configuration file; or the variable OPENBILLING_CONFIG, which holds only this path
+        #[arg(long, value_name = "FILE")]
+        config: Option<String>,
+    },
 }
 
 fn refuse(error: &anyhow::Error) -> ExitCode {
@@ -147,8 +104,19 @@ fn refuse(error: &anyhow::Error) -> ExitCode {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
-        Command::Serve => {
-            let settings = match config::Settings::from_lookup(|name| std::env::var(name).ok()) {
+        Command::Serve { config } => {
+            // The one variable: the path of the file, as the argument is.
+            let path = config.or_else(|| {
+                std::env::var("OPENBILLING_CONFIG")
+                    .ok()
+                    .filter(|path| !path.trim().is_empty())
+            });
+            let Some(path) = path else {
+                return refuse(&anyhow::anyhow!(
+                    "no configuration file: pass --config <FILE>, or set OPENBILLING_CONFIG to its path"
+                ));
+            };
+            let settings = match config::Settings::load(path.trim()) {
                 Ok(settings) => settings,
                 Err(error) => return refuse(&error),
             };
@@ -184,8 +152,25 @@ mod tests {
 
     #[test]
     fn serve_and_nothing_else() {
-        assert_eq!(parse(&["serve"]).unwrap().command, Command::Serve);
-        for bad in [&[][..], &["--serve"], &["serve", "now"], &["unknown"]] {
+        assert_eq!(
+            parse(&["serve"]).unwrap().command,
+            Command::Serve { config: None }
+        );
+        assert_eq!(
+            parse(&["serve", "--config", "/etc/openbilling/config.yaml"])
+                .unwrap()
+                .command,
+            Command::Serve {
+                config: Some("/etc/openbilling/config.yaml".to_owned())
+            }
+        );
+        for bad in [
+            &[][..],
+            &["--serve"],
+            &["serve", "now"],
+            &["unknown"],
+            &["serve", "--config"],
+        ] {
             let error = parse(bad).unwrap_err();
             assert_eq!(error.exit_code(), 2, "{bad:?}");
         }

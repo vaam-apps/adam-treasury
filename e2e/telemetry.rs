@@ -9,7 +9,7 @@ use std::time::Duration;
 use openbilling_telemetry::testkit::TestCollector;
 use serde_json::Value;
 
-use crate::support::{Deployment, now, priced};
+use crate::support::{Deployment, Extra, now, priced};
 
 const OWNER: &str = "tenant-otel-sentinel";
 const MEMBER: &str = "member-otel-sentinel";
@@ -25,20 +25,18 @@ fn metric_names(collector: &TestCollector) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_service_with_an_endpoint_exports_its_spans_and_metrics_and_names_no_one() {
     let collector = TestCollector::start().await;
-    let extra = vec![
-        (
-            "OTEL_EXPORTER_OTLP_ENDPOINT".to_owned(),
-            collector.endpoint(),
+    let extra = Extra {
+        yaml: format!(
+            "telemetry:\n  endpoint: '{}'\n  service_name: openbilling-e2e\n  bsp_schedule_delay_ms: 100\n  \
+             metric_export_interval_ms: 200\n",
+            collector.endpoint()
         ),
-        ("OTEL_SERVICE_NAME".to_owned(), "openbilling-e2e".to_owned()),
-        ("OTEL_BSP_SCHEDULE_DELAY".to_owned(), "100".to_owned()),
-        ("OTEL_METRIC_EXPORT_INTERVAL".to_owned(), "200".to_owned()),
-    ];
+        ..Extra::default()
+    };
     let Some(deployment) = Deployment::start(1, &extra).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-otel-sentinel", OWNER).await;
     d.grant("adjustment", "credit-otel-sentinel", OWNER, 987_654_321)
         .await;

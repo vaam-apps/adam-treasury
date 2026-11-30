@@ -77,7 +77,10 @@ async fn a_direct_url_makes_a_pool_of_its_own() {
         store.pool().options(),
         store.direct_pool().options()
     ));
-    store.migrate().await.expect("migrates on the direct pool");
+    store
+        .migrate(&openbilling_testkit::fixtures::config())
+        .await
+        .expect("migrates on the direct pool");
     store.close().await;
 }
 

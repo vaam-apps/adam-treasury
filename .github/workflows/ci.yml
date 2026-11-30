@@ -378,10 +378,19 @@ jobs:
           # A throwaway database for this job only, on the loopback; the service shares the host's network to reach it.
           docker run -d --name pg --network host -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE"
           for _ in $(seq 1 60); do docker exec pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
-          docker run -d --name ob --network host \
-            -e OPENBILLING_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
-            -e OPENBILLING_LISTEN=127.0.0.1:8080 \
-            openbilling:ci serve
+          # The whole configuration is one file, and the database URL a file of its own (ADR 0014): no variable is read.
+          conf="${RUNNER_TEMP}/openbilling"
+          mkdir -p "$conf"
+          printf '%s' 'postgres://postgres@127.0.0.1:5432/postgres' > "$conf/database-url"
+          cat > "$conf/config.yaml" <<'YAML'
+          listen: 127.0.0.1:8080
+          database: {url_file: /etc/openbilling/database-url}
+          currencies: [{id: 1, code: EUR, exponent: 2}]
+          labels: [{id: 1, name: main}]
+          YAML
+          chmod -R a+rX "$conf"
+          docker run -d --name ob --network host -v "$conf:/etc/openbilling:ro" \
+            openbilling:ci serve --config /etc/openbilling/config.yaml
           ok=0
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/readyz > /dev/null 2>&1; then ok=1; break; fi

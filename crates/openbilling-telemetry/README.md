@@ -22,7 +22,20 @@ where the allowlist below is held.
 
 ## Configuration
 
-The standard `OTEL_*` variables, a strict subset (`bin/openbilling --help` lists them). **No endpoint, no telemetry.**
+The crate reads the standard `OTEL_*` names, a strict subset, through a lookup function, so a test needs no `set_var`. The
+service builds that lookup from the `telemetry:` section of its YAML file. It **reads none of them from the environment**
+(ADR 0014). Each key stands for one variable:
+
+| Key | Variable |
+|---|---|
+| `endpoint`, `traces_endpoint`, `metrics_endpoint`, `logs_endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` and the per-signal endpoints |
+| `headers_file` | `OPENBILLING_OTEL_HEADERS_FILE` |
+| `service_name`, `resource_attributes` (a map) | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` |
+| `traces_sampler_arg`, `metric_export_interval_ms`, `bsp_schedule_delay_ms`, `exporter_timeout_ms` | the numbers beside them in the table below |
+| `traces_exporter`, `metrics_exporter`, `logs_exporter` | the `*_EXPORTER` variables |
+| `sdk_disabled` | `OTEL_SDK_DISABLED` |
+
+The messages of a refusal name the variable. **No endpoint, no telemetry.**
 
 | Variable | Meaning |
 |---|---|
@@ -38,9 +51,18 @@ The standard `OTEL_*` variables, a strict subset (`bin/openbilling --help` lists
 
 A signal is on when it has a URL (a base, or its own endpoint) and is not `none`: with only `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, only traces go out.
 
-**Refused at start, with a message that names the variable and never its value:** every variable of the specification this exporter does not honour (per-signal `*_HEADERS`, `*_TIMEOUT` and `*_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_KEY` and `_CLIENT_CERTIFICATE`, `_COMPRESSION`, `OTEL_BLRP_*` and the other `OTEL_BSP_*`, `OTEL_PROPAGATORS`, the attribute limits), a sampler other than `always_on`, `always_off`, `traceidratio` and their `parentbased_` forms, a per-signal protocol other than `http/json`; `OTEL_EXPORTER_OTLP_PROTOCOL` other than
-`http/json`; `OTEL_EXPORTER_OTLP_HEADERS` (a credential in an environment variable shows in a process listing: use the
-file); an endpoint with a user, a password or a query; headers over plain `http` to another host. The service does have a YAML file (`OPENBILLING_CONFIG`), but it holds the deployer's policy (`getAllowed`); the environment holds endpoints and secrets, and no setting is read from both, so OpenTelemetry is configured by the variables.
+**Refused at start, with a message that names the variable and never its value:**
+
+- every variable of the specification that this exporter does not honour. These are per-signal `*_HEADERS`, `*_TIMEOUT` and
+  `*_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_KEY` and `_CLIENT_CERTIFICATE`, `_COMPRESSION`, `OTEL_BLRP_*` and the other
+  `OTEL_BSP_*`, `OTEL_PROPAGATORS`, and the attribute limits;
+- a sampler other than `always_on`, `always_off`, `traceidratio` and their `parentbased_` forms;
+- a per-signal protocol other than `http/json`, and `OTEL_EXPORTER_OTLP_PROTOCOL` other than `http/json`;
+- `OTEL_EXPORTER_OTLP_HEADERS`, because a credential in an environment variable shows in a process listing: use the file;
+- an endpoint with a user, a password or a query;
+- headers over plain `http` to another host.
+
+A variable the YAML file has no key for cannot be set at all.
 
 ## What leaves the process
 

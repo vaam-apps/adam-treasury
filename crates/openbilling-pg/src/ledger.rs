@@ -11,12 +11,12 @@ use openbilling_cell::Cell;
 use openbilling_core::{
     AccountBalance, AccountId, AccountLabel, Allowed, AllowedPolicy, Amount, Balance, CreditId,
     CreditTarget, Credited, CurrencyCode, Decided, DrainReport, EventId, EventOutcome, Intake,
-    IntakeReport, LedgerConfig, LedgerError, LedgerStore, Loaded, LotKind, LotView, MemberId,
-    MismatchField, NewAccount, NotAllowed, Opened, OutcomeView, OwnerId, PartitionRetention,
-    PaymentView, PriceBook, PriceVersionId, PriceVersionView, Rated, RawEvent, ReconcileSettings,
-    RefusalReason, Resolution, Resolved, RetentionMargin, RetentionReport, Reversal, Timestamp,
-    TopUp, TopUpLedger, TopUpSettled, UnrecordedTopUps, UsageEvent, UtcDay, UtcMonth, Window,
-    WithinKind,
+    IntakeReport, LabelNumber, LedgerConfig, LedgerError, LedgerStore, Loaded, LotKind, LotView,
+    MemberId, MismatchField, NewAccount, NotAllowed, Opened, OutcomeView, OwnerId,
+    PartitionRetention, PaymentView, PriceBook, PriceVersionId, PriceVersionView, Rated, RawEvent,
+    ReconcileSettings, RefusalReason, Resolution, Resolved, RetentionMargin, RetentionReport,
+    Reversal, Timestamp, TopUp, TopUpLedger, TopUpSettled, UnrecordedTopUps, UsageEvent, UtcDay,
+    UtcMonth, Window,
 };
 use openbilling_metrics::{Counter, Gauge, Histogram, global};
 use sqlx::PgPool;
@@ -76,25 +76,92 @@ pub struct QueueStats {
     pub oldest_age: Duration,
 }
 
-/// The ledger on PostgreSQL. Clones share one pool.
+/// The deployer's configuration, and the argument the SQL takes it as (ADR 0013).
+#[derive(Debug)]
+struct Configured {
+    config: LedgerConfig,
+    /// What the functions that need a name or the draw order take as `p_config`: see [`LedgerConfig::to_json`].
+    json: String,
+}
+
+/// The ledger on PostgreSQL. Clones share one pool and one configuration.
 #[derive(Clone, Debug)]
 pub struct PgLedger {
     pool: Timed,
     direct: PgPool,
     settings: LedgerSettings,
+    configured: Arc<Configured>,
     last_notify: Arc<Cell<Option<Instant>>>,
 }
 
 impl PgLedger {
-    /// The ledger on `store`'s pool. The schema must be migrated ([`PgStore::migrate`]).
+    /// The ledger on `store`'s pool, with the deployer's `config`. The schema must be migrated with the same
+    /// configuration ([`PgStore::migrate`]), and [`PgLedger::verify_config`] should pass before it serves.
     #[must_use]
-    pub fn new(store: &PgStore, settings: LedgerSettings) -> Self {
+    pub fn new(store: &PgStore, settings: LedgerSettings, config: LedgerConfig) -> Self {
+        let json = config.to_json();
         Self {
             pool: Timed::new(store.pool().clone(), store.statement_timeout()),
             direct: store.direct_pool().clone(),
             settings,
+            configured: Arc::new(Configured { config, json }),
             last_notify: Arc::default(),
         }
+    }
+
+    /// The configuration.
+    #[must_use]
+    pub fn config(&self) -> &LedgerConfig {
+        &self.configured.config
+    }
+
+    /// The number the database stores for a currency code: zero, which is never assigned, for a code the
+    /// configuration does not list. The SQL then finds no account and no named currency, and refuses by its own rules.
+    fn currency_no(&self, code: &CurrencyCode) -> i16 {
+        self.config()
+            .currency_number(code)
+            .map_or(0, openbilling_core::CurrencyNumber::smallint)
+    }
+
+    /// The number the database stores for a label, zero when the configuration does not list it.
+    fn label_no(&self, name: &AccountLabel) -> i16 {
+        self.config()
+            .label_number(name)
+            .map_or(0, LabelNumber::smallint)
+    }
+
+    /// What the SQL takes as `p_config`.
+    fn config_arg(&self) -> &str {
+        &self.configured.json
+    }
+
+    /// Checks that the database holds no currency or label number the configuration does not list. A number never
+    /// changes meaning and is never reused (ADR 0013), so a number in use that the file dropped is a mistake the
+    /// service refuses to run with. It cannot see a number that was given another meaning: only the file's review
+    /// can.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnlistedNumbers`] naming the numbers, or [`Error::Query`] when the database fails.
+    #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "verify_config"))]
+    pub async fn verify_config(&self) -> Result<(), Error> {
+        let rows: Vec<(String, i32)> =
+            sqlx::query_as("SELECT o_kind, o_number FROM ob_config_gaps($1::jsonb)")
+                .bind(self.config_arg())
+                .fetch_all(&self.pool)
+                .await
+                .map_err(Error::Query)?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let (mut currencies, mut labels) = (Vec::new(), Vec::new());
+        for (kind, number) in rows {
+            match kind.as_str() {
+                "currency" => currencies.push(number),
+                _ => labels.push(number),
+            }
+        }
+        Err(Error::UnlistedNumbers { currencies, labels })
     }
 
     /// The settings.
@@ -317,7 +384,7 @@ fn timestamp(micros: i64) -> Result<Timestamp, LedgerError> {
 struct IntakeBatch<'a> {
     ids: Vec<&'a str>,
     owners: Vec<&'a str>,
-    currencies: Vec<&'a str>,
+    currencies: Vec<i16>,
     members: Vec<&'a str>,
     amounts: Vec<Option<i64>>,
     occurred: Vec<i64>,
@@ -329,13 +396,13 @@ struct IntakeBatch<'a> {
 }
 
 impl<'a> IntakeBatch<'a> {
-    fn priced(events: &'a [UsageEvent]) -> Self {
+    fn priced(events: &'a [UsageEvent], ledger: &PgLedger) -> Self {
         let mut batch = Self::default();
         for e in events {
             batch.row(
                 e.id.as_str(),
                 e.owner.as_str(),
-                e.currency.as_str(),
+                ledger.currency_no(&e.currency),
                 e.member.as_str(),
             );
             batch.amounts.push(Some(e.amount.micros()));
@@ -346,13 +413,13 @@ impl<'a> IntakeBatch<'a> {
         batch
     }
 
-    fn raw(events: &'a [RawEvent]) -> Self {
+    fn raw(events: &'a [RawEvent], ledger: &PgLedger) -> Self {
         let mut batch = Self::default();
         for (n, e) in events.iter().enumerate() {
             batch.row(
                 e.id.as_str(),
                 e.owner.as_str(),
-                e.currency.as_str(),
+                ledger.currency_no(&e.currency),
                 e.member.as_str(),
             );
             batch.amounts.push(None);
@@ -371,7 +438,7 @@ impl<'a> IntakeBatch<'a> {
         batch
     }
 
-    fn row(&mut self, id: &'a str, owner: &'a str, currency: &'a str, member: &'a str) {
+    fn row(&mut self, id: &'a str, owner: &'a str, currency: i16, member: &'a str) {
         self.ids.push(id);
         self.owners.push(owner);
         self.currencies.push(currency);
@@ -460,9 +527,10 @@ impl PgLedger {
     async fn drain_rows(&self, limit: u32) -> Result<DrainReport, LedgerError> {
         let rows: Vec<DrainRow> = sqlx::query_as(
             "SELECT o_event_id, o_occurred_day, o_state, o_reason, o_amount, o_price_version::text \
-             FROM ob_drain($1)",
+             FROM ob_drain($1, $2::jsonb)",
         )
         .bind(i32::try_from(limit).unwrap_or(i32::MAX))
+        .bind(self.config_arg())
         .fetch_all(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -485,7 +553,7 @@ impl PgLedger {
         let window = self.settings.window;
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT o_event_id, o_answer \
-             FROM ob_intake($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+             FROM ob_intake($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)",
         )
         .bind(batch.ids)
         .bind(batch.owners)
@@ -500,6 +568,7 @@ impl PgLedger {
         .bind(batch.dimension_values)
         .bind(i32::from(window.days()))
         .bind(window.skew_micros())
+        .bind(self.config_arg())
         .fetch_all(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -533,38 +602,18 @@ impl LedgerStore for PgLedger {
         Timestamp::from_unix_micros(micros).map_err(|_| corrupt())
     }
 
-    #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "configure"))]
-    async fn configure(&self, config: &LedgerConfig) -> Result<(), LedgerError> {
-        let currencies: Vec<&str> = config.currencies.iter().map(CurrencyCode::as_str).collect();
-        let labels: Vec<&str> = config.labels.iter().map(AccountLabel::as_str).collect();
-        let kinds: Vec<&str> = config.lot_order.0.iter().map(|(k, _)| k.as_str()).collect();
-        let soonest: Vec<bool> = config
-            .lot_order
-            .0
-            .iter()
-            .map(|(_, within)| *within == WithinKind::SoonestExpiryFirst)
-            .collect();
-        sqlx::query("SELECT ob_configure($1, $2, $3, $4)")
-            .bind(currencies)
-            .bind(labels)
-            .bind(kinds)
-            .bind(soonest)
-            .execute(&self.pool)
-            .await
-            .map_err(ledger_error)?;
-        Ok(())
-    }
-
     #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "open_account"))]
     async fn open_account(&self, account: &NewAccount) -> Result<Opened, LedgerError> {
-        let replayed: bool = sqlx::query_scalar("SELECT ob_open_account($1, $2, $3, $4)")
-            .bind(account.id.as_str())
-            .bind(account.owner.as_str())
-            .bind(account.currency.as_str())
-            .bind(account.label.as_str())
-            .fetch_one(&self.pool)
-            .await
-            .map_err(ledger_error)?;
+        let replayed: bool =
+            sqlx::query_scalar("SELECT ob_open_account($1, $2, $3, $4, $5::jsonb)")
+                .bind(account.id.as_str())
+                .bind(account.owner.as_str())
+                .bind(self.currency_no(&account.currency))
+                .bind(self.label_no(&account.label))
+                .bind(self.config_arg())
+                .fetch_one(&self.pool)
+                .await
+                .map_err(ledger_error)?;
         Ok(Opened { replayed })
     }
 
@@ -577,7 +626,7 @@ impl LedgerStore for PgLedger {
     ) -> Result<(), LedgerError> {
         sqlx::query("SELECT ob_set_debt_limit($1, $2, $3)")
             .bind(owner.as_str())
-            .bind(currency.as_str())
+            .bind(self.currency_no(currency))
             .bind(limit.map(Amount::micros))
             .execute(&self.pool)
             .await
@@ -593,11 +642,12 @@ impl LedgerStore for PgLedger {
         member: &MemberId,
         cap: Option<Amount>,
     ) -> Result<(), LedgerError> {
-        sqlx::query("SELECT ob_set_member_cap($1, $2, $3, $4)")
+        sqlx::query("SELECT ob_set_member_cap($1, $2, $3, $4, $5::jsonb)")
             .bind(owner.as_str())
-            .bind(currency.as_str())
+            .bind(self.currency_no(currency))
             .bind(member.as_str())
             .bind(cap.map(Amount::micros))
+            .bind(self.config_arg())
             .execute(&self.pool)
             .await
             .map_err(ledger_error)?;
@@ -636,13 +686,13 @@ impl LedgerStore for PgLedger {
             } => (
                 None,
                 Some(owner.as_str()),
-                Some(currency.as_str()),
-                Some(label.as_str()),
+                Some(self.currency_no(currency)),
+                Some(self.label_no(label)),
             ),
         };
         let row = sqlx::query_as(
             "SELECT o_account_id, o_txn_id::text, o_replayed, o_repaid, o_debt_added \
-             FROM ob_credit($1, $2, $3, $4, $5, $6, $7, $8)",
+             FROM ob_credit($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)",
         )
         .bind(credit.source.as_str())
         .bind(credit.id.as_str())
@@ -652,6 +702,7 @@ impl LedgerStore for PgLedger {
         .bind(label)
         .bind(credit.amount.micros())
         .bind(credit.expires_at.map(Timestamp::unix_micros))
+        .bind(self.config_arg())
         .fetch_one(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -676,7 +727,7 @@ impl LedgerStore for PgLedger {
 
     #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "intake"))]
     async fn intake(&self, events: &[UsageEvent]) -> Result<IntakeReport, LedgerError> {
-        self.take_in(IntakeBatch::priced(events)).await
+        self.take_in(IntakeBatch::priced(events, self)).await
     }
 
     #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "drain", openbilling.events.decided = tracing::field::Empty))]
@@ -698,12 +749,13 @@ impl LedgerStore for PgLedger {
         currency: &CurrencyCode,
         at: Timestamp,
     ) -> Result<Balance, LedgerError> {
-        let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
-            "SELECT o_account_id, o_label, o_available, o_debt FROM ob_balance_of($1, $2, $3)",
+        let rows: Vec<(String, i16, i64, i64)> = sqlx::query_as(
+            "SELECT o_account_id, o_label, o_available, o_debt FROM ob_balance_of($1, $2, $3, $4::jsonb)",
         )
         .bind(owner.as_str())
-        .bind(currency.as_str())
+        .bind(self.currency_no(currency))
         .bind(at.unix_micros())
+        .bind(self.config_arg())
         .fetch_all(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -715,7 +767,10 @@ impl LedgerStore for PgLedger {
             available = available.checked_add(held).unwrap_or(Amount::MAX);
             accounts.push(AccountBalance {
                 account: AccountId::new(account).map_err(|_| corrupt())?,
-                label: AccountLabel::new(label).map_err(|_| corrupt())?,
+                label: LabelNumber::from_smallint(label)
+                    .and_then(|number| self.config().label_name(number))
+                    .cloned()
+                    .ok_or_else(corrupt)?,
                 available: held,
             });
         }
@@ -741,7 +796,7 @@ impl LedgerStore for PgLedger {
                  FROM ob_allowed($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(owner.as_str())
-        .bind(currency.as_str())
+        .bind(self.currency_no(currency))
         .bind(member.as_str())
         .bind(at.unix_micros())
         .bind(policy.debt_limit.as_str())
@@ -776,9 +831,10 @@ impl LedgerStore for PgLedger {
     async fn lots(&self, account: &AccountId) -> Result<Vec<LotView>, LedgerError> {
         let rows: Vec<LotRow> = sqlx::query_as(
             "SELECT o_kind, o_credit_id, o_month_day, o_amount, o_remaining, o_expires_micros \
-                 FROM ob_lots_of($1)",
+                 FROM ob_lots_of($1, $2::jsonb)",
         )
         .bind(account.as_str())
+        .bind(self.config_arg())
         .fetch_all(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -833,7 +889,7 @@ impl LedgerStore for PgLedger {
         let rows: Vec<(i32, i64)> =
             sqlx::query_as("SELECT o_day, o_amount FROM ob_daily_usage($1, $2)")
                 .bind(owner.as_str())
-                .bind(currency.as_str())
+                .bind(self.currency_no(currency))
                 .fetch_all(&self.pool)
                 .await
                 .map_err(ledger_error)?;
@@ -850,7 +906,7 @@ impl PriceBook for PgLedger {
         let (id, effective_micros, content_hash, replayed): (String, i64, String, bool) =
             sqlx::query_as(
                 "SELECT o_version_id::text, o_effective_micros, o_content_hash, o_replayed \
-                 FROM ob_load_price_list($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+                 FROM ob_load_price_list($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)",
             )
             .bind(list.effective_from)
             .bind(list.top)
@@ -869,6 +925,7 @@ impl PriceBook for PgLedger {
             .bind(list.price_dimension_of)
             .bind(list.price_dimension_keys)
             .bind(list.price_dimension_values)
+            .bind(self.config_arg())
             .fetch_one(&self.pool)
             .await
             .map_err(ledger_error)?;
@@ -907,17 +964,19 @@ impl PriceBook for PgLedger {
         let values: Vec<&str> = event.dimensions.iter().map(|(_, v)| v.as_str()).collect();
         // A function, not a query: the refusals of an unpriced meter or dimension are SQLSTATEs, which one plain
         // statement cannot raise.
-        let (micros, id): (i64, String) =
-            sqlx::query_as("SELECT o_amount, o_version::text FROM ob_rate($1, $2, $3, $4, $5, $6)")
-                .bind(event.currency.as_str())
-                .bind(event.meter.as_str())
-                .bind(event.quantity.units())
-                .bind(keys)
-                .bind(values)
-                .bind(event.occurred_at.unix_micros())
-                .fetch_one(&self.pool)
-                .await
-                .map_err(ledger_error)?;
+        let (micros, id): (i64, String) = sqlx::query_as(
+            "SELECT o_amount, o_version::text FROM ob_rate($1, $2, $3, $4, $5, $6, $7::jsonb)",
+        )
+        .bind(self.currency_no(&event.currency))
+        .bind(event.meter.as_str())
+        .bind(event.quantity.units())
+        .bind(keys)
+        .bind(values)
+        .bind(event.occurred_at.unix_micros())
+        .bind(self.config_arg())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(ledger_error)?;
         Ok(Rated {
             amount: amount(micros)?,
             version: PriceVersionId::new(id).map_err(|_| corrupt())?,
@@ -926,7 +985,7 @@ impl PriceBook for PgLedger {
 
     #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "intake_raw"))]
     async fn intake_raw(&self, events: &[RawEvent]) -> Result<IntakeReport, LedgerError> {
-        self.take_in(IntakeBatch::raw(events)).await
+        self.take_in(IntakeBatch::raw(events, self)).await
     }
 }
 
@@ -1078,8 +1137,8 @@ impl TopUpLedger for PgLedger {
             .bind(top_up.payment.as_str())
             .bind(top_up.key.as_str())
             .bind(top_up.to.owner.as_str())
-            .bind(top_up.currency.as_str())
-            .bind(top_up.to.label.as_str())
+            .bind(self.currency_no(&top_up.currency))
+            .bind(self.label_no(&top_up.to.label))
             .bind(top_up.amount.micros())
             .fetch_one(&self.pool)
             .await
@@ -1101,15 +1160,16 @@ impl TopUpLedger for PgLedger {
         ) = sqlx::query_as(
             "SELECT o_outcome, o_field, o_account_id, o_txn_id::text, o_replayed, o_repaid, o_debt_added, \
                     o_marked \
-             FROM ob_settle_top_up($1, $2, $3, $4, $5, $6, $7)",
+             FROM ob_settle_top_up($1, $2, $3, $4, $5, $6, $7, $8::jsonb)",
         )
         .bind(payment.id.as_str())
         .bind(payment.status.as_str())
         .bind(payment.to.as_ref().map(|to| to.owner.as_str()))
-        .bind(payment.currency.as_str())
-        .bind(payment.to.as_ref().map(|to| to.label.as_str()))
+        .bind(self.currency_no(&payment.currency))
+        .bind(payment.to.as_ref().map(|to| self.label_no(&to.label)))
         .bind(payment.amount.micros())
         .bind(self.settings.unrecorded_top_ups.as_str())
+        .bind(self.config_arg())
         .fetch_one(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -1165,11 +1225,12 @@ impl TopUpLedger for PgLedger {
             i64,
         ) = sqlx::query_as(
             "SELECT o_outcome, o_field, o_account_id, o_txn_id::text, o_replayed, o_repaid, o_debt_added \
-             FROM ob_resolve_top_up($1, $2, $3)",
+             FROM ob_resolve_top_up($1, $2, $3, $4::jsonb)",
         )
         .bind(payment.as_str())
         .bind(resolution.as_str())
         .bind(by.as_str())
+        .bind(self.config_arg())
         .fetch_one(&self.pool)
         .await
         .map_err(ledger_error)?;

@@ -7,17 +7,18 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::support::{Deployment, SECOND, Who, micros, now, plus, priced, read_only_pool, text};
+use crate::support::{
+    Deployment, Extra, SECOND, Who, micros, now, plus, priced, read_only_pool, text,
+};
 
 const OWNER: &str = "tenant-ex-7";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_months_statement_and_the_daily_series_equal_the_sum_of_the_applied_entries() {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-7", OWNER).await;
     d.grant("promotion", "welcome-ex-7", OWNER, 5_000_000).await;
     d.grant("adjustment", "prepaid-ex-7", OWNER, 20_000_000)

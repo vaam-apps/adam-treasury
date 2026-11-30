@@ -1,0 +1,5 @@
+# expect: openbilling.currencies: the code of id 2 is also another currency's
+openbilling:
+  currencies:
+    - {id: 1, code: EUR, exponent: 2}
+    - {id: 2, code: EUR, exponent: 2}

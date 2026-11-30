@@ -88,20 +88,6 @@
       "contract_digest": "4dba030c4e4b77a04b9975f6a22b5d6a33cbb09f198ee7ab3bc2eb538ac994ca"
     },
     {
-      "key": "POST /$procs/configure",
-      "kind": "procedure",
-      "allow": [
-        "hasRole(\"operator\")"
-      ],
-      "deny": [],
-      "roles": [
-        "operator"
-      ],
-      "requires_principal": true,
-      "unanalysed": [],
-      "contract_digest": "391cf9b37331050cb6f1218512a6a33cca3055da4db6a5ead0a16340bb679d26"
-    },
-    {
       "key": "POST /$procs/getAllowed",
       "kind": "procedure",
       "allow": [

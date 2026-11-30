@@ -14,7 +14,7 @@ use openbilling_core::{
 };
 
 use crate::fixtures::{
-    DAY, drain_all, eur, event, now, open, pay, plus, refusal_of, remaining, setup, take,
+    DAY, drain_all, eur, event, now, open, pay, plus, refusal_of, remaining, take,
 };
 
 /// How a planted record was left.
@@ -65,7 +65,6 @@ pub async fn an_event_replayed_inside_the_window_is_still_refused_after_a_drop<
     fix: F,
 ) {
     let store = fix.store();
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 10_000).await;
     let window = i64::from(fix.window_days());
@@ -130,7 +129,6 @@ pub async fn an_event_replayed_inside_the_window_is_still_refused_after_a_drop<
 /// A partition that still holds an undecided event is kept, however old; once the event is decided it goes.
 pub async fn a_partition_with_an_undecided_event_is_kept<F: RetentionFixture>(fix: F) {
     let store = fix.store();
-    setup(&store).await;
     let window = i64::from(fix.window_days());
     fix.plant("pending", window + 10, Planted::Undecided).await;
     fix.plant("done", window + 11, Planted::Applied).await;
@@ -160,7 +158,6 @@ pub async fn a_partition_with_an_undecided_event_is_kept<F: RetentionFixture>(fi
 /// A day on the cutoff, and every day inside the window plus the margin, is kept; the day before the cutoff goes.
 pub async fn a_partition_inside_the_window_plus_the_margin_is_kept<F: RetentionFixture>(fix: F) {
     let store = fix.store();
-    setup(&store).await;
     let window = i64::from(fix.window_days());
     let m = 3;
     for (id, ago) in [
@@ -196,7 +193,6 @@ pub async fn a_partition_inside_the_window_plus_the_margin_is_kept<F: RetentionF
 /// The current day and every day of the window are never touched, even with the shortest margin.
 pub async fn the_window_and_the_current_partition_are_never_touched<F: RetentionFixture>(fix: F) {
     let store = fix.store();
-    setup(&store).await;
     let before = fix.partition_days().await;
     let window = i64::from(fix.window_days());
     for kept in 0..window {
@@ -214,7 +210,6 @@ pub async fn the_window_and_the_current_partition_are_never_touched<F: Retention
 /// another holding the lock reports it and does nothing.
 pub async fn concurrent_runs_drop_each_partition_once<F: RetentionFixture>(fix: F) {
     let store = fix.store();
-    setup(&store).await;
     let window = i64::from(fix.window_days());
     let mut planted = Vec::new();
     for n in 10..16 {

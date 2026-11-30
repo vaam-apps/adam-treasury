@@ -12,13 +12,16 @@ use support::{PgFixture, day_text};
 
 use openbilling_core::{PartitionRetention, RetentionMargin};
 use openbilling_pg::{LedgerSettings, PgLedger};
-use openbilling_testkit::fixtures::setup;
 use openbilling_testkit::retention::{Planted, RetentionFixture};
 use sqlx::PgPool;
 
 async fn fixture() -> Option<PgFixture> {
     let store = support::fresh_store().await?;
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     ledger.prepare_partitions().await.expect("partitions");
     Some(PgFixture {
         ledger,
@@ -56,7 +59,11 @@ async fn the_settings_margin_decides_what_run_retention_drops() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let by_default = PgLedger::new(&store, LedgerSettings::default());
+    let by_default = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     by_default.prepare_partitions().await.unwrap();
     let thirty = PgLedger::new(
         &store,
@@ -64,13 +71,13 @@ async fn the_settings_margin_decides_what_run_retention_drops() {
             retention_margin: margin(30),
             ..LedgerSettings::default()
         },
+        openbilling_testkit::fixtures::config(),
     );
     assert_eq!(LedgerSettings::default().retention_margin.days(), 90);
     let fix = PgFixture {
         ledger: by_default.clone(),
         pool: store.pool().clone(),
     };
-    setup(&by_default).await;
     let window = i64::from(fix.window_days());
     fix.plant("a", window + 40, Planted::Applied).await;
     fix.plant("b", window + 100, Planted::Applied).await;
@@ -108,7 +115,6 @@ async fn a_run_cut_short_is_finished_by_the_next() {
     let Some(fix) = fixture().await else {
         return;
     };
-    setup(&fix.ledger).await;
     let window = i64::from(fix.window_days());
     fix.plant("a", window + 10, Planted::Applied).await;
     fix.plant("b", window + 11, Planted::Applied).await;
@@ -167,7 +173,6 @@ async fn a_run_with_the_lock_held_elsewhere_does_nothing() {
     let Some(fix) = fixture().await else {
         return;
     };
-    setup(&fix.ledger).await;
     let window = i64::from(fix.window_days());
     fix.plant("a", window + 10, Planted::Applied).await;
     let mut other = fix.pool.acquire().await.unwrap();
@@ -202,7 +207,6 @@ async fn a_pending_outcome_keeps_its_partition() {
     let Some(fix) = fixture().await else {
         return;
     };
-    setup(&fix.ledger).await;
     let window = i64::from(fix.window_days());
     fix.plant("applied", window + 10, Planted::Applied).await;
     sqlx::raw_sql("ALTER TABLE ob_event_outcome DISABLE TRIGGER ob_event_outcome_decided")
@@ -211,7 +215,7 @@ async fn a_pending_outcome_keeps_its_partition() {
         .unwrap();
     sqlx::query(
         "INSERT INTO ob_event_outcome (event_id, occurred_on, occurred_at, owner, currency, member, amount, state) \
-         SELECT 'p', ob_utc_day(now()) - $1::int, now() - ($1::int * interval '1 day'), 'o1', 'EUR', 'm1', 1, 'pending'",
+         SELECT 'p', ob_utc_day(now()) - $1::int, now() - ($1::int * interval '1 day'), 'o1', 1, 'm1', 1, 'pending'",
     )
     .bind(i32::try_from(window + 10).unwrap())
     .execute(&fix.pool)
@@ -228,7 +232,6 @@ async fn the_drop_function_refuses_what_is_not_droppable() {
     let Some(fix) = fixture().await else {
         return;
     };
-    setup(&fix.ledger).await;
     let window = i64::from(fix.window_days());
     fix.plant("applied", window + 10, Planted::Applied).await;
     fix.plant("received", window + 11, Planted::Undecided).await;
@@ -341,7 +344,6 @@ async fn a_pending_partition_that_is_not_the_oldest_is_finalized_first() {
     let Some(fix) = fixture().await else {
         return;
     };
-    setup(&fix.ledger).await;
     let window = i64::from(fix.window_days());
     for (id, ago) in [("a", 20), ("b", 21), ("c", 22)] {
         fix.plant(id, window + ago, Planted::Applied).await;
@@ -393,13 +395,13 @@ async fn a_failing_partition_does_not_stop_the_rest() {
             retention_timeout: std::time::Duration::from_millis(400),
             ..LedgerSettings::default()
         },
+        openbilling_testkit::fixtures::config(),
     );
     ledger.prepare_partitions().await.unwrap();
     let fix = PgFixture {
         ledger: ledger.clone(),
         pool: store.pool().clone(),
     };
-    setup(&ledger).await;
     let window = i64::from(fix.window_days());
     // `held` is the oldest, so its detach is first and hits the timeout; `skipped` would need a detach PostgreSQL
     // refuses while `held` is pending, so it waits; `orphan` is already detached and is dropped after the failure.

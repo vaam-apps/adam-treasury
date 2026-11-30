@@ -121,7 +121,6 @@ async fn the_api_answers_every_route_in_under_a_second_at_the_99th_percentile() 
         return;
     };
     let d = Arc::new(deployment);
-    d.configure().await;
 
     // ---- Seed: owners with two accounts and credit, a price book, usage drained into the ledger ----
     for i in 0..OWNERS {
@@ -237,7 +236,7 @@ async fn the_api_answers_every_route_in_under_a_second_at_the_99th_percentile() 
     let admin = sqlx::PgPool::connect(&d.database_url).await.unwrap();
     sqlx::query(
         "INSERT INTO ob_event_outcome (event_id, occurred_on, occurred_at, owner, currency, member, amount, state) \
-         SELECT 'hist-' || g, ob_utc_day(at), at, 'tenant-lat-' || lpad((g % $2)::text, 2, '0'), 'EUR', \
+         SELECT 'hist-' || g, ob_utc_day(at), at, 'tenant-lat-' || lpad((g % $2)::text, 2, '0'), 1, \
                 'member-' || (g % 10), 100 + (g % 900), 'applied' \
          FROM generate_series(1, $1::int) g, \
               LATERAL (SELECT now() - ((8 + g % 30) * interval '1 day') - (g % 86400) * interval '1 second' AS at) x",
@@ -250,7 +249,7 @@ async fn the_api_answers_every_route_in_under_a_second_at_the_99th_percentile() 
     // Credits of 2 000 other owners, as old as the history (a credit books a transaction: they share one).
     sqlx::query(
         "INSERT INTO ob_account (account_id, owner, currency, label) \
-         SELECT 'acct-hist-' || g, 'tenant-hist-' || g, 'EUR', 'main' FROM generate_series(1, 2000) g",
+         SELECT 'acct-hist-' || g, 'tenant-hist-' || g, 1, 1 FROM generate_series(1, 2000) g",
     )
     .execute(&admin)
     .await
@@ -559,15 +558,6 @@ async fn the_api_answers_every_route_in_under_a_second_at_the_99th_percentile() 
             "loadPriceList",
             "loadPriceList",
             json!({ "yaml": yaml }),
-        ));
-        calls.push(admin_call(
-            "configure",
-            "configure",
-            json!({"currencies": ["EUR"], "labels": ["promo", "main"], "lotOrder": [
-                {"kind": "allowance", "soonestExpiryFirst": true},
-                {"kind": "promotion", "soonestExpiryFirst": true},
-                {"kind": "adjustment", "soonestExpiryFirst": false},
-                {"kind": "payment", "soonestExpiryFirst": false}]}),
         ));
         calls.push(admin_call(
             "reconcilePayment",

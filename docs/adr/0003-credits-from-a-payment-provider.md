@@ -192,7 +192,7 @@ this record says about it was read in vpay's source at `8b56831` and in its skil
 14. **Writes are mutation procedures** whose Rust bodies call the ledger's functions through `PgLedger`:
     `configure`, `openAccount`, `grantCredit` (promotion or adjustment), `recordUsage`, `startTopUp`,
     `reconcilePayment`, `reconcileRefund`. *Amended 2026-11-27 (ANR-1142): and `recordRawUsage`, `setDebtLimit`,
-    `setMemberCap`, `loadPriceList`.*
+    `setMemberCap`, `loadPriceList`. *Amended 2026-11-30 (ADR 0013): `configure` is removed; the configuration is the deployer's file.**
 15. **Every model, query and procedure has a policy.** An owner reads their own accounts, lots, outcomes, balances and
     statements (`auth().sub`); the role `operator` reads and runs everything; the role `producer` sends usage and asks
     `allowed`. A denied model read is a `404` or an empty list; a denied procedure is a `403`.

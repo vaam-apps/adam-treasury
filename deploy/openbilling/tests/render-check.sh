@@ -4,7 +4,8 @@
 # What a render of the chart (`helm template` output, a file) must hold, whatever the values:
 #   - no Secret object: the chart holds no secret, it names one;
 #   - no credential in a URL (`scheme://user:password@`) anywhere in the render;
-#   - OPENBILLING_DATABASE_URL comes from a Secret (`valueFrom.secretKeyRef`), never a literal `value`;
+#   - the database URL is a file from a Secret volume (`secretName`, an item at `url`), mounted where the configuration
+#     file says, and the pod has no `OPENBILLING_` variable at all: the service reads one file (ADR 0014);
 #   - every image is pinned: a fixed tag that is not `latest` or `edge`, or a digest; with --require-digest, every
 #     image carries `@sha256:` and 64 hex digits (the chart release.yml publishes, and tests/values/full.yaml).
 #
@@ -33,25 +34,24 @@ if grep -Eq '[a-z][a-z0-9+.-]*://[^/@[:space:]"'"'"']*:[^/@[:space:]"'"'"']*@' "
     fail "holds a URL with a credential in it"
 fi
 
-# The database URL: the line after `- name: OPENBILLING_DATABASE_URL` must be `valueFrom:`, and the env entry must
-# not carry a `value:`.
-db_entries=$(grep -Ec -- '-[[:space:]]+name:[[:space:]]+OPENBILLING_DATABASE_URL[[:space:]]*$' "$render" || true)
-if [ "$db_entries" -eq 0 ]; then
-    fail "sets no OPENBILLING_DATABASE_URL"
+# No variable of the service: its whole configuration is the file `--config` names (ADR 0014).
+if grep -Eq -- '-[[:space:]]+name:[[:space:]]+OPENBILLING_' "$render"; then
+    fail "sets an OPENBILLING_ variable; the service reads none"
 fi
+if ! grep -Eq -- '^[[:space:]]+-[[:space:]]+--config[[:space:]]*$' "$render"; then
+    fail "does not start serve with --config"
+fi
+
+# The database URL: a volume from a Secret, with one item at `url`, mounted at /etc/openbilling/secrets/database.
 if ! awk '
-    /-[[:space:]]+name:[[:space:]]+OPENBILLING_DATABASE_URL[[:space:]]*$/ { want = 1; next }
-    want == 1 {
-        if ($0 !~ /^[[:space:]]+valueFrom:[[:space:]]*$/) { bad = 1 }
-        want = 2; next
-    }
-    want == 2 {
-        if ($0 ~ /^[[:space:]]+secretKeyRef:[[:space:]]*$/) { want = 0; next }
-        bad = 1; want = 0
-    }
-    END { exit bad }
+    /^[[:space:]]+- name: database[[:space:]]*$/ { v = 1; next }
+    v && /^[[:space:]]+secretName:[[:space:]]+[^[:space:]]+[[:space:]]*$/ { secret = 1 }
+    v && /^[[:space:]]+path:[[:space:]]+url[[:space:]]*$/ { item = 1 }
+    /^[[:space:]]+- mountPath:[[:space:]]+\/etc\/openbilling\/secrets\/database[[:space:]]*$/ { m = 1 }
+    /^[[:space:]]+- name:/ && !/name: database[[:space:]]*$/ { v = 0 }
+    END { exit (secret && item && m) ? 0 : 1 }
 ' "$render"; then
-    fail "OPENBILLING_DATABASE_URL is not read from a Secret (valueFrom.secretKeyRef)"
+    fail "the database URL is not a file from a Secret volume mounted at /etc/openbilling/secrets/database"
 fi
 
 # Images.

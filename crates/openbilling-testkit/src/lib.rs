@@ -57,7 +57,6 @@ macro_rules! ledger_conformance {
             concurrent_reversals_never_pass_the_cap,
             a_credit_replay_must_match_its_terms,
             the_debit_draws_in_the_configured_order,
-            the_draw_order_is_configuration,
             allowed_refuses_at_zero_or_below,
             the_member_cap_is_per_owner_currency_member_and_month,
             an_event_outside_the_window_refuses_the_batch_naming_it,
@@ -71,8 +70,31 @@ macro_rules! ledger_conformance {
             adjustments_add_and_take_credit,
             accounts_are_once_only_and_one_per_owner_currency_and_label,
             daily_usage_sums_applied_debits_per_utc_day,
-            invalid_amounts_and_configurations_are_refused,
+            invalid_amounts_are_refused,
         );
+    };
+}
+
+/// Runs the cases that start a store with a configuration of their own (ADR 0013: the configuration is the deployer's
+/// file, so the order of the labels and of the lots is a property of how a store is made). `$factory` is `async
+/// fn(LedgerConfig) -> Option<S>`: a fresh empty store with that configuration, or `None` to skip it.
+#[macro_export]
+macro_rules! ledger_config_conformance {
+    ($factory:path) => {
+        $crate::__ledger_config_cases!($factory; the_draw_order_is_configuration);
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __ledger_config_cases {
+    ($factory:path; $($case:ident),* $(,)?) => {
+        $(
+            #[::tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                $crate::cases::$case($factory).await;
+            }
+        )*
     };
 }
 

@@ -16,7 +16,9 @@ and a double-entry ledger.
 
 Built:
 
-- Owners with several accounts, one currency and label each.
+- Owners with several accounts, one currency and label each. A currency and a label are numbers in the database that the
+  deployer's file names ([ADR 0013](../adr/0013-currencies-and-labels-are-numbers-the-file-names-them.md), 2026-11-30); no
+  API call configures them. Every setting of the service is a key of that file.
 - Credits by source: payment, promotion, adjustment.
 - Refunds and chargebacks, capped at the payment.
 - The monthly allowance.
@@ -26,7 +28,7 @@ Built:
   owner (the owner's decision of 2026-11-27).
 - Member caps.
 - The reads. `allowed` reports its numbers. It compares them as the deployer's YAML configuration file says
-  (`OPENBILLING_CONFIG`). There is no special case (the owner's decision of 2026-11-27, ADR 0001 amended F1 to F4).
+  (`allowed:` in the file `serve --config` names). There is no special case (the owner's decision of 2026-11-27, ADR 0001 amended F1 to F4).
 - A versioned price book loaded from YAML, once per content, never changed or back-dated.
 - Raw events rated at intake by the version in force at their time, half to even, once per event. Unpriced meters and
   dimensions are refused. Each event is kept with its version.
@@ -55,7 +57,7 @@ ADR 0003 amended 2026-11-28. The vpay adapter mints its own `vpay:v1` token:
 
 - It uses `client_credentials` with an RS256 `private_key_jwt`, signed by ring.
 - The token is refreshed before expiry, one mint at a time, with bounded retries.
-- The client's identity, key and endpoints are `OPENBILLING_VPAY_CLIENT_*`, `_TOKEN_URL` and `_ASSERTION_AUDIENCE`.
+- The client's identity, key and endpoints are the file's `vpay.client` (`id`, `key_file`, `key_id`, `token_url`, `assertion_audience`).
 - Its tunables are the YAML file's `vpay.token`.
 
 **Proven against the stand-in only.** The gated workflow `vpay-sandbox.yml` (manual, needs a sandbox) has never run,

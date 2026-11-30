@@ -152,6 +152,9 @@ stateDiagram-v2
    `http/json` is refused. **The variables, not an `otel` block of `OPENBILLING_CONFIG` (ADR 0001, amended, F1 to F4):**
    that file holds the deployer's policy, and the environment holds endpoints and secrets; an endpoint and a credential
    header belong to the second, and no setting is read from both.
+
+   *Amended 2026-11-30 (ADR 0014).* The settings are the `telemetry:` section of the one configuration file. The service
+   turns it into the standard `OTEL_*` names for the exporter's settings. No variable is read from the environment.
 7. **Spans:** one `http.server.request` per request (the probes are metrics only), CrateStack's three route and
    procedure spans as its children, one `db.query` span per ledger operation, `drain.cycle` and `partitions.run`
    for the loops. **Metrics:** events at intake and decided by the drain by result and reason, ledger postings by

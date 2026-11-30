@@ -1,5 +1,5 @@
 # A configuration file that tunes a minted vpay token: the chart accepts it (the binary accepts it only beside a client
-# key, which the chart leaves to `env`, so check.sh does not hand this file to the binary).
+# key, which `vpay.yaml` has, so check.sh does not hand this file to the binary).
 openbilling:
   database:
     existingSecret: billing-db-app

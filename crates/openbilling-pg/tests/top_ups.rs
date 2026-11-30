@@ -9,7 +9,7 @@ mod support;
 
 use openbilling_core::UnrecordedTopUps;
 use openbilling_pg::{LedgerSettings, PgLedger};
-use openbilling_testkit::fixtures::setup;
+use openbilling_testkit::fixtures::{eur, open};
 
 async fn fixture(unrecorded: UnrecordedTopUps) -> Option<PgLedger> {
     let store = support::fresh_store().await?;
@@ -19,6 +19,7 @@ async fn fixture(unrecorded: UnrecordedTopUps) -> Option<PgLedger> {
             unrecorded_top_ups: unrecorded,
             ..LedgerSettings::default()
         },
+        openbilling_testkit::fixtures::config(),
     );
     ledger.prepare_partitions().await.expect("partitions");
     Some(ledger)
@@ -41,14 +42,14 @@ async fn the_table_refuses_what_the_functions_never_do() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let pool = store.pool();
-    sqlx::query("SELECT ob_open_account('a1', 'o1', 'EUR', 'main')")
-        .execute(pool)
-        .await
-        .unwrap();
-    sqlx::query("SELECT ob_record_top_up('p1', 'k', 'o1', 'EUR', 'main', 10)")
+    open(&ledger, "a1", "o1", eur(), "main").await;
+    sqlx::query("SELECT ob_record_top_up('p1', 'k', 'o1', 1::smallint, 1::smallint, 10)")
         .execute(pool)
         .await
         .unwrap();
@@ -105,15 +106,15 @@ async fn a_claim_skips_a_row_another_connection_holds_locked() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let pool = store.pool();
-    sqlx::query("SELECT ob_open_account('a1', 'o1', 'EUR', 'main')")
-        .execute(pool)
-        .await
-        .unwrap();
+    open(&ledger, "a1", "o1", eur(), "main").await;
     for id in ["p1", "p2", "p3"] {
-        sqlx::query("SELECT ob_record_top_up($1, $2, 'o1', 'EUR', 'main', 10)")
+        sqlx::query("SELECT ob_record_top_up($1, $2, 'o1', 1::smallint, 1::smallint, 10)")
             .bind(id)
             .bind(format!("k-{id}"))
             .execute(pool)
@@ -156,8 +157,11 @@ async fn an_unrecorded_payment_is_kept_for_the_operator() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let view = PaymentView {
         id: CreditId::new("u1").unwrap(),
         status: PaymentStatus::Succeeded,
@@ -172,7 +176,7 @@ async fn an_unrecorded_payment_is_kept_for_the_operator() {
         ledger.settle_top_up(&view).await.unwrap();
     }
     let pool = store.pool();
-    let row: (String, Option<String>, String, String, String, i64, Option<String>) = sqlx::query_as(
+    let row: (String, Option<String>, String, i16, i16, i64, Option<String>) = sqlx::query_as(
         "SELECT state, mismatch_field, owner, currency, label, amount, idem_key FROM ob_top_up WHERE payment_id = 'u1'",
     )
     .fetch_one(pool)
@@ -184,8 +188,8 @@ async fn an_unrecorded_payment_is_kept_for_the_operator() {
             "mismatched".into(),
             Some("unrecorded".into()),
             "o9".into(),
-            "EUR".into(),
-            "main".into(),
+            1,
+            1,
             7,
             None
         )
@@ -218,13 +222,13 @@ async fn a_webhook_and_a_reconcile_pass_settling_one_row_credit_once() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let pool = store.pool();
-    sqlx::query("SELECT ob_open_account('a1', 'o1', 'EUR', 'main')")
-        .execute(pool)
-        .await
-        .unwrap();
+    open(&ledger, "a1", "o1", eur(), "main").await;
     let target = PaymentTarget {
         owner: owner("o1"),
         label: label("main"),
@@ -338,15 +342,15 @@ async fn the_guard_allows_exactly_the_documented_transitions() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let pool = store.pool();
-    sqlx::query("SELECT ob_open_account('a1', 'o1', 'EUR', 'main')")
-        .execute(pool)
-        .await
-        .unwrap();
+    open(&ledger, "a1", "o1", eur(), "main").await;
     for id in ["e1", "e2"] {
-        sqlx::query("SELECT ob_record_top_up($1, $2, 'o1', 'EUR', 'main', 10)")
+        sqlx::query("SELECT ob_record_top_up($1, $2, 'o1', 1::smallint, 1::smallint, 10)")
             .bind(id)
             .bind(format!("k-{id}"))
             .execute(pool)
@@ -376,8 +380,8 @@ async fn the_guard_allows_exactly_the_documented_transitions() {
     // A refused row of another field is final; only `unrecorded` is upgradable, and only to a pending row with a key.
     sqlx::query(
         "INSERT INTO ob_top_up (payment_id, idem_key, owner, currency, label, amount, state, mismatch_field) \
-         VALUES ('m1', 'k', 'o1', 'EUR', 'main', 10, 'mismatched', 'amount'), \
-                ('m2', NULL, 'o1', 'EUR', 'main', 10, 'mismatched', 'unrecorded')",
+         VALUES ('m1', 'k', 'o1', 1, 1, 10, 'mismatched', 'amount'), \
+                ('m2', NULL, 'o1', 1, 1, 10, 'mismatched', 'unrecorded')",
     )
     .execute(pool)
     .await
@@ -409,13 +413,13 @@ async fn a_webhook_holding_the_row_while_a_top_up_is_expired_ends_credited() {
     let Some(store) = support::fresh_store().await else {
         return;
     };
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let pool = store.pool();
-    sqlx::query("SELECT ob_open_account('a1', 'o1', 'EUR', 'main')")
-        .execute(pool)
-        .await
-        .unwrap();
+    open(&ledger, "a1", "o1", eur(), "main").await;
     ledger
         .record_top_up(&TopUp {
             payment: CreditId::new("last").unwrap(),
@@ -435,7 +439,7 @@ async fn a_webhook_holding_the_row_while_a_top_up_is_expired_ends_credited() {
     };
     let mut holder = pool.begin().await.unwrap();
     sqlx::query(
-        "SELECT o_outcome FROM ob_settle_top_up('last', 'succeeded', 'o1', 'EUR', 'main', 9, 'refuse')",
+        "SELECT o_outcome FROM ob_settle_top_up('last', 'succeeded', 'o1', 1::smallint, 1::smallint, 9, 'refuse', '{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}'::jsonb)",
     )
     .execute(&mut *holder)
     .await
@@ -475,25 +479,25 @@ async fn a_webhook_holding_the_row_while_a_top_up_is_expired_ends_credited() {
 
 /// Three mismatched rows: `r1` and `r2` recorded and read back with another amount, `u1` never recorded.
 async fn mismatched_rows(store: &openbilling_pg::PgStore) -> PgLedger {
-    let ledger = PgLedger::new(store, LedgerSettings::default());
-    setup(&ledger).await;
+    let ledger = PgLedger::new(
+        store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     let pool = store.pool();
-    sqlx::query("SELECT ob_open_account('a1', 'o1', 'EUR', 'main')")
+    open(&ledger, "a1", "o1", eur(), "main").await;
+    sqlx::query("SELECT ob_record_top_up('r1', 'k1', 'o1', 1::smallint, 1::smallint, 10)")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("SELECT ob_record_top_up('r1', 'k1', 'o1', 'EUR', 'main', 10)")
-        .execute(pool)
-        .await
-        .unwrap();
-    sqlx::query("SELECT ob_record_top_up('r2', 'k2', 'o1', 'EUR', 'main', 10)")
+    sqlx::query("SELECT ob_record_top_up('r2', 'k2', 'o1', 1::smallint, 1::smallint, 10)")
         .execute(pool)
         .await
         .unwrap();
     for sql in [
-        "SELECT o_outcome FROM ob_settle_top_up('r1', 'succeeded', 'o1', 'EUR', 'main', 99, 'refuse')",
-        "SELECT o_outcome FROM ob_settle_top_up('r2', 'succeeded', 'o1', 'EUR', 'main', 99, 'refuse')",
-        "SELECT o_outcome FROM ob_settle_top_up('u1', 'succeeded', 'o1', 'EUR', 'main', 10, 'refuse')",
+        "SELECT o_outcome FROM ob_settle_top_up('r1', 'succeeded', 'o1', 1::smallint, 1::smallint, 99, 'refuse', '{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}'::jsonb)",
+        "SELECT o_outcome FROM ob_settle_top_up('r2', 'succeeded', 'o1', 1::smallint, 1::smallint, 99, 'refuse', '{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}'::jsonb)",
+        "SELECT o_outcome FROM ob_settle_top_up('u1', 'succeeded', 'o1', 1::smallint, 1::smallint, 10, 'refuse', '{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}'::jsonb)",
     ] {
         sqlx::query(sql).execute(pool).await.unwrap();
     }
@@ -569,7 +573,7 @@ async fn the_guard_allows_exactly_the_two_resolutions() {
         assert_eq!(sqlstate(&error), "OB901", "{sql}");
     }
     // A pending row cannot be resolved by a direct update.
-    sqlx::query("SELECT ob_record_top_up('r3', 'k3', 'o1', 'EUR', 'main', 10)")
+    sqlx::query("SELECT ob_record_top_up('r3', 'k3', 'o1', 1::smallint, 1::smallint, 10)")
         .execute(pool)
         .await
         .unwrap();
@@ -610,7 +614,7 @@ async fn settling_a_resolved_top_up_answers_its_resolution() {
     for amount in [10_i64, 99] {
         let credited: (String, Option<String>, bool, bool) = sqlx::query_as(
             "SELECT o_outcome, o_field, o_replayed, o_marked \
-             FROM ob_settle_top_up('r1', 'succeeded', 'o1', 'EUR', 'main', $1, 'refuse')",
+             FROM ob_settle_top_up('r1', 'succeeded', 'o1', 1::smallint, 1::smallint, $1, 'refuse', '{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}'::jsonb)",
         )
         .bind(amount)
         .fetch_one(pool)
@@ -619,7 +623,7 @@ async fn settling_a_resolved_top_up_answers_its_resolution() {
         assert_eq!(credited, ("credited".to_owned(), None, true, false));
         let dismissed: (String, Option<String>, bool, bool) = sqlx::query_as(
             "SELECT o_outcome, o_field, o_replayed, o_marked \
-             FROM ob_settle_top_up('r2', 'succeeded', 'o1', 'EUR', 'main', $1, 'refuse')",
+             FROM ob_settle_top_up('r2', 'succeeded', 'o1', 1::smallint, 1::smallint, $1, 'refuse', '{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}'::jsonb)",
         )
         .bind(amount)
         .fetch_one(pool)

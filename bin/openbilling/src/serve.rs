@@ -387,7 +387,11 @@ async fn run(settings: Settings) -> Result<()> {
             "no direct URL: the one URL carries migrations, advisory locks and LISTEN, so it must not be a transaction-mode pooler"
         }
     );
-    store.migrate().await.context("applying the migrations")?;
+    // The migration that numbers the currencies and labels converts the rows already there with the file's numbers.
+    store
+        .migrate(&settings.ledger)
+        .await
+        .context("applying the migrations")?;
     let ledger = PgLedger::new(
         &store,
         LedgerSettings {
@@ -396,6 +400,31 @@ async fn run(settings: Settings) -> Result<()> {
             unrecorded_top_ups: settings.unrecorded_top_ups,
             ..LedgerSettings::default()
         },
+        settings.ledger.clone(),
+    );
+    // Fail closed: a number in use that the file no longer lists would be a currency or a label with no name.
+    ledger
+        .verify_config()
+        .await
+        .context("checking the configuration against the database")?;
+    anstream::eprintln!(
+        "{ACCENT}openbilling:{ACCENT:#} {} currencies ({}), {} labels, drawn {}",
+        settings.ledger.currencies().len(),
+        settings
+            .ledger
+            .currencies()
+            .iter()
+            .map(|c| format!("{}={}", c.number, c.code))
+            .collect::<Vec<_>>()
+            .join(" "),
+        settings.ledger.labels().len(),
+        settings
+            .ledger
+            .labels()
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" then ")
     );
     ledger
         .prepare_partitions()
@@ -439,6 +468,7 @@ async fn run(settings: Settings) -> Result<()> {
         ledger: ledger.clone(),
         provider,
         allowed,
+        config: settings.ledger.clone(),
     });
     let app = match settings.auth {
         Some(config) => {
@@ -461,7 +491,7 @@ async fn run(settings: Settings) -> Result<()> {
         None => {
             anstream::eprintln!(
                 "{WARN}openbilling:{WARN:#} no token issuer configured; every /v1 call answers 401 \
-                 (set OPENBILLING_AUTH_ISSUER and OPENBILLING_AUTH_AUDIENCE)"
+                 (set auth.issuer and auth.audience in the configuration file)"
             );
             router(services, store.pool().clone(), BearerAuth::new(RefuseAll))
         }
