@@ -51,8 +51,8 @@ at the end. Pass `--keep` to leave it running, then run that command yourself.
 sh examples/end-to-end/run.sh --local
 ```
 
-`run.sh` builds both binaries with `cargo build`, starts a throwaway PostgreSQL 19 in a temporary directory, starts
-the processes, and stops and removes all of it at the end. These variables change that:
+`run.sh` builds both binaries with `cargo build` and starts a throwaway PostgreSQL 19 in a temporary directory. It
+then starts the processes. At the end it stops and removes all of it. These variables change that:
 
 | Variable | Effect |
 |---|---|
@@ -60,7 +60,7 @@ the processes, and stops and removes all of it at the end. These variables chang
 | `PG_BIN` | The `bin` directory of a PostgreSQL 19, when `pg_config` does not name it. When you are root, the script starts it as the `postgres` user |
 | `OPENBILLING_BIN`, `STAND_INS_BIN` | Paths of binaries you built, to skip `cargo build` |
 
-The ports are fixed: 8080 for the API, 9100 for the identity stand-in, 9200 for the payment stand-in and 9300 for the
+The script always uses these ports: 8080 for the API, 9100 for the identity stand-in, 9200 for the payment stand-in and 9300 for the
 control API. Stop whatever uses them first.
 
 ## What each step proves
@@ -108,7 +108,7 @@ one `ok` line per check. Money is in micro-units: 1 EUR is 1 000 000.
 - **Only EUR is payable at the stand-in.** The file lists USD too, to show the ledger holds several currencies, but the
   stand-in refuses any other currency than EUR, as its tests need.
 - **One payment method, `test_rail`, and no fees, no disputes and no expiry.** Real vpay has a lifecycle the stand-in
-  does not copy. The service's own reconciler is tested in `e2e/payments.rs`.
+  does not copy. `e2e/payments.rs` tests the service's own reconciler.
 - **The keys are public.** The issuer signs with keys from an RFC and from the test code. Never point a real
   deployment at these stand-ins.
 
