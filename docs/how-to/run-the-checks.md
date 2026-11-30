@@ -17,6 +17,7 @@ cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of C
 CRATESTACK_REQUIRE_VERSION=0.20.6 cratestack check --schema crates/openbilling-http/schema/openbilling.cstack
 CRATESTACK_REQUIRE_VERSION=0.20.6 cratestack contract check --schema crates/openbilling-http/schema/openbilling.cstack --lock crates/openbilling-http/schema/openbilling.contracts.lock
 docker build -f docker/openbilling/Dockerfile --target smoke .   # pull requests: the image builds, --version and --help run
+sh examples/end-to-end/run.sh                                   # the end-to-end example: containers if Docker answers, else processes (README there)
 sh deploy/openbilling/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)
 actionlint                                                      # not in CI; run it on any workflow change
 sh tools/dashboards/generate.sh && git diff --exit-code -- deploy tools/dashboards/tests   # the dashboards' and alerts' drift check

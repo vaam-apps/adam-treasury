@@ -1,0 +1,52 @@
+# The end-to-end example: PostgreSQL 19, the service, and the two stand-ins (an identity provider and a vpay).
+# `run.sh` starts it, runs the flow and takes it down; to run the parts by hand:
+#
+#   docker compose -f examples/end-to-end/compose.yaml up -d --build
+#   docker compose -f examples/end-to-end/compose.yaml down -v      # stops it and removes the database
+#
+# The service shares the stand-ins' network namespace (as a sidecar shares a pod's), so it reaches them at
+# 127.0.0.1: the service refuses plain `http` to any other address, as it should (a real vpay and a real identity
+# provider are `https`). Only the stand-ins' ports are published, on this machine alone: the API on 8080 and the
+# control API on 9300.
+name: openbilling-example
+services:
+  postgres:
+    # The image CI's Test job runs: tag and digest, moved together with `.github/workflows/ci.yml` and `e2e/compose.yaml`.
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    environment:
+      # A throwaway server nobody else can reach: no password to keep.
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: openbilling
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "openbilling"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  stand-ins:
+    build:
+      context: ../..
+      dockerfile: examples/end-to-end/Dockerfile
+    image: openbilling-example-stand-ins:local
+    command: ["--bind", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9300:9300"
+
+  openbilling:
+    build:
+      context: ../..
+      dockerfile: docker/openbilling/Dockerfile
+    image: openbilling-example-service:local
+    network_mode: "service:stand-ins"
+    command: ["serve", "--config", "/example/config.yaml"]
+    volumes:
+      - ./config.yaml:/example/config.yaml:ro
+      - ./files:/example/files:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      stand-ins:
+        condition: service_started
+    # The service checks its database and the issuer's keys as it starts; it may start before the stand-ins listen.
+    restart: on-failure

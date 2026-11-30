@@ -143,6 +143,14 @@ fn ec_jwk(kid: &str, key: &EcdsaKeyPair) -> Value {
 impl TestIssuer {
     /// Starts an issuer on a free loopback port.
     pub async fn start() -> Self {
+        Self::start_at("127.0.0.1:0", None).await
+    }
+
+    /// Starts an issuer listening on `bind`. `issuer` is the identifier it names in its tokens and its discovery
+    /// document, when callers reach it by a name other than the address it listens on (a container's host name);
+    /// by default `http://` and the address it listens on. Used by the end-to-end example, which runs it as a
+    /// process of its own.
+    pub async fn start_at(bind: &str, issuer: Option<&str>) -> Self {
         let rng = SystemRandom::new();
         let ec = |rng: &SystemRandom| {
             let pkcs8 =
@@ -182,9 +190,9 @@ impl TestIssuer {
              "x": b64(keys.eddsa.public_key().as_ref())},
             {"kty": "RSA", "kid": KID_RS256, "use": "sig", "alg": "RS256", "n": a2::N, "e": a2::E},
         ]}));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = tokio::net::TcpListener::bind(bind).await.unwrap();
         let address = listener.local_addr().unwrap();
-        let issuer = format!("http://{address}");
+        let issuer = issuer.map_or_else(|| format!("http://{address}"), str::to_owned);
         served.discovery.set(json!({
             "issuer": issuer, "jwks_uri": format!("{issuer}/jwks"),
             "id_token_signing_alg_values_supported": ["ES256", "EdDSA", "RS256"],

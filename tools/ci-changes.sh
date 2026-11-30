@@ -7,7 +7,7 @@
 #   tools/ci-changes.sh             everything
 #
 # The areas and the jobs they gate:
-#   rust        fmt, clippy, test, deny, msrv          the crates, the binaries, the e2e suite, the toolchain files
+#   rust        fmt, clippy, test, deny, msrv, example the crates, the binaries, the e2e suite, the example, the toolchain files
 #   contract    api-contract, sdk                      the CrateStack schema, docs/api/ops.json, the SDK package
 #   docs        docs                                   docs/, every Markdown page, the docs check, .agents/
 #   chart       chart                                  deploy/ (the chart, its tests, its values)
@@ -34,7 +34,7 @@ if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ] \
   && changed="$(git diff --name-only "$base" ${head:+"$head"})"; then
   [ -n "$head" ] || changed+=$'\n'"$(git ls-files -o --exclude-standard)"
   printf 'Changed:\n%s\n' "$changed" >&2
-  grep -qE "^(crates/|bin/|e2e/|tools/|docker/|${shared})" <<<"$changed" || rust=false
+  grep -qE "^(crates/|bin/|e2e/|examples/|tools/|docker/|${shared})" <<<"$changed" || rust=false
   grep -qE "^(crates/|docs/api/|LICENSE$|NOTICE$|${shared})" <<<"$changed" || contract=false
   grep -qE "^(docs/|.*\.md$|tools/docs-check|\.agents/|${shared})" <<<"$changed" || docs=false
   grep -qE "^(deploy/|${shared})" <<<"$changed" || chart=false

@@ -7,6 +7,7 @@ Pick a page by what you need. Each page has one job (the [Diátaxis](https://dia
 | Learn the service step by step | None yet | Tutorial |
 | Contribute a change | [CONTRIBUTING.md](../CONTRIBUTING.md) | How-to |
 | Run what CI runs, and set up a test database | [how-to/run-the-checks.md](how-to/run-the-checks.md) | How-to |
+| Run a top-up, usage and a refund end to end, in one command | [examples/end-to-end/README.md](../examples/end-to-end/README.md) | How-to |
 | Try a release in a k3d cluster | [tools/k3d/README.md](../tools/k3d/README.md) | How-to |
 | See what is ready and how it is proven | [features.md](features.md) | Reference |
 | See the state of the work in detail | [reference/status.md](reference/status.md) | Reference |
