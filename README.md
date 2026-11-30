@@ -99,7 +99,15 @@ docker run --rm -d --name openbilling-pg -p 127.0.0.1:5432:5432 -e POSTGRES_HOST
 OPENBILLING_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres cargo test --workspace  # a fresh database per test
 
 cargo run -p openbilling -- --help
-OPENBILLING_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres cargo run -p openbilling -- serve
+# The service reads one YAML file (bin/openbilling/README.md): the database URL is a file it names, and the
+# currencies and labels are in it. A minimal one:
+mkdir -p /tmp/openbilling && printf 'postgres://postgres@127.0.0.1:5432/postgres' > /tmp/openbilling/database-url
+cat > /tmp/openbilling/config.yaml <<'YAML'
+database: {url_file: /tmp/openbilling/database-url}
+currencies: [{id: 1, code: EUR, exponent: 2}, {id: 2, code: USD, exponent: 2}]
+labels: [{id: 1, name: main}]
+YAML
+cargo run -p openbilling -- serve --config /tmp/openbilling/config.yaml
 ```
 
 `OPENBILLING_TEST_REQUIRE_DB=1` turns the skip into a failure; CI sets it. `docker stop openbilling-pg` removes the

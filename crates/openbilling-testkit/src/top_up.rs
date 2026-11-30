@@ -12,7 +12,7 @@ use openbilling_core::{
     ReconcileSettings, Resolution, Rule, TopUp, TopUpLedger, TopUpSettled, UnrecordedTopUps,
 };
 
-use crate::fixtures::{credit_id, eur, label, micros, net, open, owner, rule_of, setup, usd};
+use crate::fixtures::{credit_id, eur, label, micros, net, open, owner, rule_of, usd};
 
 /// What a store gives the cases: the two ports.
 pub trait TopUpStore: LedgerStore + TopUpLedger + Clone + 'static {}
@@ -48,7 +48,6 @@ fn view(payment: &str, status: PaymentStatus) -> PaymentView {
 }
 
 async fn ready<S: TopUpStore>(store: &S) {
-    setup(store).await;
     open(store, "a1", "o1", eur(), "main").await;
     open(store, "a2", "o2", eur(), "main").await;
 }

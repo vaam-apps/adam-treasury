@@ -1,4 +1,4 @@
-//! Scenario: the Rust SDK (`openbilling-sdk`, ADR 0008) against the real service. An operator configures, opens an
+//! Scenario: the Rust SDK (`openbilling-sdk`, ADR 0008) against the real service. An operator opens an
 //! account and books a credit; a producer sends usage under an `Idempotency-Key`; an owner reads its balance. Every
 //! call is the SDK's, so the generated client, the facade's bearer token and key, and the service agree.
 
@@ -7,7 +7,7 @@ use openbilling_sdk::{Classify, Client, ErrorClass, IdempotencyKey};
 
 use std::time::{Duration, Instant};
 
-use crate::support::{Deployment, EUR, now, text};
+use crate::support::{Deployment, EUR, Extra, now, text};
 
 const OWNER: &str = "tenant-sdk-1";
 
@@ -16,8 +16,8 @@ fn key(s: &str) -> IdempotencyKey {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_sdk_configures_books_credit_records_usage_and_reads_the_balance() {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+async fn the_sdk_opens_books_credit_records_usage_and_reads_the_balance() {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
@@ -29,26 +29,6 @@ async fn the_sdk_configures_books_credit_records_usage_and_reads_the_balance() {
     producer.set_token(d.issuer.token("metering-svc", &["producer"]));
     let owner = Client::new(base).unwrap();
     owner.set_token(d.issuer.token(OWNER, &[]));
-
-    operator
-        .configure(
-            &procedures::configure::Args {
-                args: serde_json::from_value(serde_json::json!({
-                    "currencies": [EUR],
-                    "labels": ["main"],
-                    "lotOrder": [
-                        {"kind": "allowance", "soonestExpiryFirst": true},
-                        {"kind": "promotion", "soonestExpiryFirst": true},
-                        {"kind": "adjustment", "soonestExpiryFirst": false},
-                        {"kind": "payment", "soonestExpiryFirst": false}
-                    ]
-                }))
-                .unwrap(),
-            },
-            &key("sdk-configure"),
-        )
-        .await
-        .unwrap();
 
     let open = procedures::open_account::Args {
         args: serde_json::from_value(serde_json::json!({

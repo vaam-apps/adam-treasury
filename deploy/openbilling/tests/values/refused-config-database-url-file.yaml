@@ -1,0 +1,5 @@
+# expect: openbilling.config.database.url_file: not a key
+openbilling:
+  config:
+    database:
+      url_file: /etc/elsewhere

@@ -4,11 +4,11 @@
 use openbilling_jwt::test_issuer::{Signer, TestIssuer};
 use serde_json::json;
 
-use crate::support::{Deployment, Service, Who};
+use crate::support::{Deployment, Extra, Service, Who};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_service_refuses_every_call_without_a_token_its_issuer_signed_for_it() {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;

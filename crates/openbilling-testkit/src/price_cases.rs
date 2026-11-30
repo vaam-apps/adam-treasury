@@ -11,7 +11,7 @@ use openbilling_core::{
 };
 
 use crate::fixtures::{
-    MINUTE, drain_all, eur, event_id, micros, now, open, pay, plus, refusal_of, remaining, setup,
+    MINUTE, drain_all, eur, event_id, micros, now, open, pay, plus, refusal_of, remaining,
 };
 
 /// One second, in microseconds.
@@ -117,7 +117,6 @@ fn refused_at<T: std::fmt::Debug>(result: Result<T, LedgerError>) -> (Rule, u32,
 /// Configures the store, opens `a1` for `o1` in EUR with 1 000 000 paid in, and loads the example list at a minute
 /// from now with an input price of 150 per million tokens. Returns the clock it read.
 async fn with_a_version<S: PriceBook>(store: &S) -> (Timestamp, openbilling_core::Loaded) {
-    setup(store).await;
     open(store, "a1", "o1", eur(), "main").await;
     pay(store, "p1", "a1", 1_000_000).await;
     let t = now(store).await;
@@ -296,7 +295,6 @@ pub async fn an_unpriced_meter_or_dimension_is_refused<S: PriceBook>(store: S) {
 
 /// Rounding is to the micro-unit, half to even, once per event.
 pub async fn rounding_is_half_to_even_once_per_event<S: PriceBook>(store: S) {
-    setup(&store).await;
     open(&store, "a1", "o1", eur(), "main").await;
     pay(&store, "p1", "a1", 1_000_000).await;
     let t = now(&store).await;
@@ -393,7 +391,6 @@ pub async fn a_huge_quantity_is_exact_or_refused<S: PriceBook>(store: S) {
 
 /// A malformed list is refused naming its line, and its key where the database checked it; nothing is loaded.
 pub async fn a_malformed_price_list_names_its_error<S: PriceBook>(store: S) {
-    setup(&store).await;
     let t = now(&store).await;
     let list = example_list(plus(t, MINUTE), 150);
     let cases = [
@@ -496,7 +493,6 @@ pub async fn a_malformed_price_list_names_its_error<S: PriceBook>(store: S) {
 /// Loading the same list twice is a no-op, keyed by the hash of its content: its layout, comments, order and the
 /// spelling of its time do not count; its prices and its time do.
 pub async fn loading_the_same_list_twice_is_a_no_op<S: PriceBook>(store: S) {
-    setup(&store).await;
     let t = now(&store).await;
     let at = plus(t, MINUTE);
     let list = example_list(at, 150);

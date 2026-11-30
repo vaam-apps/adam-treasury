@@ -1,0 +1,4 @@
+# expect: openbilling.currencies: the code of id 1 is capital letters and digits, 1 to 16
+openbilling:
+  currencies:
+    - {id: 1, code: eur, exponent: 2}

@@ -19,7 +19,7 @@ use openbilling_cell::Cell;
 use openbilling_telemetry::exposed_names;
 use serde_json::{Value, json};
 
-use crate::support::{Deployment, now, priced};
+use crate::support::{Deployment, Extra, now, priced};
 
 const OWNER: &str = "tenant-obs";
 const MEMBER: &str = "member-obs";
@@ -511,11 +511,12 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
     );
     let otlp =
         setting("OPENBILLING_OBS_OTLP_URL").unwrap_or_else(|| "http://127.0.0.1:4318".to_owned());
-    let extra = vec![
-        ("OTEL_EXPORTER_OTLP_ENDPOINT".to_owned(), otlp),
-        ("OTEL_SERVICE_NAME".to_owned(), "openbilling".to_owned()),
-        ("OTEL_METRIC_EXPORT_INTERVAL".to_owned(), "1000".to_owned()),
-    ];
+    let extra = Extra {
+        yaml: format!(
+            "telemetry:\n  endpoint: '{otlp}'\n  service_name: openbilling\n  metric_export_interval_ms: 1000\n"
+        ),
+        ..Extra::default()
+    };
     let Some(deployment) = Deployment::start(1, &extra).await else {
         return;
     };
@@ -540,7 +541,6 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
     let sink = Sink::start(sink_port);
 
     // Phase A: a workload that exercises intake, the drain, the ledger and getAllowed.
-    d.configure().await;
     d.open(ACCOUNT, OWNER).await;
     d.grant("adjustment", CREDIT, OWNER, CREDIT_MICROS).await;
     let t = now();

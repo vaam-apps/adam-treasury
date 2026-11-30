@@ -8,7 +8,7 @@ use openbilling_testkit::payments::{Alteration, ProviderFixture, SignedWebhook};
 use openbilling_vpay::stand_in;
 use serde_json::json;
 
-use crate::support::{Deployment, TempDir, Who, micros, now};
+use crate::support::{Deployment, Extra, TempDir, Who, micros, now};
 
 const OWNER: &str = "tenant-ex-8";
 
@@ -17,31 +17,21 @@ async fn deliver(d: &Deployment, hook: &SignedWebhook) -> crate::support::Answer
     d.webhook(hook.body.clone(), signature.as_deref()).await
 }
 
-/// The environment that points a service at the stand-in `fixture`, with its token and secrets written under `files`.
-pub fn vpay_env(fixture: &stand_in::Fixture, files: &TempDir) -> Vec<(String, String)> {
+/// The configuration that points a service at the stand-in `fixture`, with its token and secrets written under `files`.
+pub fn vpay_env(fixture: &stand_in::Fixture, files: &TempDir) -> Extra {
     let token = files.path().join("vpay-token");
     std::fs::write(&token, stand_in::TOKEN).unwrap();
     let secrets = files.path().join("vpay-webhook-secrets");
     std::fs::write(&secrets, format!("{}\n", stand_in::SECRET)).unwrap();
-    vec![
-        (
-            "OPENBILLING_VPAY_BASE_URL".to_owned(),
-            fixture.stand_in.base_url.clone(),
+    Extra {
+        yaml: format!(
+            "vpay:\n  base_url: '{}'\n  token_file: {}\n  webhook_secrets_file: {}\n  payment_method_types: [test_rail]\n",
+            fixture.stand_in.base_url,
+            token.display(),
+            secrets.display()
         ),
-        (
-            "OPENBILLING_VPAY_TOKEN_FILE".to_owned(),
-            token.display().to_string(),
-        ),
-        (
-            "OPENBILLING_VPAY_WEBHOOK_SECRETS_FILE".to_owned(),
-            secrets.display().to_string(),
-        ),
-        ("OPENBILLING_VPAY_CURRENCIES".to_owned(), "EUR:2".to_owned()),
-        (
-            "OPENBILLING_VPAY_PAYMENT_METHOD_TYPES".to_owned(),
-            "test_rail".to_owned(),
-        ),
-    ]
+        ..Extra::default()
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -56,7 +46,6 @@ async fn a_signed_payment_webhook_credits_once_and_a_succeeded_refund_reverses_i
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-8", OWNER).await;
 
     // The owner asks for a top-up of 12.34; the payment is pending until the payer pays.
@@ -180,22 +169,14 @@ async fn a_paid_top_up_with_no_webhook_is_credited_once_by_the_reconciler_and_an
     }
     let fixture = stand_in::fixture().await;
     let files = TempDir::new();
-    let config = files.path().join("config.yaml");
-    std::fs::write(
-        &config,
-        "reconcile:\n  pending_after: 1s\n  read_again_after: 1s\n  every: 1s\n  batch: 10\n",
-    )
-    .unwrap();
     let mut extra = vpay_env(&fixture, &files);
-    extra.push((
-        "OPENBILLING_CONFIG".to_owned(),
-        config.to_str().unwrap().to_owned(),
-    ));
+    extra.yaml.push_str(
+        "reconcile:\n  pending_after: 1s\n  read_again_after: 1s\n  every: 1s\n  batch: 10\n",
+    );
     let Some(deployment) = Deployment::start(1, &extra).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-9", "tenant-ex-9").await;
     d.open("acct-ex-9b", "tenant-ex-9b").await;
 
@@ -283,7 +264,6 @@ async fn an_operator_resolves_a_mismatched_top_up_once_and_only_the_operator() {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-10", "tenant-ex-10").await;
     let resolve = |who: Who<'static>, payment: String, outcome: &'static str| async move {
         d.write(

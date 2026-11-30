@@ -21,7 +21,7 @@ openbilling-jwt.workspace = true
 openbilling-pg.workspace = true
 openbilling-telemetry.workspace = true
 openbilling-vpay.workspace = true
-# The configuration file (`OPENBILLING_CONFIG`): the deployer's policy, as YAML.
+# The configuration file (`serve --config`): everything the service is told, as YAML (ADR 0014).
 serde.workspace = true
 serde-saphyr.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "time"] }

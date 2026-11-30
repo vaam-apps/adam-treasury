@@ -3,9 +3,9 @@ The whole chart is values (values.yaml) rendered by the bjw-s common library, as
 thing values cannot say is a refusal: _validate.tpl, run first.
 */ -}}
 {{- include "openbilling.validate" . }}
-{{- /* The direct URL is optional (ADR 0010): with no key named, its variable is not rendered at all. */ -}}
+{{- /* The direct URL is optional (ADR 0010): with no key named, its Secret is not mounted at all. */ -}}
 {{- if not (dig "directKey" "" (dig "database" dict (.Values.openbilling | default dict))) -}}
-  {{- $_ := unset .Values.controllers.main.containers.main.env "OPENBILLING_DATABASE_DIRECT_URL" -}}
+  {{- $_ := unset .Values.persistence "database-direct" -}}
 {{- end -}}
 {{- include "bjw-s.common.loader.init" . }}
 {{- include "bjw-s.common.loader.generate" . }}

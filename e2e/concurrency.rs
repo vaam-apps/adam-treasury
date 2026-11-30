@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::support::{Deployment, Who, now, priced, read_only_pool};
+use crate::support::{Deployment, Extra, Who, now, priced, read_only_pool};
 
 const INSTANCES: u32 = 3;
 const OWNERS: usize = 20;
@@ -20,11 +20,10 @@ fn owner(i: usize) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn three_services_drain_ten_thousand_events_and_each_is_applied_exactly_once() {
-    let Some(deployment) = Deployment::start(INSTANCES, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(INSTANCES, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     for i in 0..OWNERS {
         d.open(&format!("acct-cc-{i:02}"), &owner(i)).await;
         d.grant(

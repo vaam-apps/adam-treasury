@@ -7,7 +7,7 @@
 use std::future::Future;
 
 use crate::amount::Amount;
-use crate::config::{CreditSource, LedgerConfig, LotKind, ReversalKind};
+use crate::config::{CreditSource, LotKind, ReversalKind};
 use crate::id::{AccountId, AccountLabel, CreditId, CurrencyCode, EventId, MemberId, OwnerId};
 use crate::outcome::EventOutcome;
 use crate::price::PriceVersionId;
@@ -317,12 +317,6 @@ pub struct OutcomeView {
 pub trait LedgerStore: Send + Sync {
     /// The store's clock: the one the window is checked against.
     fn now(&self) -> impl Future<Output = Result<Timestamp, LedgerError>> + Send;
-
-    /// Sets the configuration: adds the currencies and labels it names, orders the labels and sets the lot order.
-    fn configure(
-        &self,
-        config: &LedgerConfig,
-    ) -> impl Future<Output = Result<(), LedgerError>> + Send;
 
     /// Opens an account.
     fn open_account(

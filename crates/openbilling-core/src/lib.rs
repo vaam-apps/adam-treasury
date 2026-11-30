@@ -8,7 +8,9 @@
 //! - ids: [`EventId`], [`AccountId`], [`OwnerId`], [`MemberId`], [`CreditId`], and the operator's names
 //!   [`CurrencyCode`] and [`AccountLabel`];
 //! - [`Amount`], money as an integer number of micro-units, and [`Timestamp`], [`UtcDay`] and [`UtcMonth`];
-//! - the configuration: [`LedgerConfig`], [`LotOrder`], [`Window`], [`CreditSource`], [`LotKind`];
+//! - the configuration, which comes from the deployer's file and no API call: [`LedgerConfig`] with its
+//!   [`CurrencyEntry`] and [`LabelEntry`] (a currency or a label is a number in the database, ADR 0013), [`LotOrder`],
+//!   [`Window`], [`CreditSource`], [`LotKind`];
 //! - [`UsageEvent`], [`Credit`], [`Reversal`] and what the ledger answers for them;
 //! - [`EventOutcome`] and [`RefusalReason`], what a drain decided about an event;
 //! - the storage port, [`LedgerStore`], with [`LedgerError`] and its [`Refusal`]s, and [`AllowedPolicy`] and
@@ -42,7 +44,10 @@ mod top_up;
 mod usage;
 
 pub use amount::Amount;
-pub use config::{CreditSource, LedgerConfig, LotKind, LotOrder, ReversalKind, Window, WithinKind};
+pub use config::{
+    ConfigError, CreditSource, CurrencyEntry, CurrencyNumber, LabelEntry, LabelNumber,
+    LedgerConfig, LotKind, LotOrder, MAX_EXPONENT, MAX_NUMBER, ReversalKind, Window, WithinKind,
+};
 pub use error::{Classify, Error, ErrorClass, IdKind, IdProblem};
 pub use id::{
     AccountId, AccountLabel, CreditId, CurrencyCode, DimensionKey, DimensionValue, EventId,

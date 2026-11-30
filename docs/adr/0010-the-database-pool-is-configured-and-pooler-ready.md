@@ -47,6 +47,10 @@ one pool of ten connections with a five-second wait (`ACQUIRE_TIMEOUT`, `DEFAULT
    `OPENBILLING_DATABASE_DIRECT_URL`, each with a `_FILE` form). The names in the file are the contract's camelCase
    (`maxConnections`), not the snake_case the file's older keys use (`debt_limit`): the contract binds every backend.
    The URLs are refused in the file (`deny_unknown_fields`), and the direct URL is refused when it equals the pooled one.
+
+   *Amended 2026-11-30 (ADR 0014).* No setting is read from the environment now. The two URLs are files the YAML names,
+   `database.url_file` and `database.direct_url_file`, each holding the URL. The direct one is still refused when it holds
+   the pooled URL. The rest of this point stands.
 2. **The statement timeout is `SET LOCAL`.** With `statementTimeoutMs` above 0, every statement of the ledger runs in a
    transaction whose first statement is `SELECT set_config('statement_timeout', '<n>ms', true)`, which is `SET LOCAL`
    and ends with the transaction. It is never a startup parameter (PgBouncer rejects or drops them) and never a

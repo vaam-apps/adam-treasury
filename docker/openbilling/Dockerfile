@@ -74,8 +74,9 @@ RUN ["/usr/local/bin/openbilling", "--help"]
 FROM ${RUNTIME_IMAGE} AS runtime
 COPY --from=builder /out/openbilling /usr/local/bin/openbilling
 USER 65532:65532
-# OPENBILLING_LISTEN defaults to 127.0.0.1:8080 (this machine only, until callers are authenticated by a real
-# issuer: bin/openbilling/README.md). The image keeps that default; a deployment that must be reached sets it, as
+# The service reads one YAML file, `serve --config <FILE>` (ADR 0014), and no environment variable but the path
+# `OPENBILLING_CONFIG`. Its `listen` defaults to 127.0.0.1:8080 (this machine only, until callers are authenticated by
+# a real issuer: bin/openbilling/README.md). The image keeps that default; a deployment that must be reached sets it, as
 # the chart does (deploy/openbilling).
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/openbilling"]

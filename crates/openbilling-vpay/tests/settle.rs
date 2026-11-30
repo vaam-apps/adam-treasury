@@ -12,12 +12,11 @@ use openbilling_core::{
     UnrecordedTopUps, reconcile_pending, settle_hint, settle_payment, settle_refund,
 };
 use openbilling_pg::LedgerSettings;
-use openbilling_testkit::fixtures::{account, config, eur, label, owner};
+use openbilling_testkit::fixtures::{account, eur, label, owner};
 use openbilling_testkit::payments::{Alteration, ProviderFixture, request};
 
 async fn ready() -> Option<(openbilling_pg::PgLedger, support::Fixture)> {
     let ledger = db::fresh_ledger().await?;
-    ledger.configure(&config()).await.unwrap();
     ledger
         .open_account(&NewAccount {
             id: account("a1"),
@@ -181,7 +180,6 @@ async fn a_top_up_to_a_label_the_owner_lacks_is_refused_by_the_ledger() {
     else {
         return;
     };
-    lenient.configure(&config()).await.unwrap();
     f.pay(&created.payment).await;
     let error = settle_payment(&lenient, &f.provider, &created.payment)
         .await

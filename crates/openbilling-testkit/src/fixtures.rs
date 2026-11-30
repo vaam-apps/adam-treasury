@@ -2,8 +2,9 @@
 
 use openbilling_core::{
     AccountId, AccountLabel, Allowed, AllowedPolicy, Amount, CreditId, CreditSource, CreditTarget,
-    Credited, CurrencyCode, DrainReport, EventId, LedgerConfig, LedgerError, LedgerStore, LotOrder,
-    LotView, MemberId, NewAccount, OwnerId, Rule, Timestamp, UsageEvent,
+    Credited, CurrencyCode, CurrencyEntry, CurrencyNumber, DrainReport, EventId, LabelEntry,
+    LabelNumber, LedgerConfig, LedgerError, LedgerStore, LotOrder, LotView, MemberId, NewAccount,
+    OwnerId, Rule, Timestamp, UsageEvent,
 };
 
 /// The euro: the currency most cases use.
@@ -63,18 +64,32 @@ pub const HOUR: i64 = 3_600_000_000;
 /// Microseconds in a minute.
 pub const MINUTE: i64 = 60_000_000;
 
-/// The configuration every case starts from: EUR and USD; labels `promo` then `main`; the default lot order.
-pub fn config() -> LedgerConfig {
-    LedgerConfig {
-        currencies: vec![eur(), usd()],
-        labels: vec![label("promo"), label("main")],
-        lot_order: LotOrder::default(),
+/// A currency entry of a test configuration.
+pub fn currency_entry(number: u16, code: &str, exponent: u8) -> CurrencyEntry {
+    CurrencyEntry {
+        number: CurrencyNumber::new(number).expect("a currency number"),
+        code: CurrencyCode::new(code).expect("a currency"),
+        exponent,
     }
 }
 
-/// Applies [`config`].
-pub async fn setup<S: LedgerStore>(store: &S) {
-    store.configure(&config()).await.expect("configure");
+/// A label entry of a test configuration.
+pub fn label_entry(number: u16, name: &str) -> LabelEntry {
+    LabelEntry {
+        number: LabelNumber::new(number).expect("a label number"),
+        name: label(name),
+    }
+}
+
+/// The configuration every case starts from, which a store is made with (it has no API to set it): EUR and USD; labels
+/// `promo` then `main`, numbered 2 and 1 so that a number is never its position; the default lot order.
+pub fn config() -> LedgerConfig {
+    LedgerConfig::new(
+        vec![currency_entry(1, "EUR", 2), currency_entry(2, "USD", 2)],
+        vec![label_entry(2, "promo"), label_entry(1, "main")],
+        LotOrder::default(),
+    )
+    .expect("the test configuration")
 }
 
 /// The store's clock.

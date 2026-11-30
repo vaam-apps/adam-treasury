@@ -15,6 +15,7 @@
 pub mod auth;
 pub mod errors;
 pub mod intake;
+mod named;
 mod procedures;
 pub mod time;
 mod webhook;
@@ -56,8 +57,7 @@ pub const API_PREFIX: &str = "/v1";
 pub const WEBHOOK_PATH: &str = "/webhooks/payments";
 
 /// The mutation procedures: each needs an `Idempotency-Key` header. Held equal to the schema by a test.
-pub const MUTATIONS: [&str; 12] = [
-    "configure",
+pub const MUTATIONS: [&str; 11] = [
     "openAccount",
     "grantCredit",
     "recordUsage",
@@ -259,7 +259,11 @@ where
         Arc::new(SqlxIdempotencyStore::new(pool)),
         IDEMPOTENCY_TTL,
     ))
-    .layer(middleware::from_fn(require_idempotency_key));
+    .layer(middleware::from_fn(require_idempotency_key))
+    .layer(middleware::from_fn_with_state(
+        Arc::new(services.config.clone()),
+        named::name_numbers,
+    ));
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz::<L, P>))

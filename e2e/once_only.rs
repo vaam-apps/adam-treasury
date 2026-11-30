@@ -4,17 +4,18 @@
 
 use std::time::Duration;
 
-use crate::support::{DAY, Deployment, SECOND, Who, micros, now, plus, priced, read_only_pool};
+use crate::support::{
+    DAY, Deployment, Extra, SECOND, Who, micros, now, plus, priced, read_only_pool,
+};
 
 const OWNER: &str = "tenant-ex-4";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_same_event_sent_three_times_debits_once_and_a_stale_event_is_refused_at_intake() {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-4", OWNER).await;
     d.grant("adjustment", "prepaid-ex-4", OWNER, 10_000_000)
         .await;

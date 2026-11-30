@@ -14,12 +14,8 @@ difference, and fails on any operation a caller with no principal could reach. T
 authentication are in [`crates/openbilling-http/README.md`](../../crates/openbilling-http/README.md).
 
 **`getAllowed` reports, the deployer judges.** Its answer carries the numbers the verdict was made from, whatever the
-verdict: `balanceMicros` (drawable credit less debt), `availableMicros`, `debtMicros`, `debtLimitMicros`, `pastLimit`
-(debt above the limit), `memberSpentMicros` (the member's applied usage this UTC month), `memberCapMicros` and
-`memberRemainingMicros`. `allowed` and `refused` are the verdict of the comparisons the deployment's configuration
-file chooses (`OPENBILLING_CONFIG`; `at_or_above` for every check by default), never the caller's. A caller with a
-rule of its own, an external policy engine for example, reads the numbers and ignores the verdict (the owner's
-decision of 2026-11-27, [ADR 0001](../adr/0001-postgres-is-the-queue.md), amended, F1 to F4).
+verdict. They are `balanceMicros` (drawable credit less debt), `availableMicros`, `debtMicros` and `debtLimitMicros`. They are also `pastLimit` (debt above the limit), `memberSpentMicros` (the member's applied usage this UTC month), `memberCapMicros` and `memberRemainingMicros`. `allowed` and `refused` are the verdict of the comparisons the deployment's configuration file
+chooses (`allowed:`; `at_or_above` for every check by default), never the caller's. A caller with a rule of its own, an external policy engine for example, reads the numbers and ignores the verdict. This is the owner's decision of 2026-11-27 ([ADR 0001](../adr/0001-postgres-is-the-queue.md), amended, F1 to F4).
 
 Typed clients come from the same schema. **Rust:** [`openbilling-sdk`](../../crates/openbilling-sdk/README.md), which
 generates its client from a copy of the schema with `include_client_schema!` and is published to crates.io on a release

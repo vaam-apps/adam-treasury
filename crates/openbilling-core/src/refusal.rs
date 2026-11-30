@@ -42,11 +42,6 @@ pub enum Rule {
     CreditConflict,
     /// A reversal that would take back more than its payment, counting the reversals before it.
     ReversalCap,
-    /// A configuration that leaves out a currency or a label already configured.
-    IncompleteConfig,
-    /// A configuration with no currency or no label, one named twice, or a lot order that does not name every lot
-    /// kind once.
-    InvalidConfig,
     /// An amount with the wrong sign for its source or kind, or an expiry on a credit that takes credit away.
     InvalidAmount,
     /// A raw event with a negative quantity.
@@ -85,7 +80,7 @@ pub enum Rule {
 
 impl Rule {
     /// Every rule, in declaration order.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 28] = [
         Self::TooManyEvents,
         Self::NegativeAmount,
         Self::DifferingDuplicate,
@@ -100,8 +95,6 @@ impl Rule {
         Self::AccountConflict,
         Self::CreditConflict,
         Self::ReversalCap,
-        Self::IncompleteConfig,
-        Self::InvalidConfig,
         Self::InvalidAmount,
         Self::NegativeQuantity,
         Self::UnpricedMeter,
@@ -136,8 +129,6 @@ impl Rule {
             Self::AccountConflict => "account_conflict",
             Self::CreditConflict => "credit_conflict",
             Self::ReversalCap => "reversal_cap",
-            Self::IncompleteConfig => "incomplete_config",
-            Self::InvalidConfig => "invalid_config",
             Self::InvalidAmount => "invalid_amount",
             Self::NegativeQuantity => "negative_quantity",
             Self::UnpricedMeter => "unpriced_meter",
@@ -175,10 +166,6 @@ impl Rule {
             }
             Self::CreditConflict => "the id was already booked with other terms",
             Self::ReversalCap => "it would reverse more than the payment",
-            Self::IncompleteConfig => {
-                "the configuration leaves out a currency or label already configured"
-            }
-            Self::InvalidConfig => "the configuration is invalid",
             Self::InvalidAmount => "the amount or expiry does not fit its source or kind",
             Self::NegativeQuantity => "a negative quantity",
             Self::UnpricedMeter => "the meter has no price in the currency at that time",
@@ -224,8 +211,6 @@ impl Classify for Rule {
             | Self::UnknownLabel
             | Self::UnknownAccount
             | Self::UnknownPayment
-            | Self::IncompleteConfig
-            | Self::InvalidConfig
             | Self::InvalidAmount
             | Self::NegativeQuantity
             | Self::UnpricedMeter

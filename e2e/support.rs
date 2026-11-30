@@ -101,8 +101,17 @@ impl Drop for TempDir {
     }
 }
 
-/// Environment for `serve`, besides the database, the address and the issuer.
-pub type Extra = Vec<(String, String)>;
+/// What a scenario adds to the configuration file of `serve`, besides the database, the address, the issuer and the
+/// currencies and labels every scenario starts from (EUR; labels `promo` then `main`; the example lot order).
+#[derive(Clone, Debug, Default)]
+pub struct Extra {
+    /// Lines under `database:`, indented two spaces, such as the pool's settings.
+    pub database: String,
+    /// The URL of the database itself, when the pooled one goes through a pooler (written to a file the config names).
+    pub direct_url: Option<String>,
+    /// Further top-level sections of the file: `allowed:`, `vpay:`, `telemetry:` and so on.
+    pub yaml: String,
+}
 
 /// A running `openbilling serve`.
 pub struct Service {
@@ -116,40 +125,61 @@ impl Service {
     /// Starts `openbilling serve` on a free loopback port against `database_url`, trusting `issuer`, and waits until
     /// `/readyz` answers `200`. Panics with the service's log if it does not.
     pub async fn start(database_url: &str, issuer: &TestIssuer, extra: &Extra) -> Self {
-        let trust = vec![
-            ("OPENBILLING_AUTH_ISSUER".to_owned(), issuer.issuer.clone()),
-            ("OPENBILLING_AUTH_AUDIENCE".to_owned(), AUDIENCE.to_owned()),
-        ];
-        Self::spawn(database_url, &[trust, extra.clone()].concat()).await
+        let trust = format!(
+            "auth:\n  issuer: '{}'\n  audience: {AUDIENCE}\n",
+            issuer.issuer
+        );
+        Self::spawn(database_url, &trust, extra).await
     }
 
     /// Starts `openbilling serve` with no issuer configured.
     pub async fn start_without_issuer(database_url: &str) -> Self {
-        Self::spawn(database_url, &Vec::new()).await
+        Self::spawn(database_url, "", &Extra::default()).await
     }
 
-    async fn spawn(database_url: &str, extra: &Extra) -> Self {
+    async fn spawn(database_url: &str, trust: &str, extra: &Extra) -> Self {
         let dir = TempDir::new();
         let log = dir.path().join("serve.log");
         let port = {
             let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             probe.local_addr().unwrap().port()
         };
+        // The whole configuration is one file, and the URLs in it are files of their own (ADR 0014).
+        let url_file = dir.path().join("database-url");
+        std::fs::write(&url_file, database_url).unwrap();
+        let direct = extra.direct_url.as_ref().map(|url| {
+            let file = dir.path().join("database-direct-url");
+            std::fs::write(&file, url).unwrap();
+            format!("  direct_url_file: {}\n", file.display())
+        });
+        let file = dir.path().join("config.yaml");
+        std::fs::write(
+            &file,
+            format!(
+                "listen: 127.0.0.1:{port}\n\
+                 database:\n  url_file: {}\n{}{}\
+                 currencies:\n  - {{id: 1, code: {EUR}, exponent: 2}}\n\
+                 labels:\n  - {{id: 2, name: promo}}\n  - {{id: 1, name: main}}\n\
+                 {trust}{}",
+                url_file.display(),
+                direct.unwrap_or_default(),
+                extra.database,
+                extra.yaml
+            ),
+        )
+        .unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_openbilling"));
         command
             .arg("serve")
+            .arg("--config")
+            .arg(&file)
             .env_clear()
             .env("NO_COLOR", "1")
-            .env("OPENBILLING_DATABASE_URL", database_url)
-            .env("OPENBILLING_LISTEN", format!("127.0.0.1:{port}"))
             .stdin(Stdio::null())
             .stdout(Stdio::from(File::create(&log).unwrap()))
             .stderr(Stdio::from(
                 File::options().append(true).open(&log).unwrap(),
             ));
-        for (name, value) in extra {
-            command.env(name, value);
-        }
         let mut child = command.spawn().unwrap();
         let base = format!("http://127.0.0.1:{port}");
         let http = client();
@@ -251,8 +281,6 @@ pub struct Deployment {
     http: reqwest::Client,
     next_key: AtomicU32,
     _slots: SemaphorePermit<'static>,
-    /// The configuration file of a deployment that has one of its own, removed on drop.
-    _config: Option<TempDir>,
 }
 
 impl Deployment {
@@ -283,7 +311,6 @@ impl Deployment {
             http: client(),
             next_key: AtomicU32::new(0),
             _slots: slots,
-            _config: None,
         })
     }
 
@@ -311,21 +338,13 @@ impl Deployment {
         let direct = fresh_database(&admin).await;
         let mut pooled = url::Url::parse(&pooler).unwrap();
         pooled.set_path(url::Url::parse(&direct).unwrap().path());
-        let config = TempDir::new();
-        let file = config.path().join("config.yaml");
-        std::fs::write(
-            &file,
-            "database:\n  pool:\n    maxConnections: 6\n    minConnections: 1\n    acquireTimeoutMs: 8000\n    \
-             idleTimeoutMs: 0\n    maxLifetimeMs: 600000\n  statementTimeoutMs: 20000\n",
-        )
-        .unwrap();
-        let extra = vec![
-            ("OPENBILLING_DATABASE_DIRECT_URL".to_owned(), direct.clone()),
-            (
-                "OPENBILLING_CONFIG".to_owned(),
-                file.to_str().unwrap().to_owned(),
-            ),
-        ];
+        let extra = Extra {
+            database: "  pool:\n    maxConnections: 6\n    minConnections: 1\n    acquireTimeoutMs: 8000\n    \
+                       idleTimeoutMs: 0\n    maxLifetimeMs: 600000\n  statementTimeoutMs: 20000\n"
+                .to_owned(),
+            direct_url: Some(direct.clone()),
+            yaml: String::new(),
+        };
         let service = Service::start(pooled.as_str(), &issuer, &extra).await;
         Some(Self {
             issuer,
@@ -334,7 +353,6 @@ impl Deployment {
             http: client(),
             next_key: AtomicU32::new(0),
             _slots: slots,
-            _config: Some(config),
         })
     }
 
@@ -440,26 +458,6 @@ impl Deployment {
             request = request.header("vpay-signature", signature);
         }
         self.send(request, Who::Nobody).await
-    }
-
-    /// The configuration every scenario starts from: EUR; labels `promo` then `main`; the example lot order.
-    pub async fn configure(&self) {
-        self.write(
-            "configure",
-            Who::Operator,
-            json!({
-                "currencies": [EUR],
-                "labels": ["promo", "main"],
-                "lotOrder": [
-                    {"kind": "allowance", "soonestExpiryFirst": true},
-                    {"kind": "promotion", "soonestExpiryFirst": true},
-                    {"kind": "adjustment", "soonestExpiryFirst": false},
-                    {"kind": "payment", "soonestExpiryFirst": false}
-                ]
-            }),
-        )
-        .await
-        .ok();
     }
 
     /// Opens the `main` account `id` of `owner` in EUR.

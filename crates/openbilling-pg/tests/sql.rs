@@ -16,14 +16,18 @@ use openbilling_core::{
 use openbilling_pg::{LedgerSettings, PgLedger, Woken, migrator};
 use openbilling_testkit::fixtures::{
     MINUTE, account, credit_id, credit_to, drain_all, eur, event, micros, now, open, owner, pay,
-    plus, setup, take,
+    plus, take,
 };
 use openbilling_testkit::price_cases::{example_list, raw};
 use sqlx::{AssertSqlSafe, PgPool};
 
 async fn ledger_and_pool() -> Option<(PgLedger, PgPool)> {
     let store = support::fresh_store().await?;
-    let ledger = PgLedger::new(&store, LedgerSettings::default());
+    let ledger = PgLedger::new(
+        &store,
+        LedgerSettings::default(),
+        openbilling_testkit::fixtures::config(),
+    );
     ledger.prepare_partitions().await.expect("partitions");
     Some((ledger, store.pool().clone()))
 }
@@ -51,7 +55,7 @@ async fn migrations_apply_once_and_every_function_answers() {
     migrator().run(&pool).await.expect("a second run");
     assert_eq!(
         scalar(&pool, "SELECT count(*) FROM _sqlx_migrations").await,
-        14
+        15
     );
     // The flag of owners past their debt limit is a view, read as a plain query (ADR 0001, amended, E3).
     assert_eq!(
@@ -78,7 +82,13 @@ async fn migrations_apply_once_and_every_function_answers() {
         "ob_claim_expiring_top_ups",
         "ob_claim_pending_top_ups",
         "ob_clamp",
-        "ob_configure",
+        "ob_config_gaps",
+        "ob_currency_code",
+        "ob_currency_listed",
+        "ob_label_listed",
+        "ob_label_rank",
+        "ob_lot_rank",
+        "ob_lot_soonest",
         "ob_credit",
         "ob_daily_usage",
         "ob_day",
@@ -142,7 +152,6 @@ async fn migrations_apply_once_and_every_function_answers() {
     );
 
     // Each callable function, once, through the port where it has one.
-    setup(&ledger).await;
     open(&ledger, "a1", "o1", eur(), "main").await;
     ledger
         .set_debt_limit(&owner("o1"), &eur(), None)
@@ -265,7 +274,6 @@ async fn the_ledger_is_append_only() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     open(&ledger, "a1", "o1", eur(), "main").await;
     pay(&ledger, "p1", "a1", 100).await;
     for statement in [
@@ -293,11 +301,10 @@ async fn an_unbalanced_transaction_cannot_commit() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let mut tx = pool.begin().await.unwrap();
     sqlx::query(
-        "WITH t AS (INSERT INTO ob_txn (kind, currency) VALUES ('credit', 'EUR') RETURNING txn_id) \
-         INSERT INTO ob_entry (txn_id, currency, book, amount) SELECT t.txn_id, 'EUR', 'revenue', 5 FROM t",
+        "WITH t AS (INSERT INTO ob_txn (kind, currency) VALUES ('credit', 1) RETURNING txn_id) \
+         INSERT INTO ob_entry (txn_id, currency, book, amount) SELECT t.txn_id, 1, 'revenue', 5 FROM t",
     )
     .execute(&mut *tx)
     .await
@@ -320,7 +327,6 @@ async fn the_reversal_cap_holds_whoever_writes() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     open(&ledger, "a1", "o1", eur(), "main").await;
     pay(&ledger, "p1", "a1", 100).await;
     let error = sqlx::query(
@@ -340,7 +346,6 @@ async fn a_drain_that_dies_books_nothing_and_the_next_applies_once() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     open(&ledger, "a1", "o1", eur(), "main").await;
     pay(&ledger, "p1", "a1", 5_000).await;
     let t = now(&ledger).await;
@@ -399,7 +404,6 @@ async fn a_replay_is_not_blocked_by_a_drain_holding_the_row() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let t = now(&ledger).await;
     let batch = [event("held", "o1", "m1", 1, t)];
     take(&ledger, &batch).await;
@@ -422,7 +426,6 @@ async fn a_day_without_a_partition_is_unavailable() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let t = now(&ledger).await;
     let name = format!(
         "ob_usage_event_{}",
@@ -490,13 +493,15 @@ async fn each_comparison_is_plain_and_an_unknown_one_fails_at_the_call() {
     // An owner the ledger has never seen: no limit, no cap, nothing held. Each check of `ob_allowed` takes its own
     // argument: the balance alone refuses, and only where its mode says.
     let verdict = async |modes: [&str; 3]| -> Option<String> {
-        sqlx::query_scalar("SELECT o_refused FROM ob_allowed('o-x', 'EUR', 'm1', 0, $1, $2, $3)")
-            .bind(modes[0])
-            .bind(modes[1])
-            .bind(modes[2])
-            .fetch_one(&pool)
-            .await
-            .unwrap()
+        sqlx::query_scalar(
+            "SELECT o_refused FROM ob_allowed('o-x', 1::smallint, 'm1', 0, $1, $2, $3)",
+        )
+        .bind(modes[0])
+        .bind(modes[1])
+        .bind(modes[2])
+        .fetch_one(&pool)
+        .await
+        .unwrap()
     };
     assert_eq!(
         verdict(["at_or_above", "at_or_above", "at_or_above"])
@@ -512,20 +517,22 @@ async fn each_comparison_is_plain_and_an_unknown_one_fails_at_the_call() {
         (["At_Or_Above", "never", "never"], "23514"),
         (["never", "never", ""], "23514"),
     ] {
-        let error = sqlx::query("SELECT * FROM ob_allowed('o-x', 'EUR', 'm1', 0, $1, $2, $3)")
-            .bind(modes[0])
-            .bind(modes[1])
-            .bind(modes[2])
-            .fetch_one(&pool)
-            .await
-            .expect_err("an unknown comparison");
+        let error =
+            sqlx::query("SELECT * FROM ob_allowed('o-x', 1::smallint, 'm1', 0, $1, $2, $3)")
+                .bind(modes[0])
+                .bind(modes[1])
+                .bind(modes[2])
+                .fetch_one(&pool)
+                .await
+                .expect_err("an unknown comparison");
         assert_eq!(sqlstate(&error), code, "{modes:?}");
     }
-    let none = sqlx::query("SELECT * FROM ob_allowed('o-x', 'EUR', 'm1', 0, $1, 'never', 'never')")
-        .bind(None::<String>)
-        .fetch_one(&pool)
-        .await
-        .expect_err("no comparison");
+    let none =
+        sqlx::query("SELECT * FROM ob_allowed('o-x', 1::smallint, 'm1', 0, $1, 'never', 'never')")
+            .bind(None::<String>)
+            .fetch_one(&pool)
+            .await
+            .expect_err("no comparison");
     assert_eq!(sqlstate(&none), "23502");
 }
 
@@ -541,13 +548,13 @@ async fn the_reads_over_a_whole_table_have_an_index_to_answer_from() {
         (
             "Index Only Scan using ob_event_outcome_day",
             "SELECT o.occurred_on, sum(o.amount) FROM ob_event_outcome o \
-             WHERE o.state = 'applied' AND o.owner = 'o' AND o.currency = 'EUR' \
+             WHERE o.state = 'applied' AND o.owner = 'o' AND o.currency = 1 \
                AND o.occurred_on >= '2026-01-01' AND o.occurred_on <= '2026-02-01' GROUP BY o.occurred_on",
         ),
         (
             "Index Only Scan using ob_event_outcome_member",
             "SELECT sum(o.amount) FROM ob_event_outcome o \
-             WHERE o.state = 'applied' AND o.owner = 'o' AND o.currency = 'EUR' AND o.member = 'm' \
+             WHERE o.state = 'applied' AND o.owner = 'o' AND o.currency = 1 AND o.member = 'm' \
                AND o.occurred_at >= '2026-01-01' AND o.occurred_at < '2026-02-01'",
         ),
         (
@@ -612,7 +619,6 @@ async fn intake_wakes_a_listening_worker() {
     let Some((ledger, _)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let mut wakeup = ledger.wakeup().await.expect("listen");
     assert_eq!(
         wakeup.wait(Duration::from_millis(200)).await.unwrap(),
@@ -632,7 +638,6 @@ async fn the_sql_refusals_reach_the_caller_with_their_class() {
     let Some((ledger, _)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     open(&ledger, "a1", "o1", eur(), "main").await;
     pay(&ledger, "p1", "a1", 10).await;
     let conflict = ledger
@@ -740,7 +745,6 @@ async fn a_version_cannot_be_modified() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let t = now(&ledger).await;
     ledger
         .load_price_list(&example_list(plus(t, MINUTE), 150))
@@ -789,7 +793,6 @@ async fn a_load_waits_for_an_intake_that_is_rating() {
     let Some((ledger, pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let t = now(&ledger).await;
     let mut rating = pool.begin().await.unwrap();
     sqlx::query("LOCK TABLE ob_price_version IN ROW SHARE MODE")
@@ -816,7 +819,6 @@ async fn the_price_book_refusals_reach_the_caller_with_their_class() {
     let Some((ledger, _)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let t = now(&ledger).await;
     let list = example_list(plus(t, MINUTE), 150);
     ledger.load_price_list(&list).await.unwrap();
@@ -884,7 +886,6 @@ async fn the_queue_backlog_is_counted_up_to_its_cap() {
     let Some((ledger, _pool)) = ledger_and_pool().await else {
         return;
     };
-    setup(&ledger).await;
     let empty = ledger.queue_stats().await.unwrap();
     assert_eq!((empty.backlog, empty.oldest_age), (0, Duration::ZERO));
     let t = now(&ledger).await;
@@ -897,4 +898,13 @@ async fn the_queue_backlog_is_counted_up_to_its_cap() {
     assert_eq!(ledger.queue_stats_up_to(5).await.unwrap().backlog, 5);
     assert_eq!(ledger.queue_stats_up_to(100).await.unwrap().backlog, 5);
     assert_eq!(openbilling_pg::QUEUE_BACKLOG_CAP, 1_000_000);
+}
+
+/// The configuration the SQL tests write by hand in `jsonb` is the one the testkit builds.
+#[test]
+fn the_hand_written_config_is_the_testkits() {
+    assert_eq!(
+        openbilling_testkit::fixtures::config().to_json(),
+        "{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}"
+    );
 }

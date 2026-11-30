@@ -10,15 +10,15 @@ use std::sync::Arc;
 use cratestack::{BigInt, CratestackContext, CratestackError};
 use openbilling_core::{
     AccountId, AccountLabel, AllowedPolicy, Amount, CreditId, CreditSource, CreditTarget, Credited,
-    CurrencyCode, IdempotencyKey, LedgerConfig, LotKind as CoreLotKind, LotOrder, MemberId,
-    NewAccount, OwnerId, PaymentProvider, PaymentRequest, PaymentTarget, PriceBook, Resolution,
-    ReturnUrls, Settled, TopUp, TopUpLedger, WithinKind, settle_payment, settle_refund,
+    CurrencyCode, IdempotencyKey, LabelNumber, LedgerConfig, MemberId, NewAccount, OwnerId,
+    PaymentProvider, PaymentRequest, PaymentTarget, PriceBook, Resolution, ReturnUrls, Settled,
+    TopUp, TopUpLedger, settle_payment, settle_refund,
 };
 use openbilling_core::{LedgerError, Refusal, Rule};
 
 use crate::errors::{invalid, ledger, payment, settle};
 use crate::generated::cratestack_schema::{
-    AccountOpened, Cratestack, CreditBooked, Done, LotKind, OperatorCreditSource, PriceListLoaded,
+    AccountOpened, Cratestack, CreditBooked, Done, OperatorCreditSource, PriceListLoaded,
     Settlement, TopUpResolution, TopUpResolved, TopUpStarted, procedures, queries,
 };
 use crate::intake;
@@ -55,6 +55,44 @@ pub struct Services<L, P> {
     pub provider: Option<P>,
     /// How `getAllowed` compares its numbers (the service's configuration file). A caller cannot choose it.
     pub allowed: AllowedPolicy,
+    /// The currencies and labels the deployer named (the service's configuration file): the API speaks their ISO
+    /// codes and names, the database holds their numbers, and the procedures that read through SQL map between the
+    /// two here (ADR 0013).
+    pub config: LedgerConfig,
+}
+
+impl<L, P> Services<L, P> {
+    /// A currency code as the text of its number, for a query; `"0"`, which no currency has, for a code the
+    /// configuration does not list or that is no code, so the query finds nothing, as it always did for an unknown
+    /// currency.
+    fn currency_text(&self, code: &str) -> String {
+        CurrencyCode::new(code)
+            .ok()
+            .and_then(|code| self.config.currency_number(&code))
+            .map_or(0, |number| number.get())
+            .to_string()
+    }
+
+    /// What the SQL reads take as their `config` argument.
+    fn config_json(&self) -> String {
+        self.config.to_json()
+    }
+
+    /// The name of a label given as the text of its number.
+    fn label_name(&self, number: &str) -> Result<String, CratestackError> {
+        number
+            .parse::<i16>()
+            .ok()
+            .and_then(LabelNumber::from_smallint)
+            .and_then(|number| self.config.label_name(number))
+            .map(|name| name.as_str().to_owned())
+            .ok_or_else(|| {
+                crate::errors::of_class(
+                    openbilling_core::ErrorClass::Internal,
+                    "a label number the configuration does not list".to_owned(),
+                )
+            })
+    }
 }
 
 /// The procedure registry.
@@ -125,11 +163,18 @@ where
         args: procedures::get_balance::Args,
         _authorized: procedures::get_balance::Authorized,
     ) -> Result<procedures::get_balance::Output, CratestackError> {
-        let args = queries::balance_rows::Args {
+        let code = args.args.currency;
+        let query = queries::balance_rows::Args {
             owner: args.args.owner,
-            currency: args.args.currency,
+            currency: self.0.currency_text(&code),
+            config: self.0.config_json(),
         };
-        db.queries().balance_rows(&args, ctx).await
+        let mut rows = db.queries().balance_rows(&query, ctx).await?;
+        for row in &mut rows {
+            row.label = self.0.label_name(&row.label)?;
+            row.currency.clone_from(&code);
+        }
+        Ok(rows)
     }
 
     async fn get_allowed(
@@ -142,7 +187,7 @@ where
         let policy = self.0.allowed;
         let args = queries::allowed_row::Args {
             owner: args.args.owner,
-            currency: args.args.currency,
+            currency: self.0.currency_text(&args.args.currency),
             member: args.args.member,
             debtLimitMode: policy.debt_limit.as_str().to_owned(),
             balanceMode: policy.balance.as_str().to_owned(),
@@ -162,9 +207,13 @@ where
     ) -> Result<procedures::list_credits::Output, CratestackError> {
         let args = queries::credit_rows::Args {
             owner: args.args.owner,
-            currency: args.args.currency,
+            currency: self.0.currency_text(&args.args.currency),
         };
-        db.queries().credit_rows(&args, ctx).await
+        let mut rows = db.queries().credit_rows(&args, ctx).await?;
+        for row in &mut rows {
+            row.label = self.0.label_name(&row.label)?;
+        }
+        Ok(rows)
     }
 
     async fn get_statement(
@@ -176,7 +225,7 @@ where
     ) -> Result<procedures::get_statement::Output, CratestackError> {
         let args = queries::statement_lines::Args {
             owner: args.args.owner,
-            currency: args.args.currency,
+            currency: self.0.currency_text(&args.args.currency),
             year: args.args.year,
             month: args.args.month,
         };
@@ -192,58 +241,11 @@ where
     ) -> Result<procedures::get_usage_series::Output, CratestackError> {
         let args = queries::usage_days::Args {
             owner: args.args.owner,
-            currency: args.args.currency,
+            currency: self.0.currency_text(&args.args.currency),
             fromTime: args.args.fromTime,
             toTime: args.args.toTime,
         };
         db.queries().usage_days(&args, ctx).await
-    }
-
-    async fn configure(
-        &self,
-        _db: &Cratestack,
-        _ctx: &CratestackContext,
-        args: procedures::configure::Args,
-        _authorized: procedures::configure::Authorized,
-    ) -> Result<procedures::configure::Output, CratestackError> {
-        let args = args.args;
-        let config = LedgerConfig {
-            currencies: args
-                .currencies
-                .iter()
-                .map(|c| currency(c))
-                .collect::<Result<_, _>>()?,
-            labels: args
-                .labels
-                .iter()
-                .map(|l| label(l))
-                .collect::<Result<_, _>>()?,
-            lot_order: LotOrder(
-                args.lotOrder
-                    .iter()
-                    .map(|entry| {
-                        let kind = match entry.kind {
-                            LotKind::allowance => CoreLotKind::Allowance,
-                            LotKind::promotion => CoreLotKind::Promotion,
-                            LotKind::adjustment => CoreLotKind::Adjustment,
-                            LotKind::payment => CoreLotKind::Payment,
-                        };
-                        let within = if entry.soonestExpiryFirst {
-                            WithinKind::SoonestExpiryFirst
-                        } else {
-                            WithinKind::OldestFirst
-                        };
-                        (kind, within)
-                    })
-                    .collect(),
-            ),
-        };
-        self.0
-            .ledger
-            .configure(&config)
-            .await
-            .map_err(|e| ledger(&e))?;
-        Ok(Done { done: true })
     }
 
     async fn open_account(

@@ -6,3 +6,12 @@
 mod support;
 
 openbilling_testkit::ledger_conformance!(support::fresh_ledger);
+
+/// A fresh ledger with the configuration a case gives it: the draw order is the deployer's file (ADR 0013).
+async fn fresh_ledger_with(
+    config: openbilling_core::LedgerConfig,
+) -> Option<openbilling_pg::PgLedger> {
+    support::fresh_ledger_with(config).await
+}
+
+openbilling_testkit::ledger_config_conformance!(fresh_ledger_with);

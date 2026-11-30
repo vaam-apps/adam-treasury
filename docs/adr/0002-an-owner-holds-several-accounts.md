@@ -38,6 +38,14 @@ holds both the data and the rules that keep it right, and a second implementatio
    with other terms a conflict.
 3. **The operator names the currencies and the labels.** An account in a currency or with a label not configured is
    refused. A new configuration may add to them but never leave one out, since accounts may name it.
+
+   *Amended 2026-11-30 (ADR 0013), the owner's decision: "A currency is a number in the db. […] No configure needed."*
+   The operator names the currencies and labels in the deployer's configuration file, at start. No call does. A currency
+   and a label are numbers in the database, from 1 to 32767. The file maps each to its ISO 4217 code or its name, and keeps
+   the draw order. The `configure` procedure and `ob_configure` are removed, with the refusals `incomplete_config` and
+   `invalid_config`. The service refuses to start on a file that lists a number, a code or a name twice. It also refuses an
+   exponent past 6, and a database that holds a number the file no longer lists. The refusals `unknown_currency` and
+   `unknown_label` stand, with the same rule names.
 4. **Amounts are micro-units of the account's currency** (ADR 0001, amended 2026-11-27, B1). Nothing converts between
    currencies; an amount is only added to amounts of the same currency.
 5. **One balance row per owner and currency** holds the debt and an optional debt limit. Every write of that owner's
@@ -99,6 +107,10 @@ holds both the data and the rules that keep it right, and a second implementatio
 17. **`LANGUAGE plpgsql` where SQL cannot say it**: control flow, a loop whose steps see each other's writes, or
     `RAISE` with a SQLSTATE. The intake, the drain, each credit, the reversal, the allowance, the configuration, the
     account functions and the trigger functions are written so, and each says why in its comment.
+
+    *Amended 2026-11-30 (ADR 0013).* There is no configuration function. A function that must know what a currency or
+    label number means takes the deployer's configuration as an argument, `p_config jsonb`. So does one that needs the draw
+    order.
 18. **Functions, not procedures**, because callers need rows back: a procedure returns no function value, only its
     output parameters, and is called alone with `CALL` (*verified 2026-11-27*, PostgreSQL 19 documentation, 36.4
     *User-Defined Procedures*).

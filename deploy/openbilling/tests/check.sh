@@ -10,9 +10,9 @@
 #   2. the common library is the archive Chart.yaml pins, by sha256;
 #   3. helm lint, defaults and every accepted values file;
 #   4. helm template of each, then render-check.sh and kubeconform (strict) on the render;
-#   5. the defaults: every /v1 call refused, and the configuration file with every check at_or_above and a retention
-#      margin of 90d and timeout of 5m, mounted where
-#      OPENBILLING_CONFIG says; full.yaml's file is its own;
+#   5. the defaults: every /v1 call refused, and the configuration file with the currencies and labels, every check
+#      at_or_above and a retention margin of 90d and timeout of 5m, mounted where `serve --config` says; full.yaml's
+#      file is its own, and no render sets a variable;
 #   6. every refused values file is refused, with its message.
 #
 # With OPENBILLING_BIN naming a built `openbilling`, the configuration file of each render is also handed to
@@ -76,7 +76,9 @@ vpay-token|$here/values/vpay-token.yaml|
 payments|$here/values/payments.yaml|
 alerts|$here/values/alerts.yaml|
 auth-internal|$here/values/auth-internal.yaml|
-pooler|$here/values/pooler.yaml|"
+pooler|$here/values/pooler.yaml|
+accounts|$here/values/accounts.yaml|
+vpay|$here/values/vpay.yaml|"
 
 printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
     set --
@@ -112,35 +114,8 @@ printf '%s\n' "$pr" | grep -q '^    app.kubernetes.io/instance: overlaps-a-fixed
 printf 'a PrometheusRule with the %s shipped alerts, only when asked\n' "$got"
 
 step "the defaults keep every /v1 call refused"
-# Without `openbilling.auth` the issuer and the audience render empty, which the binary reads as unset: RefuseAll.
-helm template openbilling "$chart" --namespace billing > "$work/defaults-auth.yaml"
-for name in OPENBILLING_AUTH_ISSUER OPENBILLING_AUTH_AUDIENCE; do
-    awk -v want="$name" '
-        $0 ~ ("-[[:space:]]+name:[[:space:]]+" want "[[:space:]]*$") {
-            seen = 1
-            if ((getline line) <= 0 || line !~ /^[[:space:]]+value:[[:space:]]*""[[:space:]]*$/) bad = 1
-        }
-        END { exit (seen && !bad) ? 0 : 1 }
-    ' "$work/defaults-auth.yaml" || die "the defaults set $name; they must leave it empty (RefuseAll)"
-done
-printf 'OPENBILLING_AUTH_ISSUER and OPENBILLING_AUTH_AUDIENCE are empty by default\n'
-
-step "the internal issuer address"
-# Unset by default (empty is unset to the binary); set, it is rendered beside the public issuer, which stays as given.
-env_of() { # RENDER NAME: the value line after `- name: NAME`
-    awk -v want="$2" '$0 ~ ("-[[:space:]]+name:[[:space:]]+" want "[[:space:]]*$") { getline line; print line; exit }' "$1"
-}
-env_of "$work/defaults-auth.yaml" OPENBILLING_AUTH_ISSUER_INTERNAL | grep -Eq 'value:[[:space:]]*""' \
-    || die "the defaults set OPENBILLING_AUTH_ISSUER_INTERNAL"
-env_of "$work/auth-internal.yaml" OPENBILLING_AUTH_ISSUER_INTERNAL | grep -Fq 'http://another-idp.identity.svc:8080' \
-    || die "auth-internal.yaml does not render OPENBILLING_AUTH_ISSUER_INTERNAL"
-env_of "$work/auth-internal.yaml" OPENBILLING_AUTH_ISSUER | grep -Fq 'https://id.example.com' \
-    || die "auth-internal.yaml changed OPENBILLING_AUTH_ISSUER"
-printf 'OPENBILLING_AUTH_ISSUER_INTERNAL is empty by default and rendered beside the public issuer when set\n'
-
-step "the configuration file"
-# config_of RENDER: the `config.yaml` of the render's ConfigMap, unindented.
-config_of() {
+# Without `openbilling.auth` the file has no `auth` section, which the binary reads as no issuer: RefuseAll.
+config_of() { # RENDER: the `config.yaml` of the render's ConfigMap, unindented.
     awk '
         /^kind:[[:space:]]*ConfigMap[[:space:]]*$/ { cm = 1 }
         /^---/ { cm = 0; inside = 0 }
@@ -149,21 +124,64 @@ config_of() {
         inside { inside = 0 }
     ' "$1"
 }
+if config_of "$work/defaults.yaml" | grep -q '^auth:'; then
+    die "the defaults' configuration file has an auth section; it must have none (RefuseAll)"
+fi
+printf 'the defaults have no auth section\n'
+
+step "the internal issuer address"
+# Unset by default; set, it is rendered beside the public issuer, which stays as given.
+config_of "$work/auth-internal.yaml" | grep -Fq '  issuer_internal: http://another-idp.identity.svc:8080' \
+    || die "auth-internal.yaml does not render auth.issuer_internal"
+config_of "$work/auth-internal.yaml" | grep -Fq '  issuer: https://id.example.com' \
+    || die "auth-internal.yaml changed auth.issuer"
+config_of "$work/defaults.yaml" | grep -q 'issuer_internal' && die "the defaults set auth.issuer_internal"
+printf 'auth.issuer_internal is absent by default and rendered beside the public issuer when set\n'
+
+step "the configuration file"
 expected_defaults='allowed:
   balance: at_or_above
   debt_limit: at_or_above
   member_cap: at_or_above
+currencies:
+- code: EUR
+  exponent: 2
+  id: 1
+database:
+  url_file: /etc/openbilling/secrets/database/url
+labels:
+- id: 1
+  name: main
+listen: 0.0.0.0:8080
 retention:
   margin: 90d
   timeout: 5m'
 [ "$(config_of "$work/defaults.yaml")" = "$expected_defaults" ] || {
     config_of "$work/defaults.yaml" >&2
-    die "the defaults' configuration file is not every check at_or_above with a retention margin of 90d and timeout of 5m"
+    die "the defaults' configuration file is not the one listen address, the database file, one currency, one label, every check at_or_above and a retention margin of 90d and timeout of 5m"
 }
 expected_full='allowed:
   balance: never
   debt_limit: above
   member_cap: at_or_above
+auth:
+  audience: billing
+  issuer: https://idp.example/realms/billing
+  jwks_url: https://idp.example/realms/billing/protocol/openid-connect/certs
+  role_map:
+    billing-admin: operator
+    meter: producer
+  roles_claim: realm_access.roles
+currencies:
+- code: EUR
+  exponent: 2
+  id: 1
+database:
+  url_file: /etc/openbilling/secrets/database/url
+labels:
+- id: 1
+  name: main
+listen: 0.0.0.0:8080
 retention:
   margin: 30d
   timeout: 5m'
@@ -171,35 +189,51 @@ retention:
     config_of "$work/full.yaml" >&2
     die "full.yaml's configuration file is not its own"
 }
+# The currencies, the labels and the lot order are the chart's values, in the file as the numbers they are.
+config_of "$work/accounts.yaml" | awk '/^currencies:/{f=1;next} /^[a-z]/{f=0} f' | grep -c '^  id:' | grep -qx 3 \
+    || die "accounts.yaml does not render its three currencies"
+config_of "$work/accounts.yaml" | grep -Fq 'id: 40' || die "accounts.yaml does not render the label number 40"
+config_of "$work/accounts.yaml" | awk '/^lots:/{f=1;next} /^[a-z]/{f=0} f' | head -2 | tr -d '\n' | grep -Fq 'kind: payment  within: oldest_first' \
+    || die "accounts.yaml does not render the lot order it was given, payment first"
 expected_pooler='database:
+  direct_url_file: /etc/openbilling/secrets/database-direct/url
   pool:
     acquireTimeoutMs: 3000
     idleTimeoutMs: 0
     maxConnections: 20
     maxLifetimeMs: 900000
     minConnections: 2
-  statementTimeoutMs: 15000'
-config_of "$work/pooler.yaml" | grep -q '^database:' && [ "$(config_of "$work/pooler.yaml" | awk '/^database:/{f=1} /^[a-z]/&&!/^database:/{f=0} f')" = "$expected_pooler" ] || {
+  statementTimeoutMs: 15000
+  url_file: /etc/openbilling/secrets/database/url'
+[ "$(config_of "$work/pooler.yaml" | awk '/^database:/{f=1} /^[a-z]/&&!/^database:/{f=0} f')" = "$expected_pooler" ] || {
     config_of "$work/pooler.yaml" >&2
     die "pooler.yaml's configuration file does not hold its database section"
 }
-for name in defaults full edge-with-digest payments; do
+config_of "$work/vpay.yaml" | grep -Fq '  base_url: https://vpay.example' || die "vpay.yaml does not render vpay.base_url"
+config_of "$work/vpay.yaml" | grep -Fq '  headers_file: /etc/openbilling/secrets/otel/headers' || die "vpay.yaml does not render telemetry.headers_file"
+# The pod has no variable of the service, and starts it on the file the ConfigMap holds (ADR 0014).
+for name in defaults full edge-with-digest payments accounts vpay; do
     awk '
-        /-[[:space:]]+name:[[:space:]]+OPENBILLING_CONFIG[[:space:]]*$/ {
-            if ((getline line) > 0 && line ~ /^[[:space:]]+value:[[:space:]]*"?\/etc\/openbilling\/config\.yaml"?[[:space:]]*$/) env = 1
+        /^[[:space:]]+-[[:space:]]+--config[[:space:]]*$/ {
+            if ((getline line) > 0 && line ~ /^[[:space:]]+-[[:space:]]+\/etc\/openbilling\/config\.yaml[[:space:]]*$/) arg = 1
         }
         /-[[:space:]]+mountPath:[[:space:]]+\/etc\/openbilling\/config\.yaml[[:space:]]*$/ { mount = 1 }
         /^[[:space:]]+subPath:[[:space:]]+config\.yaml[[:space:]]*$/ { sub_path = 1 }
         /^[[:space:]]+checksum\/configMaps:[[:space:]]+[0-9a-f]{64}[[:space:]]*$/ { checksum = 1 }
-        END { exit (env && mount && sub_path && checksum) ? 0 : 1 }
-    ' "$work/$name.yaml" || die "$name: OPENBILLING_CONFIG, its mount and the pod's checksum of the ConfigMap do not agree"
+        END { exit (arg && mount && sub_path && checksum) ? 0 : 1 }
+    ' "$work/$name.yaml" || die "$name: --config, its mount and the pod's checksum of the ConfigMap do not agree"
+    ! grep -Eq -- '-[[:space:]]+name:[[:space:]]+(OPENBILLING|OTEL)_' "$work/$name.yaml" || die "$name sets a variable of the service"
 done
 if [ -n "${OPENBILLING_BIN:-}" ]; then
-    for name in defaults full edge-with-digest pooler; do
-        config_of "$work/$name.yaml" > "$work/$name.config.yaml"
-        # A database on a closed port: the file is read first, then the connection fails.
-        if OPENBILLING_DATABASE_URL=postgres://nobody@127.0.0.1:1/none OPENBILLING_CONFIG="$work/$name.config.yaml" \
-            NO_COLOR=1 "$OPENBILLING_BIN" serve > "$work/$name.serve" 2>&1; then
+    for name in defaults full edge-with-digest pooler accounts; do
+        # A database on a closed port: the file is read first, then the connection fails. The URL is a file the render
+        # names under /etc; it is put where the binary can read it.
+        printf 'postgres://nobody@127.0.0.1:1/none' > "$work/$name.url"
+        printf 'postgres://nobody@127.0.0.1:1/other' > "$work/$name.direct-url"
+        config_of "$work/$name.yaml" \
+            | sed "s#/etc/openbilling/secrets/database/url#$work/$name.url#; s#/etc/openbilling/secrets/database-direct/url#$work/$name.direct-url#" \
+            > "$work/$name.config.yaml"
+        if NO_COLOR=1 "$OPENBILLING_BIN" serve --config "$work/$name.config.yaml" > "$work/$name.serve" 2>&1; then
             die "$name: openbilling serve started against a closed port"
         fi
         grep -q 'connecting to PostgreSQL' "$work/$name.serve" || {
@@ -211,23 +245,27 @@ if [ -n "${OPENBILLING_BIN:-}" ]; then
 fi
 
 step "the direct database URL"
-# Optional (ADR 0010): rendered only when a key is named, from the Secret of the pooled URL unless another is named,
-# and never with the pooled URL's own key.
+# Optional (ADR 0010): mounted and named only when a key is named, from the Secret of the pooled URL unless another is
+# named, and never with the pooled URL's own key.
 for name in defaults full; do
-    if grep -q 'OPENBILLING_DATABASE_DIRECT_URL' "$work/$name.yaml"; then
-        die "$name renders OPENBILLING_DATABASE_DIRECT_URL without openbilling.database.directKey"
+    if grep -q 'database-direct' "$work/$name.yaml"; then
+        die "$name mounts the direct URL without openbilling.database.directKey"
     fi
 done
 awk '
-    /-[[:space:]]+name:[[:space:]]+OPENBILLING_DATABASE_DIRECT_URL[[:space:]]*$/ { seen = 1; next }
-    seen && /name:[[:space:]]+billing-db-app[[:space:]]*$/ { name = 1 }
-    seen && /key:[[:space:]]+uri[[:space:]]*$/ { key = 1 }
-    seen && /-[[:space:]]+name:/ { seen = 0 }
-    END { exit (name && key) ? 0 : 1 }
-' "$work/pooler.yaml" || die "pooler.yaml does not read OPENBILLING_DATABASE_DIRECT_URL from key uri of billing-db-app"
-grep -q 'key: pooler-uri' "$work/pooler.yaml" || die "pooler.yaml does not read OPENBILLING_DATABASE_URL from key pooler-uri"
-printf 'OPENBILLING_DATABASE_DIRECT_URL is rendered only when openbilling.database.directKey names its key\n'
-printf 'every render mounts its configuration file where OPENBILLING_CONFIG says, the defaults every check at_or_above\n'
+    /^[[:space:]]+- name: database-direct[[:space:]]*$/ { v = 1; next }
+    v && /^[[:space:]]+secretName:[[:space:]]+billing-db-app[[:space:]]*$/ { name = 1 }
+    v && /^[[:space:]]+- key:[[:space:]]+uri[[:space:]]*$/ { key = 1 }
+    /^[[:space:]]+- mountPath:[[:space:]]+\/etc\/openbilling\/secrets\/database-direct[[:space:]]*$/ { m = 1 }
+    END { exit (name && key && m) ? 0 : 1 }
+' "$work/pooler.yaml" || die "pooler.yaml does not mount key uri of billing-db-app at /etc/openbilling/secrets/database-direct"
+awk '
+    /^[[:space:]]+- name: database[[:space:]]*$/ { v = 1; next }
+    v && /^[[:space:]]+- key:[[:space:]]+pooler-uri[[:space:]]*$/ { key = 1 }
+    END { exit key ? 0 : 1 }
+' "$work/pooler.yaml" || die "pooler.yaml does not read the pooled URL from key pooler-uri"
+printf 'the direct database URL is mounted only when openbilling.database.directKey names its key\n'
+printf 'every render starts serve with --config on the file it mounts, the defaults every check at_or_above\n'
 
 for values in "$here"/values/refused-*.yaml; do
     name=$(basename "$values" .yaml)

@@ -10,7 +10,9 @@ openbilling:
     audience: billing
     jwksUrl: https://idp.example/realms/billing/protocol/openid-connect/certs
     rolesClaim: realm_access.roles
-    roleMap: billing-admin=operator,meter=producer
+    roleMap:
+      billing-admin: operator
+      meter: producer
   config:
     allowed:
       debt_limit: above

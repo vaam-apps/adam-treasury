@@ -8,6 +8,12 @@
 // is never run on this schema, and no snapshot is kept. Every model is read-only (`@@internal` removes the write
 // routes; no write is allowed by a policy either).
 //
+// A currency and an account label are numbers in the database (ADR 0013); the API speaks ISO 4217 codes and label
+// names. A procedure maps them at the edge with the deployer's configuration (a request's code to its number, a row's
+// number to its name). The models `Account` and `UsageOutcome` read the views `ob_account_api` and
+// `ob_usage_outcome_api`, which show the numbers as text; the router's `name_numbers` layer turns them into names
+// in the answer and a `currency` or `label` filter's name into its number.
+//
 // Who: `auth().sub` is the caller's subject, the owner of the accounts it may read; `hasRole("operator")` reads
 // and runs everything; `hasRole("producer")` sends usage and asks whether a member may spend.
 
@@ -56,7 +62,7 @@ model Account {
   openedAt  DateTime
   lots      Lot[]    @relation(fields: [accountId], references: [accountId])
 
-  @@map("ob_account")
+  @@map("ob_account_api")
   @@paged
   @@allow("read", owner == auth().sub || hasRole("operator"))
   @@internal("create")
@@ -100,7 +106,7 @@ model UsageOutcome {
   dimensions   Json?
   priceVersion Uuid?
 
-  @@map("ob_event_outcome")
+  @@map("ob_usage_outcome_api")
   @@paged
   @@allow("read", owner == auth().sub || hasRole("operator"))
   @@internal("create")
@@ -123,19 +129,21 @@ type BalanceRow {
 }
 
 // An owner's accounts in a currency, in draw order, now: what each one's drawable lots hold, and the owner's
-// total, debt and net. The rule is the ledger's read `ob_balance_of`. The owner's debt limit, if any, and
+// total, debt and net. The rule is the ledger's read `ob_balance_of`. `currency` is the currency's number and
+// `config` the configuration `ob_balance_of` orders the labels by (the procedure passes both; a caller never does),
+// and `label` and `currency` come back as numbers the procedure turns into names. The owner's debt limit, if any, and
 // whether its debt is past it (the view `ob_past_debt_limit`): usage is booked as debt even past the limit (the
 // owner's decision of 2026-11-27, "Always book as debt"), so the limit flags the owner and refuses new calls.
-query balanceRows(owner: String, currency: String): BalanceRow[]
+query balanceRows(owner: String, currency: String, config: String): BalanceRow[]
   @@sql("""
-    SELECT b.o_account_id AS "accountId", b.o_label AS "label", $2::text AS "currency",
+    SELECT b.o_account_id AS "accountId", b.o_label::text AS "label", $2::text AS "currency",
            b.o_available AS "availableMicros",
            ob_clamp(sum(b.o_available) OVER ()) AS "ownerAvailableMicros",
            b.o_debt AS "debtMicros",
            ob_clamp(sum(b.o_available) OVER () - b.o_debt) AS "netMicros",
-           (SELECT bl.debt_limit FROM ob_balance bl WHERE bl.owner = $1 AND bl.currency = $2) AS "debtLimitMicros",
-           EXISTS (SELECT 1 FROM ob_past_debt_limit p WHERE p.owner = $1 AND p.currency = $2) AS "pastLimit"
-    FROM ob_balance_of($1, $2, ob_micros(now())) b
+           (SELECT bl.debt_limit FROM ob_balance bl WHERE bl.owner = $1 AND bl.currency = $2::smallint) AS "debtLimitMicros",
+           EXISTS (SELECT 1 FROM ob_past_debt_limit p WHERE p.owner = $1 AND p.currency = $2::smallint) AS "pastLimit"
+    FROM ob_balance_of($1, $2::smallint, ob_micros(now()), $3::jsonb) b
   """)
   @allow(owner == auth().sub || hasRole("operator"))
 
@@ -165,7 +173,7 @@ query allowedRow(owner: String, currency: String, member: String, debtLimitMode:
            a.o_available AS "availableMicros", a.o_debt AS "debtMicros", a.o_debt_limit AS "debtLimitMicros",
            a.o_past_limit AS "pastLimit", a.o_member_spent AS "memberSpentMicros",
            a.o_member_cap AS "memberCapMicros", a.o_member_remaining AS "memberRemainingMicros"
-    FROM ob_allowed($1, $2, $3, ob_micros(now()), $4, $5, $6) a
+    FROM ob_allowed($1, $2::smallint, $3, ob_micros(now()), $4, $5, $6) a
   """)
   @allow(owner == auth().sub || hasRole("operator") || hasRole("producer"))
 
@@ -182,10 +190,10 @@ type CreditRow {
 // Every credit booked on the owner's accounts in the currency, newest first.
 query creditRows(owner: String, currency: String): CreditRow[]
   @@sql("""
-    SELECT c.source AS "source", c.credit_id AS "creditId", c.account_id AS "accountId", a.label AS "label",
+    SELECT c.source AS "source", c.credit_id AS "creditId", c.account_id AS "accountId", a.label::text AS "label",
            c.amount AS "amountMicros", c.expires_at AS "expiresAt", c.created_at AS "bookedAt"
     FROM ob_credit c JOIN ob_account a ON a.account_id = c.account_id
-    WHERE a.owner = $1 AND a.currency = $2
+    WHERE a.owner = $1 AND a.currency = $2::smallint
     ORDER BY c.created_at DESC, c.source, c.credit_id
   """)
   @allow(owner == auth().sub || hasRole("operator"))
@@ -211,12 +219,12 @@ query statementLines(owner: String, currency: String, year: Int, month: Int): St
     ), lines AS (
         SELECT 'usage'::text AS kind, o.meter AS reference, o.occurred_on AS day, -o.amount::numeric AS amount
         FROM ob_event_outcome o CROSS JOIN bounds b
-        WHERE o.state = 'applied' AND o.owner = $1 AND o.currency = $2
+        WHERE o.state = 'applied' AND o.owner = $1 AND o.currency = $2::smallint
           AND o.occurred_on >= b.first_day AND o.occurred_on < b.next_day
         UNION ALL
         SELECT c.source, c.credit_id, ob_utc_day(c.created_at), c.amount::numeric
         FROM ob_credit c JOIN ob_account a ON a.account_id = c.account_id CROSS JOIN bounds b
-        WHERE a.owner = $1 AND a.currency = $2
+        WHERE a.owner = $1 AND a.currency = $2::smallint
           AND ob_utc_day(c.created_at) >= b.first_day AND ob_utc_day(c.created_at) < b.next_day
         UNION ALL
         SELECT r.kind, r.reversal_id, ob_utc_day(r.created_at), -r.amount::numeric
@@ -224,12 +232,12 @@ query statementLines(owner: String, currency: String, year: Int, month: Int): St
         JOIN ob_credit c ON c.source = r.source AND c.credit_id = r.payment_id
         JOIN ob_account a ON a.account_id = c.account_id
         CROSS JOIN bounds b
-        WHERE a.owner = $1 AND a.currency = $2
+        WHERE a.owner = $1 AND a.currency = $2::smallint
           AND ob_utc_day(r.created_at) >= b.first_day AND ob_utc_day(r.created_at) < b.next_day
         UNION ALL
         SELECT 'allowance', l.account_id, l.allowance_month, l.amount::numeric
         FROM ob_lot l JOIN ob_account a ON a.account_id = l.account_id CROSS JOIN bounds b
-        WHERE l.kind = 'allowance' AND a.owner = $1 AND a.currency = $2 AND l.allowance_month = b.first_day
+        WHERE l.kind = 'allowance' AND a.owner = $1 AND a.currency = $2::smallint AND l.allowance_month = b.first_day
     )
     SELECT 'line'::text AS "line", l.kind AS "kind", l.reference AS "reference",
            to_char(l.day, 'YYYY-MM-DD') AS "day", ob_clamp(sum(l.amount)) AS "amountMicros"
@@ -252,7 +260,7 @@ query usageDays(owner: String, currency: String, fromTime: DateTime, toTime: Dat
   @@sql("""
     SELECT to_char(o.occurred_on, 'YYYY-MM-DD') AS "day", ob_clamp(sum(o.amount)) AS "amountMicros"
     FROM ob_event_outcome o
-    WHERE o.state = 'applied' AND o.owner = $1 AND o.currency = $2
+    WHERE o.state = 'applied' AND o.owner = $1 AND o.currency = $2::smallint
       AND o.occurred_on >= ob_utc_day($3) AND o.occurred_on <= ob_utc_day($4)
     GROUP BY o.occurred_on
     ORDER BY o.occurred_on
@@ -301,24 +309,9 @@ procedure getUsageSeries(args: UsageSeriesInput): UsageDay[]
 
 // ---- Writes: mutation procedures calling the ledger's functions ----
 
-type LotOrderEntry {
-  kind               LotKind
-  soonestExpiryFirst Boolean
-}
-
-type ConfigurationInput {
-  currencies String[]
-  labels     String[]
-  lotOrder   LotOrderEntry[]
-}
-
 type Done {
   done Boolean
 }
-
-// Sets the currencies, the account labels in draw order and the lot order (`ob_configure`).
-mutation procedure configure(args: ConfigurationInput): Done
-  @allow(hasRole("operator"))
 
 type NewAccountInput {
   accountId String @length(min: 1, max: 128)

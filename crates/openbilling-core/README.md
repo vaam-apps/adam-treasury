@@ -18,7 +18,7 @@ in and out of them; its constructors only hold what a type is (an id's alphabet,
 | `MeterId`, `DimensionKey`, `DimensionValue` | The price book's names: 1 to 64 bytes of `a`–`z`, `0`–`9`, `.`, `_`, `-` (`tokens.input`, `model`); a value follows the rule of ids |
 | `Amount` | Money as an integer number of **micro-units** of one currency. Never a float. Checked arithmetic |
 | `Timestamp`, `UtcDay`, `UtcMonth` | UTC to the microsecond since the Unix epoch, a day, a calendar month; no time library |
-| `LedgerConfig`, `LotOrder`, `WithinKind`, `Window` | What the operator configures: currencies, labels in draw order, lot kinds in draw order, the intake window |
+| `LedgerConfig`, `CurrencyEntry`, `LabelEntry`, `CurrencyNumber`, `LabelNumber`, `ConfigError`, `LotOrder`, `WithinKind`, `Window` | What the deployer's file says: each currency's number, ISO code and exponent, each label's number and name in draw order, lot kinds in draw order (ADR 0013); `LedgerConfig::new` refuses a number, a code or a name twice, an exponent past 6, and a lot order that does not name each kind once. The intake window |
 | `CreditSource`, `LotKind`, `ReversalKind` | Closed sets: `payment`, `promotion`, `adjustment`; `allowance`, `promotion`, `adjustment`, `payment`; `refund`, `chargeback` |
 | `NewAccount`, `Credit`, `CreditTarget`, `Reversal`, `UsageEvent` | What a caller asks the ledger to write. A `UsageEvent` is pre-priced: it carries its amount |
 | `RawEvent`, `Quantity`, `Dimensions` | A raw usage event: a quantity (a whole number, zero or more) of a meter, with its dimensions, rated at intake (ADR 0004) |

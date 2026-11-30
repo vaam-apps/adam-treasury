@@ -1,0 +1,56 @@
+{{- /*
+The service's configuration file (ADR 0014), the whole of it: `openbilling.config` (the policy, the pool, the retention,
+the reconciler, vpay, telemetry) with what the chart owns added to it: where the pod listens, the database URLs (files of
+the Secrets it mounts), the currencies, the labels, the lot order, the token verifier (`openbilling.auth`) and the
+collector (`openbilling.otel`). The service reads nothing else: no variable, no other file. A key the chart owns that
+`openbilling.config` also sets is the chart's.
+*/ -}}
+{{- define "openbilling.configfile" -}}
+  {{- $o := .Values.openbilling -}}
+  {{- $file := deepCopy (default dict $o.config) -}}
+
+  {{- $_ := set $file "listen" "0.0.0.0:8080" -}}
+
+  {{- $database := deepCopy (default dict (get $file "database")) -}}
+  {{- $_ := set $database "url_file" "/etc/openbilling/secrets/database/url" -}}
+  {{- if dig "directKey" "" (default dict $o.database) -}}
+    {{- $_ := set $database "direct_url_file" "/etc/openbilling/secrets/database-direct/url" -}}
+  {{- end -}}
+  {{- $_ := set $file "database" $database -}}
+
+  {{- $_ := set $file "currencies" $o.currencies -}}
+  {{- $_ := set $file "labels" $o.labels -}}
+  {{- if $o.lots -}}
+    {{- $_ := set $file "lots" $o.lots -}}
+  {{- end -}}
+
+  {{- $auth := default dict $o.auth -}}
+  {{- if trim (toString (dig "issuer" "" $auth)) -}}
+    {{- $verifier := dict "issuer" (trim (toString $auth.issuer)) "audience" (trim (toString $auth.audience)) -}}
+    {{- range $from, $to := dict "issuerInternal" "issuer_internal" "jwksUrl" "jwks_url" "rolesClaim" "roles_claim" -}}
+      {{- if trim (toString (dig $from "" $auth)) -}}
+        {{- $_ := set $verifier $to (trim (toString (get $auth $from))) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $auth.roleMap -}}
+      {{- $_ := set $verifier "role_map" $auth.roleMap -}}
+    {{- end -}}
+    {{- $_ := set $file "auth" $verifier -}}
+  {{- end -}}
+
+  {{- $otel := default dict $o.otel -}}
+  {{- $telemetry := deepCopy (default dict (get $file "telemetry")) -}}
+  {{- if trim (toString (dig "endpoint" "" $otel)) -}}
+    {{- $_ := set $telemetry "endpoint" (trim (toString $otel.endpoint)) -}}
+    {{- if trim (toString (dig "environment" "" $otel)) -}}
+      {{- $attributes := deepCopy (default dict (get $telemetry "resource_attributes")) -}}
+      {{- $_ := set $attributes "deployment.environment.name" (trim (toString $otel.environment)) -}}
+      {{- $_ := set $telemetry "resource_attributes" $attributes -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $telemetry -}}
+    {{- $_ := set $file "telemetry" $telemetry -}}
+  {{- end -}}
+
+  {{- toYaml $file -}}
+{{- end -}}

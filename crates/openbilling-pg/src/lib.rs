@@ -14,7 +14,7 @@
 use std::borrow::Cow;
 use std::time::Duration;
 
-use openbilling_core::{Classify, ErrorClass};
+use openbilling_core::{Classify, ErrorClass, LedgerConfig};
 use sqlx::migrate::{Migration, MigrationType, Migrator};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgPool, SqlSafeStr};
@@ -29,7 +29,7 @@ pub use ledger::{
 };
 
 /// The migrations, in order: hand-written SQL, embedded in the binary.
-const MIGRATIONS: [(i64, &str, &str); 14] = [
+const MIGRATIONS: [(i64, &str, &str); 15] = [
     (
         20_261_127_000_001,
         "configuration and accounts",
@@ -99,6 +99,11 @@ const MIGRATIONS: [(i64, &str, &str); 14] = [
         20_261_129_000_001,
         "autovacuum",
         include_str!("../migrations/20261129000001_autovacuum.sql"),
+    ),
+    (
+        20_261_130_000_001,
+        "numbered currencies and labels",
+        include_str!("../migrations/20261130000001_numbered_currencies_and_labels.sql"),
     ),
 ];
 
@@ -330,11 +335,37 @@ impl PgStore {
     /// Applies the migrations not applied yet ([`migrator`]), on the direct pool: the migrator takes a session advisory
     /// lock, which a transaction-mode pooler would hand to another client.
     ///
+    /// `config` numbers the currencies and labels that rows already in the database name by text: the migration that
+    /// turns them into numbers (ADR 0013) reads the mapping from two session settings, which this sets on the one
+    /// connection the migrator runs on. On a database with no such rows, or one already migrated, it is not read. A
+    /// code the configuration does not number stops the migration, naming it, and nothing changes.
+    ///
     /// # Errors
     ///
     /// [`Error::Migrate`] when a migration fails or one applied earlier was changed.
-    pub async fn migrate(&self) -> Result<(), Error> {
-        migrator().run(&self.direct).await.map_err(Error::Migrate)
+    pub async fn migrate(&self, config: &LedgerConfig) -> Result<(), Error> {
+        let mut conn = self.direct.acquire().await.map_err(Error::Connect)?;
+        // The settings are the session's: the connection is closed, not returned to the pool, whatever happens.
+        conn.close_on_drop();
+        let currencies: Vec<String> = config
+            .currencies()
+            .iter()
+            .map(|e| format!("{}={}", e.code.as_str(), e.number.get()))
+            .collect();
+        let labels: Vec<String> = config
+            .labels()
+            .iter()
+            .map(|e| format!("{}={}", e.name.as_str(), e.number.get()))
+            .collect();
+        sqlx::query(
+            "SELECT set_config('openbilling.currencies', $1, false), set_config('openbilling.labels', $2, false)",
+        )
+        .bind(currencies.join(","))
+        .bind(labels.join(","))
+        .execute(&mut *conn)
+        .await
+        .map_err(Error::Query)?;
+        migrator().run(&mut *conn).await.map_err(Error::Migrate)
     }
 
     /// The pool.
@@ -388,6 +419,17 @@ pub enum Error {
     /// The database answered something no PostgreSQL answers.
     #[error("PostgreSQL gave an unexpected answer")]
     UnexpectedAnswer,
+    /// The database holds currency or label numbers that the configuration does not list (ADR 0013). A number never
+    /// changes meaning and is never reused, so the file must keep listing every number in use.
+    #[error(
+        "the database holds currency numbers {currencies:?} and label numbers {labels:?} that the configuration does not list"
+    )]
+    UnlistedNumbers {
+        /// The currency numbers in use that the file does not list.
+        currencies: Vec<i32>,
+        /// The label numbers in use that the file does not list.
+        labels: Vec<i32>,
+    },
     /// The server is older than PostgreSQL 19, the minimum.
     #[error("PostgreSQL {version} is not supported: openbilling-rs needs PostgreSQL 19 or later")]
     UnsupportedServer {
@@ -405,7 +447,9 @@ impl Classify for Error {
                 | sqlx::migrate::MigrateError::ExecuteMigration(source, _),
             ) => class_of(source),
             Self::Migrate(_) => ErrorClass::Internal,
-            Self::UnexpectedAnswer | Self::UnsupportedServer { .. } => ErrorClass::Internal,
+            Self::UnexpectedAnswer
+            | Self::UnsupportedServer { .. }
+            | Self::UnlistedNumbers { .. } => ErrorClass::Internal,
         }
     }
 }

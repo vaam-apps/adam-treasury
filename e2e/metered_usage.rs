@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::support::{Deployment, SECOND, Who, micros, now, plus, rated, raw, text};
+use crate::support::{Deployment, Extra, SECOND, Who, micros, now, plus, rated, raw, text};
 
 /// The price list of the example: per 1 000 tokens of each kind for each model, and per compute second.
 const PRICES: [(&str, &str, i64, i64); 7] = [
@@ -52,11 +52,10 @@ fn price_of(meter: &str, model: &str) -> (i64, i64) {
 #[tokio::test(flavor = "multi_thread")]
 async fn metered_model_usage_is_rated_by_the_version_in_force_and_each_line_shows_on_the_statement()
 {
-    let Some(deployment) = Deployment::start(1, &Vec::new()).await else {
+    let Some(deployment) = Deployment::start(1, &Extra::default()).await else {
         return;
     };
     let d = &deployment;
-    d.configure().await;
     d.open("acct-ex-1", "tenant-ex-1").await;
     d.grant("adjustment", "prepaid-ex-1", "tenant-ex-1", 1_000_000)
         .await;

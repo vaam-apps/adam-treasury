@@ -1,0 +1,24 @@
+# Two currencies and two labels whose numbers are not their positions, a lot order of the deployer's own, and a role map:
+# the chart accepts them (ADR 0013), and the binary accepts the file they render (check.sh hands it over).
+openbilling:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+  currencies:
+    - {id: 7, code: EUR, exponent: 2}
+    - {id: 3, code: USD, exponent: 2}
+    - {id: 12, code: JPY, exponent: 0}
+  labels:
+    - {id: 40, name: main}
+    - {id: 9, name: promo}
+  lots:
+    - {kind: payment, within: oldest_first}
+    - {kind: promotion, within: soonest_expiry_first}
+    - {kind: allowance, within: soonest_expiry_first}
+    - {kind: adjustment, within: oldest_first}
+  auth:
+    issuer: https://id.example.com
+    audience: billing
+    roleMap:
+      admin: operator
+      meter: producer

@@ -49,8 +49,11 @@ pub async fn fresh_ledger_with(settings: LedgerSettings) -> Option<PgLedger> {
     let store = PgStore::connect_with(admin.database(&name), 8)
         .await
         .expect("connect to the new database");
-    store.migrate().await.expect("migrate");
-    let ledger = PgLedger::new(&store, settings);
+    store
+        .migrate(&openbilling_testkit::fixtures::config())
+        .await
+        .expect("migrate");
+    let ledger = PgLedger::new(&store, settings, openbilling_testkit::fixtures::config());
     ledger.prepare_partitions().await.expect("partitions");
     Some(ledger)
 }

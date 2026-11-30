@@ -186,8 +186,6 @@ impl Client {
     }
 
     writes! {
-        /// `configure`: the currencies, account labels and draw order.
-        configure,
         /// `openAccount`: opens an account for an owner.
         open_account,
         /// `grantCredit`: books a promotion or an adjustment.
