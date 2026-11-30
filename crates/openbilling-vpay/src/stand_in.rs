@@ -518,6 +518,13 @@ pub struct StandIn {
 
 /// Starts a stand-in on a free loopback port.
 pub async fn start() -> StandIn {
+    start_at("127.0.0.1:0", None).await
+}
+
+/// Starts a stand-in listening on `bind`. `base_url` is the address callers reach it by, when that is not the one it
+/// listens on (a container's host name): the token audience an assertion may name is built from it. By default
+/// `http://` and the address it listens on. Used by the end-to-end example, which runs it as a process of its own.
+pub async fn start_at(bind: &str, base_url: Option<&str>) -> StandIn {
     let state: Shared = Arc::default();
     let app = Router::new()
         .route("/v1/oauth/token", post(token_endpoint))
@@ -526,14 +533,12 @@ pub async fn start() -> StandIn {
         .route("/v1/checkout/sessions", post(create_session))
         .route("/v1/refunds/{id}", get(get_refund))
         .with_state(state.clone());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = tokio::net::TcpListener::bind(bind).await.unwrap();
     let address = listener.local_addr().unwrap();
-    state.with(|vpay| vpay.base_url = format!("http://{address}"));
+    let base_url = base_url.map_or_else(|| format!("http://{address}"), str::to_owned);
+    state.with(|vpay| vpay.base_url.clone_from(&base_url));
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    StandIn {
-        state,
-        base_url: format!("http://{address}"),
-    }
+    StandIn { state, base_url }
 }
 
 pub fn eur() -> CurrencyCode {

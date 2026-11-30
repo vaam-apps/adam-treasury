@@ -283,6 +283,45 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
 
+  example:
+    name: End-to-end example (examples/end-to-end/run.sh)
+    needs: changes
+    # The example must not rot: the real service, a vpay stand-in and an identity stand-in, a top-up, a promotion, usage
+    # and a refund, every balance asserted. Once as processes against this job's PostgreSQL 19, once in containers
+    # (compose.yaml, which builds the service's image and the stand-ins' image).
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        # The image of the Test job: tag and digest, moved together with it.
+        image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: The script is clean
+        run: shellcheck examples/end-to-end/run.sh && docker compose -f examples/end-to-end/compose.yaml config -q
+      - name: The flow, as processes
+        env:
+          EXAMPLE_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+        run: sh examples/end-to-end/run.sh --local
+      - name: The flow, in containers
+        run: sh examples/end-to-end/run.sh --compose
+
   deny:
     name: Dependencies (cargo deny)
     needs: changes

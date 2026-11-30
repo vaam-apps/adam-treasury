@@ -12,6 +12,7 @@ members = [
     "crates/openbilling-jwt",
     "crates/openbilling-sdk",
     "bin/openbilling",
+    "examples/end-to-end",
 ]
 
 [workspace.package]

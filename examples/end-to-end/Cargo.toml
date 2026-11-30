@@ -1,0 +1,32 @@
+[package]
+name = "openbilling-example"
+description = "The stand-ins of the end-to-end example: an identity provider and a vpay, in one process, with a control API for the payer."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "stand-ins"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+clap.workspace = true
+openbilling-core.workspace = true
+# The two test doubles the repository's own tests use, run here as a process of their own (never in a shipping binary).
+openbilling-jwt = { workspace = true, features = ["test-issuer"] }
+openbilling-testkit.workspace = true
+openbilling-vpay = { workspace = true, features = ["stand-in"] }
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal"] }
+
+[lints]
+workspace = true

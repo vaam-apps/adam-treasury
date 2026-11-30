@@ -1,0 +1,39 @@
+# The configuration of the service in the end-to-end example: one YAML file, the only setting it reads (ADR 0014).
+# `run.sh` points `/example/files` at the `files/` directory next to it when it runs without containers.
+listen: 0.0.0.0:8080
+
+database:
+  # The URL of the example's PostgreSQL 19, in a file: a secret is never a value in this file.
+  url_file: /example/files/database-url
+
+# A currency is a number in the database; this file says which code and how many decimal places it has (ADR 0013).
+# A number is permanent: add entries, never change one.
+currencies:
+  - {id: 1, code: EUR, exponent: 2}
+  - {id: 2, code: USD, exponent: 2}
+
+# An account label is a number too; the list is the order accounts are drawn in.
+labels:
+  - {id: 1, name: main}
+
+# The order lots are drawn in within an account, first first. This is the default, written out so a reader sees it:
+# what was given before what was paid for, and within a kind the lot that goes first.
+lots:
+  - {kind: allowance, within: soonest_expiry_first}
+  - {kind: promotion, within: soonest_expiry_first}
+  - {kind: adjustment, within: oldest_first}
+  - {kind: payment, within: oldest_first}
+
+# The identity provider: the stand-in's issuer. The service fetches its keys and checks `iss`, `aud`, `exp` and the
+# `roles` claim (`operator`, `producer`, or none for an owner).
+auth:
+  issuer: http://127.0.0.1:9100
+  audience: openbilling-test
+
+# The payment provider: the stand-in that speaks vpay's API. The URL is a loopback address because the service
+# refuses plain `http` to any other; a real vpay is `https`.
+vpay:
+  base_url: http://127.0.0.1:9200
+  token_file: /example/files/vpay-token
+  webhook_secrets_file: /example/files/vpay-webhook-secrets
+  payment_method_types: [test_rail]
