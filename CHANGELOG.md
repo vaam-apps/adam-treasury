@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.8.2...v0.9.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* the procedure `configure`, `Client::configure`, and the rules `incomplete_config` and `invalid_config` are removed. The service reads no environment variable but the path of its configuration file; a deployment must move its settings into the file and list its currencies and labels in it.
+
+### Features
+
+* currencies and labels are numbers the deployer's file names; every setting in one YAML file ([#63](https://github.com/vaam-apps/openbilling-rs/issues/63)) ([c9a5ef2](https://github.com/vaam-apps/openbilling-rs/commit/c9a5ef20b974a26dcab7cbce24c4506af4ba4c23))
+
+
+### Continuous Integration
+
+* a changes gate decides which of the eleven jobs run (ANR-1689) ([#61](https://github.com/vaam-apps/openbilling-rs/issues/61)) ([0f7c6f0](https://github.com/vaam-apps/openbilling-rs/commit/0f7c6f0feffa3dbad7ecb554f334f3b0b79d610b))
+
 ## [0.8.2](https://github.com/vaam-apps/openbilling-rs/compare/v0.8.1...v0.8.2) (2026-11-29)
 
 
