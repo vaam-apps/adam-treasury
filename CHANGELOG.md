@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.9.0...v0.9.1) (2026-11-30)
+
+
+### Documentation
+
+* **examples:** an end-to-end top-up, usage and refund you can run ([#64](https://github.com/vaam-apps/openbilling-rs/issues/64)) ([09ef535](https://github.com/vaam-apps/openbilling-rs/commit/09ef535740d1a22c8971b780064b7ac8b56c936c))
+
 ## [0.9.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.8.2...v0.9.0) (2026-11-30)
 
 
