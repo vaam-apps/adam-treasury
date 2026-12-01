@@ -15,6 +15,7 @@ Pick a page by what you need. Each page has one job (the [Diátaxis](https://dia
 | Read the rules every change is checked against | [reference/rules.md](reference/rules.md) | Reference |
 | Pick a skill to load | [reference/skills.md](reference/skills.md) | Reference |
 | Read the API contract | [api/README.md](api/README.md) | Reference |
+| Find the API catalogue, `/.well-known/api-catalog` | [reference/api-catalog.md](reference/api-catalog.md) | Reference |
 | Understand why a decision was made | [adr/README.md](adr/README.md) | Explanation |
 
 The agent guide is [CLAUDE.md](../CLAUDE.md); `AGENTS.md` is a symlink to it. The README at the root is the front door

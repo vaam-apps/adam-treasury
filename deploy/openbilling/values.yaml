@@ -73,6 +73,10 @@ openbilling:
   # binary refuses it at start. The owner's decision of 2026-11-27: the service reports the numbers, and the
   # deployer decides here how `getAllowed` judges them; and the retention margin of the usage partitions.
   config:
+    # The public API catalogue at `/.well-known/api-catalog` (ADR 0015, docs/reference/api-catalog.md). Optional:
+    # without it the service lists `/v1` at `http://<listen>`, which is `http://localhost:8080` in a pod. Set `baseUrl`
+    # to the public origin of the service, such as `baseUrl: https://billing.example.test`; the binary checks the rest.
+    # catalog: {}
     # -- One comparison per check of `getAllowed`, in the order they run: `at_or_above` refuses when what is used
     # is at or above its bound, `above` when it is above it, `never` never (the numbers are reported either way).
     allowed:

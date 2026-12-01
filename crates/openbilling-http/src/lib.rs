@@ -4,7 +4,8 @@
 //! under `/v1`: models over the ledger's own tables, queried on demand; `query` blocks for the reads that are not
 //! one table, each behind a read procedure; and mutation procedures that call the ledger's PostgreSQL functions
 //! through [`PgLedger`](openbilling_pg::PgLedger). Beside it, plain axum routes: the payment provider's webhook
-//! (it needs the raw body), `/healthz` and `/readyz`.
+//! (it needs the raw body), `/healthz` and `/readyz`. The public catalogue of the APIs, `/.well-known/api-catalog`, is
+//! its own route ([`catalog`]), merged outside the bearer check.
 //!
 //! Every call to `/v1` needs a bearer token a [`TokenVerifier`](auth::TokenVerifier) accepts, or it is a `401`
 //! ([`auth`]). Every mutation needs an `Idempotency-Key`: a replay answers the first answer, and the operation's
@@ -13,6 +14,7 @@
 //! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0003-credits-from-a-payment-provider.md
 
 pub mod auth;
+pub mod catalog;
 pub mod errors;
 pub mod intake;
 mod named;

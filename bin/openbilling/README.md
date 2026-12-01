@@ -183,6 +183,15 @@ OpenTelemetry is the file's `telemetry`. It is **off unless an endpoint is set**
 status lines and refusals by `anstream` and `anstyle`. Both write plain text when the stream is not a terminal,
 honour `NO_COLOR`, and colour a pipe under `CLICOLOR_FORCE=1`; `tests/cli.rs` holds all three.
 
+## The API catalogue
+
+`catalog` is optional ([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md)). It sets what
+`GET /.well-known/api-catalog` lists: `baseUrl` (the public origin), `apis` (each with `anchor`, `title`, `serviceDesc`,
+`serviceDoc`, `status` and `serviceMeta`), `catalogs` and `maxAgeSecs`. Without it the service lists `/v1` at
+`http://<listen>` (`localhost` for `0.0.0.0` or `::`), with `status` `/readyz` and this repository's API contract as the
+`serviceDoc`. A rule that fails stops `serve` and names the key, never the value. The whole shape is in
+[the reference](../../docs/reference/api-catalog.md).
+
 ## Tests
 
 `cargo test -p openbilling` runs three groups.
