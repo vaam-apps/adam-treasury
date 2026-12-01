@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.9.1...v0.10.0) (2026-12-01)
+
+
+### Features
+
+* **http:** serve a public API catalogue at /.well-known/api-catalog ([#66](https://github.com/vaam-apps/openbilling-rs/issues/66)) ([839934f](https://github.com/vaam-apps/openbilling-rs/commit/839934fe64b6a684a6f0902ea23febdce77d0d99))
+
 ## [0.9.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.9.0...v0.9.1) (2026-11-30)
 
 
