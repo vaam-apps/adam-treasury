@@ -113,6 +113,15 @@ cargo run -p openbilling -- serve --config /tmp/openbilling/config.yaml
 `OPENBILLING_TEST_REQUIRE_DB=1` turns the skip into a failure; CI sets it. `docker stop openbilling-pg` removes the
 database.
 
+## API catalogue
+
+The service serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html)
+defines it: a Linkset (`application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"`, arrays as in
+[RFC 9264](https://www.rfc-editor.org/rfc/rfc9264.html)) that lists the API, its documentation and its health endpoint. It needs
+no credential. The `catalog:` block of the configuration file is optional: without it the service lists `/v1` at the origin it
+listens on, and a deployment behind a public host name sets `catalog.baseUrl`. See
+[the reference](docs/reference/api-catalog.md) and [ADR 0015](docs/adr/0015-every-backend-serves-an-api-catalogue.md).
+
 ## Releases
 
 Versions come from the commits ([ADR 0005](docs/adr/0005-release-fixed-versions-image-and-chart.md)): release-please

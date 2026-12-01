@@ -135,8 +135,8 @@ render is CI's (*unverified*: no Helm was available when it was written).
   loopback `http`. An `issuerInternal` that is not `https` or loopback or cluster-local `http`, or that is set with
   `jwksUrl`.
 - `currencies`, `labels` and `lots`: a number, a code or a name twice. A number outside 1 to 32767. An exponent past 6. An empty list. A lot order that does not name each kind once.
-- `openbilling.config`: a key other than `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile` and
-  `telemetry`. A `database` key other than `pool` and `statementTimeoutMs`, since the URLs are files of the Secrets
+- `openbilling.config`: a key other than `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile`, `telemetry` and
+  `catalog`. A `database` key other than `pool` and `statementTimeoutMs`, since the URLs are files of the Secrets
   `openbilling.database` names. A pool value that is not a whole number in its range, or a `minConnections` above
   `maxConnections`. A `payments` key other than `unrecorded`, or a value other than `refuse` and `credit`.
 - `reconcile`: a key other than its five. A span outside its range or not written like `15m`, `2h` or `7d`. A `batch` outside 1 to 1000. A `stop_after` not longer than `pending_after`.

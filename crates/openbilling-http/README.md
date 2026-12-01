@@ -42,6 +42,14 @@ name (`unknown_account: …`) and names the events it refused. The webhook answe
 signature that does not verify, `400` for a body that is not an event, and the class's status otherwise, so the
 provider retries.
 
+## API catalogue
+
+`catalog` serves `GET` and `HEAD /.well-known/api-catalog`: the RFC 9727 catalogue of the APIs this service serves
+([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md), shape in
+[the reference](../../docs/reference/api-catalog.md)). `CatalogSection` is the `catalog:` block of the service's file;
+`Catalog::from_section` checks it and builds the answer once; `Catalog::router()` is the route, which `serve` merges
+beside `router`, outside the bearer check. A broken rule is a `CatalogError` (class `invalid`) naming the key.
+
 ## Currencies and labels by name
 
 The database holds a currency and an account label as a number (ADR 0013). The API speaks ISO 4217 codes and label names,
@@ -112,5 +120,6 @@ A change to the contract that breaks a locked one fails `contract check`; `contr
 |---|---|
 | Unit tests in `src/` (bearer parsing, the default verifier, error classes) | nothing |
 | `tests/api.rs`: the procedure lists are the schema's; health, and readiness following the database; nothing served without an accepted token, on every model and read; every write needs a key; another owner and a producer refused by the policies; the webhook verifies, reads back (a "succeeded" event for a pending payment books nothing, and what the read-back means for the top-up is the ledger's to say) and answers `503` when the ledger is down | nothing: a ledger that is down and a pool to nowhere |
+| `tests/catalog.rs`: the catalogue's document, `Content-Type` with the profile, `Link`, `HEAD`, `304`, `405`, the refusals (an operator path, credentials, a fragment, a query), and that no credential is needed while `/v1` answers `401` | nothing |
 | `tests/otel.rs`: one scripted flow (open, credit, intake, a refused batch, the drain, `getAllowed` twice, a bad token, partitions) exported to a collector in the process: the spans of the routes, procedures and database calls, the metrics by value, a log, and a scan of every byte received for the tokens, owner, account, member, event and credit ids, idempotency keys and amounts the flow sent | `OPENBILLING_TEST_DATABASE_URL` as below |
 | `tests/flow.rs`: open, credit (replayed by the key and by the ledger), a payment credit refused, usage refused to an owner, intake and a refused batch naming its event, the drain, then balance, `allowed`, credits, the statement and the usage series as the owner and the operator; the models owner-scoped, filtered and sorted; a top-up through the vpay stand-in, its webhook crediting once, reconciliation, a pending and a succeeded refund; the operator's settings (a debt limit and a member cap, refused to a producer and for an unknown owner), `getAllowed` under the deployer's policy (each check alone, a lenient policy, the numbers the same, a mode in the request ignored), a price list loaded and replayed and a malformed one refused, raw usage refused before the version, a dimension given twice refused, a raw event rated half to even and its outcome carrying its rating | `OPENBILLING_TEST_DATABASE_URL` (skips without it; fails under `OPENBILLING_TEST_REQUIRE_DB=1`) |

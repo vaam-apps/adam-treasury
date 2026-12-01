@@ -1798,6 +1798,7 @@ name = "openbilling-http"
 version = "0.9.1"
 dependencies = [
  "cratestack-pg",
+ "hex",
  "openbilling-core",
  "openbilling-metrics",
  "openbilling-pg",
@@ -1806,11 +1807,13 @@ dependencies = [
  "openbilling-vpay",
  "serde",
  "serde_json",
+ "sha2 0.11.2",
  "sqlx",
  "thiserror",
  "tokio",
  "tower",
  "tracing",
+ "url",
 ]
 
 [[package]]

@@ -72,6 +72,13 @@
 //!   payment_method_types: [card]              # every intent offers these
 //! telemetry:                  # OpenTelemetry, off without an endpoint; see `Telemetry`
 //!   endpoint: http://collector:4318
+//! catalog:                     # optional (ADR 0015): the public catalogue at /.well-known/api-catalog
+//!   baseUrl: https://billing.example.test  # default http://<listen>, `localhost` for an unspecified address
+//!   apis:                     # default: one entry, /v1, with `status: /readyz` and this repository's API contract
+//!     - anchor: /v1
+//!       title: OpenBilling API v1
+//!       serviceDoc: [{href: "https://docs.example.test/billing", type: text/html}]
+//!       status: [{href: /readyz}]
 //! ```
 //!
 //! The currencies of a top-up are the configured `currencies`: each one's `exponent` says how a payment provider's
@@ -93,6 +100,7 @@ use openbilling_core::{
     LedgerConfig, LotKind, LotOrder, ReconcileSettings, RefuseWhen, RetentionMargin,
     UnrecordedTopUps, WithinKind,
 };
+use openbilling_http::catalog::{ApiSection, Catalog, CatalogSection, LinkSection};
 use openbilling_jwt::{JwtConfig, RoleMap};
 use openbilling_pg::PoolSettings;
 use openbilling_vpay::{
@@ -145,6 +153,8 @@ pub struct Settings {
     pub reconcile_every: Duration,
     /// OpenTelemetry, from `telemetry`; `None` unless an endpoint is set.
     pub otel: Option<openbilling_telemetry::Settings>,
+    /// The public catalogue at `/.well-known/api-catalog`: the file's `catalog`, or one derived from `listen` (ADR 0015).
+    pub catalog: Catalog,
 }
 
 /// The largest configuration file read: it holds a few dozen lines.
@@ -176,6 +186,7 @@ struct File {
     vpay: VpayFile,
     #[serde(default)]
     telemetry: TelemetryFile,
+    catalog: Option<CatalogSection>,
 }
 
 /// An entry of `currencies:`.
@@ -759,7 +770,8 @@ fn parse_file(yaml: &str) -> Result<File> {
              never), `retention` (margin, a number of days written like 90d, and timeout, like 300s or 5m), `payments` \
              (unrecorded, refuse or credit), `reconcile` (pending_after, read_again_after, stop_after, last_read_for and \
              every, spans written like 15m, 2h or 7d, and batch), `vpay` (base_url, token_file, client, token, \
-             webhook_secrets_file, webhook_tolerance_secs and payment_method_types) and `telemetry`"
+             webhook_secrets_file, webhook_tolerance_secs and payment_method_types), `telemetry` and `catalog` (baseUrl, \
+             apis, catalogs and maxAgeSecs)"
         )
     })
 }
@@ -836,6 +848,7 @@ impl Settings {
                 "the configuration file: retention.timeout is from 1s to 1h written like 300s or 5m",
             )?,
         };
+        let catalog = catalog(file.catalog.as_ref(), listen)?;
         let vpay = vpay(&file.vpay, &ledger, read)?;
         // The error names the key and never its value; a headers file is read here and nowhere else.
         let variables = file.telemetry.variables();
@@ -864,7 +877,55 @@ impl Settings {
             reconcile,
             reconcile_every,
             otel,
+            catalog,
         })
+    }
+}
+
+/// Where a client finds the API's documentation when the file names none: this repository's API contract.
+const DEFAULT_DOC: &str =
+    "https://github.com/vaam-apps/openbilling-rs/blob/main/docs/api/README.md";
+
+/// The catalogue the service serves (ADR 0015). The file's `catalog` block is checked whole. Without one, the service
+/// lists its own API at the origin it listens on: `http://<listen>`, with `localhost` for an unspecified address
+/// (`0.0.0.0`, `::`). That origin is right for a developer and wrong behind a public host name, so a deployment sets
+/// `catalog.baseUrl`.
+fn catalog(section: Option<&CatalogSection>, listen: SocketAddr) -> Result<Catalog> {
+    let built = match section {
+        Some(section) => Catalog::from_section(section),
+        None => Catalog::from_section(&default_catalog(listen)),
+    };
+    built.map_err(|errors| {
+        let keys: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        anyhow::anyhow!("the configuration file: {}", keys.join("; "))
+    })
+}
+
+fn default_catalog(listen: SocketAddr) -> CatalogSection {
+    let host = if listen.ip().is_unspecified() {
+        "localhost".to_owned()
+    } else if listen.ip().is_ipv6() {
+        format!("[{}]", listen.ip())
+    } else {
+        listen.ip().to_string()
+    };
+    let link = |href: &str, media_type: Option<&str>| LinkSection {
+        href: href.to_owned(),
+        media_type: media_type.map(str::to_owned),
+        title: None,
+    };
+    CatalogSection {
+        base_url: format!("http://{host}:{}", listen.port()),
+        apis: vec![ApiSection {
+            anchor: "/v1".to_owned(),
+            title: "OpenBilling API v1".to_owned(),
+            service_desc: Vec::new(),
+            service_doc: vec![link(DEFAULT_DOC, Some("text/html"))],
+            status: vec![link("/readyz", None)],
+            service_meta: Vec::new(),
+        }],
+        catalogs: Vec::new(),
+        max_age_secs: None,
     }
 }
 
@@ -1514,6 +1575,64 @@ mod tests {
         ] {
             assert!(db(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_catalogue_defaults_to_the_listen_address_and_the_file_may_set_it() {
+        let default = |listen: &str| {
+            let settings = parse(&format!("{BASE}listen: \"{listen}\"\n")).unwrap();
+            settings.catalog.url().to_owned()
+        };
+        assert_eq!(
+            default("127.0.0.1:9000"),
+            "http://127.0.0.1:9000/.well-known/api-catalog"
+        );
+        assert_eq!(
+            default("0.0.0.0:8080"),
+            "http://localhost:8080/.well-known/api-catalog"
+        );
+        assert_eq!(
+            default("[::]:8080"),
+            "http://localhost:8080/.well-known/api-catalog"
+        );
+        assert_eq!(
+            default("[::1]:8080"),
+            "http://[::1]:8080/.well-known/api-catalog"
+        );
+        let document = |settings: &Settings| -> serde_json::Value {
+            serde_json::from_slice(settings.catalog.body()).unwrap()
+        };
+        let settings = parse(BASE).unwrap();
+        let linkset = document(&settings);
+        assert_eq!(linkset["linkset"][1]["anchor"], "http://127.0.0.1:8080/v1");
+        assert_eq!(
+            linkset["linkset"][1]["status"][0]["href"],
+            "http://127.0.0.1:8080/readyz"
+        );
+        let set = "catalog:\n  baseUrl: https://billing.example.test\n  apis:\n    - anchor: /v1\n      \
+            title: Billing\n      serviceDoc: [{href: /docs}]\n      status: [{href: /readyz}]\n";
+        let settings = parse(&format!("{BASE}{set}")).unwrap();
+        assert_eq!(
+            settings.catalog.url(),
+            "https://billing.example.test/.well-known/api-catalog"
+        );
+    }
+
+    #[test]
+    fn a_bad_catalogue_stops_the_service_naming_the_key_and_never_the_value() {
+        let text = message(parse(&format!(
+            "{BASE}catalog:\n  baseUrl: https://b.example.test\n  apis:\n    - anchor: /v1\n      \
+             title: Billing\n      serviceDoc: [{{href: /docs}}]\n      status: [{{href: /admin/zzz}}]\n"
+        )));
+        assert!(
+            text.contains("catalog.apis[0].status[0].href: names an internal path"),
+            "{text}"
+        );
+        assert!(!text.contains("zzz"), "{text}");
+        let text = message(parse(&format!(
+            "{BASE}catalog:\n  baseUrl: https://b.example.test\n  apiz: []\n"
+        )));
+        assert!(text.contains("configuration file"), "{text}");
     }
 
     #[test]

@@ -16,3 +16,4 @@
 | [0012](0012-only-tokio-sync-no-std-locks.md) | Only `tokio::sync`: no lock, once-cell or channel of `std` anywhere | Accepted (2026-11-29) |
 | [0013](0013-currencies-and-labels-are-numbers-the-file-names-them.md) | Currencies and labels are numbers in the database; the deployer's file names them | Accepted (2026-11-30), the owner's decisions of that day; amends 0002 point 3 |
 | [0014](0014-every-setting-is-a-key-of-one-yaml-file.md) | Every setting is a key of one YAML file, secrets as paths | Accepted (2026-11-30), the owner's decision of that day; amends 0007 and 0010 |
+| [0015](0015-every-backend-serves-an-api-catalogue.md) | The service serves a public API catalogue at `/.well-known/api-catalog` | Accepted (2026-12-01), the owner's decision of that day |

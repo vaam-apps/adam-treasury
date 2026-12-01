@@ -496,6 +496,12 @@ async fn run(settings: Settings) -> Result<()> {
             router(services, store.pool().clone(), BearerAuth::new(RefuseAll))
         }
     };
+    // The public catalogue (ADR 0015): merged beside the API, outside its bearer check.
+    anstream::eprintln!(
+        "{ACCENT}openbilling:{ACCENT:#} the API catalogue is at {}",
+        settings.catalog.url()
+    );
+    let app = app.merge(settings.catalog.router());
 
     let stop = StopSignals::register();
     let drain = tokio::spawn(drain_forever(ledger.clone()));

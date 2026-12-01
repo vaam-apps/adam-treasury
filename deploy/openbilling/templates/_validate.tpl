@@ -159,11 +159,11 @@ The refusals values cannot say. Each names the value to change. Run before the c
   at start. A secret is never in it: a `*_file` key names a file that holds one. */ -}}
   {{- $config := dig "config" dict (.Values.openbilling | default dict) -}}
   {{- if not (kindIs "map" $config) -}}
-    {{- fail "openbilling.config: a map; it holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile` and `telemetry`" -}}
+    {{- fail "openbilling.config: a map; it holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile`, `telemetry` and `catalog`" -}}
   {{- end -}}
   {{- range $key, $_ := $config -}}
-    {{- if not (has $key (list "allowed" "database" "retention" "vpay" "payments" "reconcile" "telemetry")) -}}
-      {{- fail (printf "openbilling.config.%s: not a key the chart leaves to config, which holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile` and `telemetry`; the listen address, the database URLs, the currencies, the labels, the lots and the token verifier are the chart's own values" $key) -}}
+    {{- if not (has $key (list "allowed" "database" "retention" "vpay" "payments" "reconcile" "telemetry" "catalog")) -}}
+      {{- fail (printf "openbilling.config.%s: not a key the chart leaves to config, which holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile`, `telemetry` and `catalog`; the listen address, the database URLs, the currencies, the labels, the lots and the token verifier are the chart's own values" $key) -}}
     {{- end -}}
   {{- end -}}
   {{- $allowed := dig "allowed" dict $config -}}
