@@ -21,8 +21,8 @@ authentication, built from an optional `catalog:` block of its YAML file.
    other catalogues. Without it the service lists `/v1` at `http://<listen>`, with `localhost` for an unspecified
    address. A deployment behind a public host name sets `baseUrl`.
 5. **The load check refuses** a link with a path segment named `admin`, `internal`, `metrics`, `debug`, `pprof` or
-   `actuator`, a link with credentials or a fragment, and an anchor with a query. A refusal names the key and never
-   the value, and its class is `invalid`.
+   `actuator`. It also refuses a link with credentials or a fragment, and an anchor with a query. A refusal names the
+   key and never the value, and its class is `invalid`.
 
 ## Options
 
@@ -36,7 +36,7 @@ authentication, built from an optional `catalog:` block of its YAML file.
 ## Consequences
 
 - A client finds the API, its documentation and its health endpoint from the origin.
-- The default origin follows the bind address. It is right on a developer's machine and wrong behind a public host
+- The default origin follows the bind address. It is right on a developer's machine. It is wrong behind a public host
   name, so the chart's `config.catalog.baseUrl` is the one value a public deployment sets.
 - The route is outside the API's request span and histogram: the catalogue adds no metric series.
 

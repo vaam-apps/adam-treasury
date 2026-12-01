@@ -46,8 +46,8 @@ provider retries.
 
 `catalog` serves `GET` and `HEAD /.well-known/api-catalog`: the RFC 9727 catalogue of the APIs this service serves
 ([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md), shape in
-[the reference](../../docs/reference/api-catalog.md)). `CatalogSection` is the `catalog:` block of the service's file;
-`Catalog::from_section` checks it and builds the answer once; `Catalog::router()` is the route, which `serve` merges
+[the reference](../../docs/reference/api-catalog.md)). `CatalogSection` is the `catalog:` block of the service's file.
+`Catalog::from_section` checks it and builds the answer once. `Catalog::router()` is the route, which `serve` merges
 beside `router`, outside the bearer check. A broken rule is a `CatalogError` (class `invalid`) naming the key.
 
 ## Currencies and labels by name
