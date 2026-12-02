@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.10.0...v0.11.0) (2026-12-02)
+
+
+### Features
+
+* **http:** serve the API catalogue with cratestack-catalog on CrateStack 0.21.1 ([#69](https://github.com/vaam-apps/openbilling-rs/issues/69)) ([4733972](https://github.com/vaam-apps/openbilling-rs/commit/4733972adb78da5fb9f166f386640ac00fff5a74))
+
 ## [0.10.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.9.1...v0.10.0) (2026-12-01)
 
 
