@@ -221,7 +221,7 @@ jobs:
       # container runtime: fetch.py reads the registry and checks every layer's sha256 (on a cache miss).
       # Cached by the pins, as observability.yml does: on a hit fetch.py reads no registry (it re-hashes the file against
       # the digest recorded beside it), so a Docker Hub outage does not fail this job.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/prometheus
           key: promtool-${{ hashFiles('tools/observability/versions.env') }}
