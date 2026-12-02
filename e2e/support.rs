@@ -26,6 +26,11 @@ static SLOTS: Semaphore = Semaphore::const_new(4);
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+/// One of the [`SLOTS`], for a scenario that starts its own service outside a [`Deployment`].
+pub async fn slot() -> SemaphorePermit<'static> {
+    SLOTS.acquire().await.unwrap()
+}
+
 /// The database server, or `None` to skip: agent guide, rule 10.
 pub fn database_url() -> Option<String> {
     match std::env::var("OPENBILLING_TEST_DATABASE_URL") {
@@ -132,6 +137,12 @@ impl Service {
         Self::spawn(database_url, &trust, extra).await
     }
 
+    /// Starts `openbilling serve` in the headers mode (ADR 0016): no token is verified, and the person comes from the
+    /// default headers, `x-account-id` and `x-edge-sub`.
+    pub async fn start_trusting_headers(database_url: &str, extra: &Extra) -> Self {
+        Self::spawn(database_url, "auth:\n  mode: headers\n", extra).await
+    }
+
     /// Starts `openbilling serve` with no issuer configured.
     pub async fn start_without_issuer(database_url: &str) -> Self {
         Self::spawn(database_url, "", &Extra::default()).await
@@ -230,7 +241,7 @@ impl Drop for Service {
     }
 }
 
-fn client() -> reqwest::Client {
+pub fn client() -> reqwest::Client {
     // reqwest is built without a crypto provider of its own; rustls uses ring.
     let _ = rustls::crypto::ring::default_provider().install_default();
     reqwest::Client::builder()
@@ -595,7 +606,7 @@ impl Deployment {
     }
 }
 
-async fn send(request: reqwest::RequestBuilder) -> Answer {
+pub async fn send(request: reqwest::RequestBuilder) -> Answer {
     let response = request.send().await.unwrap();
     let status = response.status().as_u16();
     let headers = response.headers().clone();

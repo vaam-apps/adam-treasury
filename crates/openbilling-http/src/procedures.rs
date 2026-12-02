@@ -10,9 +10,9 @@ use std::sync::Arc;
 use cratestack::{BigInt, CratestackContext, CratestackError};
 use openbilling_core::{
     AccountId, AccountLabel, AllowedPolicy, Amount, CreditId, CreditSource, CreditTarget, Credited,
-    CurrencyCode, IdempotencyKey, LabelNumber, LedgerConfig, MemberId, NewAccount, OwnerId,
-    PaymentProvider, PaymentRequest, PaymentTarget, PriceBook, Resolution, ReturnUrls, Settled,
-    TopUp, TopUpLedger, settle_payment, settle_refund,
+    CurrencyCode, CurrencyNumber, IdempotencyKey, LabelNumber, LedgerConfig, MemberId, NewAccount,
+    OwnerId, PaymentProvider, PaymentRequest, PaymentTarget, PriceBook, Resolution, ReturnUrls,
+    Settled, TopUp, TopUpLedger, settle_payment, settle_refund,
 };
 use openbilling_core::{LedgerError, Refusal, Rule};
 
@@ -76,6 +76,22 @@ impl<L, P> Services<L, P> {
     /// What the SQL reads take as their `config` argument.
     fn config_json(&self) -> String {
         self.config.to_json()
+    }
+
+    /// The ISO code of a currency given as the text of its number.
+    fn currency_name(&self, number: &str) -> Result<String, CratestackError> {
+        number
+            .parse::<i16>()
+            .ok()
+            .and_then(CurrencyNumber::from_smallint)
+            .and_then(|number| self.config.currency_code(number))
+            .map(|code| code.as_str().to_owned())
+            .ok_or_else(|| {
+                crate::errors::of_class(
+                    openbilling_core::ErrorClass::Internal,
+                    "a currency number the configuration does not list".to_owned(),
+                )
+            })
     }
 
     /// The name of a label given as the text of its number.
@@ -185,15 +201,33 @@ where
         _authorized: procedures::get_allowed::Authorized,
     ) -> Result<procedures::get_allowed::Output, CratestackError> {
         let policy = self.0.allowed;
-        let args = queries::allowed_row::Args {
+        let given = args.args.currency;
+        let query = queries::allowed_row::Args {
             owner: args.args.owner,
-            currency: self.0.currency_text(&args.args.currency),
+            // The empty string: the ledger chooses the currency (ADR 0017).
+            currency: given
+                .as_deref()
+                .map_or_else(String::new, |code| self.0.currency_text(code)),
             member: args.args.member,
             debtLimitMode: policy.debt_limit.as_str().to_owned(),
             balanceMode: policy.balance.as_str().to_owned(),
             memberCapMode: policy.member_cap.as_str().to_owned(),
+            config: self.0.config_json(),
         };
-        let row = db.queries().allowed_row(&args, ctx).await?;
+        let mut row = db.queries().allowed_row(&query, ctx).await?;
+        row.currency = match given {
+            // As given, whether or not the configuration lists it, as the answer always was for a given currency.
+            Some(code) => Some(code),
+            // Chosen: the owner has an account, so the number is listed; with none, nothing was chosen.
+            None => match row.currency.as_deref() {
+                Some(number) => Some(self.0.currency_name(number)?),
+                None => {
+                    return Err(ledger(&LedgerError::Refused(Refusal::new(
+                        Rule::UnknownAccount,
+                    ))));
+                }
+            },
+        };
         verdict(row.allowed, row.refused.as_deref(), policy);
         Ok(row)
     }

@@ -100,7 +100,7 @@
       ],
       "requires_principal": true,
       "unanalysed": [],
-      "contract_digest": "93ce51ec241f6a873d6513f90b2621c8f51452b7c23c505127bce406e098a2c8"
+      "contract_digest": "20c76b101886e74689f8fabd84c3a9731b96459ef249d9c3f93ff122daa326c5"
     },
     {
       "key": "POST /$procs/getBalance",
@@ -241,7 +241,7 @@
       ],
       "requires_principal": true,
       "unanalysed": [],
-      "contract_digest": "5a5ca7895853d230d1f5e7c3dd069cbda6c4109786253167d9954235dcfbea1a"
+      "contract_digest": "d8bd500e1a508d16094fc9e5a916831d10389a7b6fb853cc8b2b25111c794b9c"
     },
     {
       "key": "POST /$procs/recordUsage",

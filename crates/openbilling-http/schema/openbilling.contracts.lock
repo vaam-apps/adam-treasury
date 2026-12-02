@@ -589,6 +589,220 @@
       "transport": "rest",
       "verb": "get"
     },
+    "20c76b101886e74689f8fabd84c3a9731b96459ef249d9c3f93ff122daa326c5": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "member",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AllowedInput"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "accountId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "allowed",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "availableMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "balanceMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "debtLimitMicros",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "debtMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberCapMicros",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberRemainingMicros",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberSpentMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pastLimit",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "refused",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AllowedRow"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/getAllowed",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "AllowedInput"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "getAllowed",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "AllowedRow"
+        }
+      },
+      "transport": "rest",
+      "verb": "query"
+    },
     "25771176cccabd5bea211c41d5df76c07744d85ed30cbb36e9cd86058c8d776a": {
       "closure": {
         "enums": [
@@ -4017,6 +4231,246 @@
       "transport": "rest",
       "verb": "mutation"
     },
+    "d8bd500e1a508d16094fc9e5a916831d10389a7b6fb853cc8b2b25111c794b9c": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "key",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "value",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "DimensionInput"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "answer",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "eventId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "EventAnswer"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "accepted",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "answers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EventAnswer"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "replayed",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "IntakeResult"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "events",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RawUsageEventInput"
+                }
+              }
+            ],
+            "name": "RawUsageBatch"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "dimensions",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DimensionInput"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "eventId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "member",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "meter",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "occurredAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DateTime"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "quantity",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              }
+            ],
+            "name": "RawUsageEventInput"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/recordRawUsage",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "RawUsageBatch"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "recordRawUsage",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "IntakeResult"
+        }
+      },
+      "transport": "rest",
+      "verb": "mutation"
+    },
     "fa494cbc5451e82fb9f9f63272b84c31d8dd39c1b342e4726b1dd89816db42f7": {
       "closure": {
         "enums": [],
@@ -4414,6 +4868,35 @@
         "POST /$procs/reconcilePayment": "fa494cbc5451e82fb9f9f63272b84c31d8dd39c1b342e4726b1dd89816db42f7",
         "POST /$procs/reconcileRefund": "a13abe1675434d57d4e63232e493a29876334b50fe985e90ecb069e6c7a6973a",
         "POST /$procs/recordRawUsage": "5a5ca7895853d230d1f5e7c3dd069cbda6c4109786253167d9954235dcfbea1a",
+        "POST /$procs/recordUsage": "02bb5d84c66a32f30cc472a50b6a942cbde5b12c074fc71986d3441caf996e40",
+        "POST /$procs/resolveTopUp": "83928ae00f699ee59a5727ee31c628d126ec5114ce81ed8944587663fe413fd3",
+        "POST /$procs/setDebtLimit": "ce52473d48e835ecb95b6b87230311fbd886f49461f5f09d270c799998901666",
+        "POST /$procs/setMemberCap": "6d53a5ba7a668d1fccb3a09d6620274f5c2a9677024d43bf19994570bd2af590",
+        "POST /$procs/startTopUp": "0634f0385fa6084c534183a32bdeb4aec64890c145244254044435797c920de2"
+      }
+    },
+    {
+      "client_contract": "28ac85692640eeeda6b6aa2a948f3a8d239f7115775b53a393525ec30eb0cb37",
+      "locked_at": "2026-12-02",
+      "note": "getAllowed and recordRawUsage may leave the currency out (ADR 0017)",
+      "ops": {
+        "GET /accounts": "bb579d8189bd2146d352887cc8f40549df5e2970aaae71067bbbd37cc505b8ee",
+        "GET /accounts/{id}": "b5acca7c50a203dada5284b8a5c9a83eaa405af998bc521d64be1d98ed0bbbfa",
+        "GET /lots": "25771176cccabd5bea211c41d5df76c07744d85ed30cbb36e9cd86058c8d776a",
+        "GET /lots/{id}": "0a3d073e6279db0fc3da8c6ad1c58fd333632851d36b35612c608c80574f5caa",
+        "GET /usage_outcomes": "90e29abaa7467468fe25a70d9734cb70809e86b28846b1a0f3145e75f87e90e1",
+        "GET /usage_outcomes/{id}": "4dba030c4e4b77a04b9975f6a22b5d6a33cbb09f198ee7ab3bc2eb538ac994ca",
+        "POST /$procs/getAllowed": "20c76b101886e74689f8fabd84c3a9731b96459ef249d9c3f93ff122daa326c5",
+        "POST /$procs/getBalance": "37be8392b8a2578c288d7753d2ef611e664e403588691c45996589e1e9a99bc1",
+        "POST /$procs/getStatement": "ab7ddfa4409db771a92107e0be2c9d317f926e28f9a659e01558fec27ec81622",
+        "POST /$procs/getUsageSeries": "bcd0a49de7d74d82a607f3ff6ec06dc398da18a6938d584ce3cd447a99867f94",
+        "POST /$procs/grantCredit": "cb9b5018195c451c2a1be264ac2b870dbbb938dd2eeba62ca74c7d11d8feb49f",
+        "POST /$procs/listCredits": "5c4ddfaf28017049b8972a6fc1c42f1214b40d7a47935c43469f2a6a3ed51601",
+        "POST /$procs/loadPriceList": "7a2017ea53a65b710b03da9bcc56827bafe33c63b1992737a12df35469a9519d",
+        "POST /$procs/openAccount": "bf3c0d6c6464bd734b701cce21bebe3b75cc974be6f3822d03faf479f60dd862",
+        "POST /$procs/reconcilePayment": "fa494cbc5451e82fb9f9f63272b84c31d8dd39c1b342e4726b1dd89816db42f7",
+        "POST /$procs/reconcileRefund": "a13abe1675434d57d4e63232e493a29876334b50fe985e90ecb069e6c7a6973a",
+        "POST /$procs/recordRawUsage": "d8bd500e1a508d16094fc9e5a916831d10389a7b6fb853cc8b2b25111c794b9c",
         "POST /$procs/recordUsage": "02bb5d84c66a32f30cc472a50b6a942cbde5b12c074fc71986d3441caf996e40",
         "POST /$procs/resolveTopUp": "83928ae00f699ee59a5727ee31c628d126ec5114ce81ed8944587663fe413fd3",
         "POST /$procs/setDebtLimit": "ce52473d48e835ecb95b6b87230311fbd886f49461f5f09d270c799998901666",

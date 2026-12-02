@@ -1,4 +1,4 @@
-//! The facade: base URL, bearer token, idempotency keys, [`Error`].
+//! The facade: base URL, bearer token, headers every call sends, idempotency keys, [`Error`].
 
 use std::fmt;
 use std::sync::Arc;
@@ -46,13 +46,20 @@ impl IdempotencyKey {
     }
 }
 
-/// The token, in a `tokio::sync::watch` channel with no receiver, used as a cell, so [`Client::set_token`] works on a
-/// shared client with no lock of `std`'s. Its `Debug` says nothing of it.
-struct Token(watch::Sender<Option<String>>);
+/// The token and the extra headers, each in a `tokio::sync::watch` channel with no receiver, used as a cell, so
+/// [`Client::set_token`] and [`Client::set_header`] work on a shared client with no lock of `std`'s. Its `Debug` says
+/// nothing of either.
+struct Token {
+    token: watch::Sender<Option<String>>,
+    headers: watch::Sender<Vec<(String, String)>>,
+}
 
 impl Default for Token {
     fn default() -> Self {
-        Self(watch::Sender::new(None))
+        Self {
+            token: watch::Sender::new(None),
+            headers: watch::Sender::new(Vec::new()),
+        }
     }
 }
 
@@ -68,14 +75,24 @@ impl RequestAuthorizer for Token {
         &self,
         _request: &AuthorizationRequest,
     ) -> Result<Vec<(String, String)>, ClientError> {
-        let token = self.0.borrow().clone();
-        Ok(token
-            .map(|t| vec![("authorization".to_owned(), format!("Bearer {t}"))])
-            .unwrap_or_default())
+        let mut headers = self.headers.borrow().clone();
+        if let Some(token) = self.token.borrow().clone() {
+            headers.push(("authorization".to_owned(), format!("Bearer {token}")));
+        }
+        Ok(headers)
     }
 }
 
-/// A client of the openbilling API. Cheap to clone; clones share the token.
+/// Headers the client sets itself: [`Client::set_header`] refuses them.
+const RESERVED_HEADERS: [&str; 5] = [
+    "authorization",
+    "idempotency-key",
+    "content-type",
+    "content-length",
+    "host",
+];
+
+/// A client of the openbilling API. Cheap to clone; clones share the token and the headers.
 #[derive(Clone)]
 pub struct Client {
     raw: Generated<JsonCodec>,
@@ -116,12 +133,49 @@ impl Client {
     /// Sets the bearer token every later call sends, replacing the last. A token is a JWT the service's issuer
     /// signed, for the service's audience; refreshing one is the caller's, by calling this again.
     pub fn set_token(&self, token: impl Into<String>) {
-        self.token.0.send_replace(Some(token.into()));
+        self.token.token.send_replace(Some(token.into()));
     }
 
     /// Stops sending a token.
     pub fn clear_token(&self) {
-        self.token.0.send_replace(None);
+        self.token.token.send_replace(None);
+    }
+
+    /// Sends the header `name` with `value` on every later call, replacing an earlier value of it. For a service run
+    /// in its headers mode (`auth.mode: headers`), this forwards the person a call is for, such as
+    /// `x-account-id` (the owner) and `x-edge-sub` (the subject), and no token is needed.
+    ///
+    /// # Errors
+    /// [`Error::Header`] for a name that is not a lower-case header name or that the client sets itself
+    /// (`authorization`, `idempotency-key`, `content-type`, `content-length`, `host`), or for a value that is not 1 to
+    /// 255 visible ASCII characters.
+    pub fn set_header(&self, name: &str, value: impl Into<String>) -> Result<(), Error> {
+        let token_char =
+            |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"!#$%&'*+-.^_`|~".contains(&b);
+        if name.is_empty() || !name.bytes().all(token_char) {
+            return Err(Error::Header("a name is a lower-case header name"));
+        }
+        if RESERVED_HEADERS.contains(&name) {
+            return Err(Error::Header("a header the client sets itself"));
+        }
+        let value = value.into();
+        if value.is_empty() || value.len() > 255 || !value.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(Error::Header(
+                "a value is 1 to 255 visible ASCII characters",
+            ));
+        }
+        self.token.headers.send_modify(|headers| {
+            headers.retain(|(n, _)| n != name);
+            headers.push((name.to_owned(), value));
+        });
+        Ok(())
+    }
+
+    /// Stops sending the header `name`.
+    pub fn remove_header(&self, name: &str) {
+        self.token
+            .headers
+            .send_modify(|headers| headers.retain(|(n, _)| n != name));
     }
 
     /// The generated client, for the models (`accounts`, `lots`, `usage_outcomes`: list and get) and for anything the

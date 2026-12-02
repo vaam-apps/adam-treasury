@@ -106,8 +106,9 @@ pub struct RawEvent {
     pub id: EventId,
     /// The owner whose accounts pay for it.
     pub owner: OwnerId,
-    /// The currency it is rated and paid in.
-    pub currency: CurrencyCode,
+    /// The currency it is rated and paid in. `None`: the ledger chooses it when it takes the event in, by the rule
+    /// `getAllowed` answers with (ADR 0017), and keeps it.
+    pub currency: Option<CurrencyCode>,
     /// The member who caused it.
     pub member: MemberId,
     /// What it measured.
@@ -209,7 +210,8 @@ pub trait PriceBook: LedgerStore {
         &self,
     ) -> impl Future<Output = Result<Vec<PriceVersionView>, LedgerError>> + Send;
 
-    /// What `event` costs: the amount and the version that prices it. Writes nothing.
+    /// What `event` costs: the amount and the version that prices it, in its currency or, when it names none, the
+    /// currency the ledger would choose for its owner now (ADR 0017). Writes nothing.
     fn rate(&self, event: &RawEvent) -> impl Future<Output = Result<Rated, LedgerError>> + Send;
 
     /// Rates a batch of raw events and takes it into the queue, all or nothing, as

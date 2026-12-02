@@ -17,3 +17,5 @@
 | [0013](0013-currencies-and-labels-are-numbers-the-file-names-them.md) | Currencies and labels are numbers in the database; the deployer's file names them | Accepted (2026-11-30), the owner's decisions of that day; amends 0002 point 3 |
 | [0014](0014-every-setting-is-a-key-of-one-yaml-file.md) | Every setting is a key of one YAML file, secrets as paths | Accepted (2026-11-30), the owner's decision of that day; amends 0007 and 0010 |
 | [0015](0015-every-backend-serves-an-api-catalogue.md) | The service serves a public API catalogue at `/.well-known/api-catalog` | Accepted (2026-12-01), the owner's decision of that day |
+| [0016](0016-an-auth-mode-that-trusts-headers.md) | An auth mode that trusts headers: no token, the network decides who calls, the person comes from two headers | Accepted (2026-12-02), the owner's decision of that day |
+| [0017](0017-the-ledger-chooses-the-currency-a-caller-leaves-out.md) | The ledger chooses the currency a caller leaves out, by one rule for the check and the charge | Accepted (2026-12-02), the owner's decision of that day; amends 0002 points 12 and 14 |

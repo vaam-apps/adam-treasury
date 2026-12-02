@@ -158,6 +158,8 @@ type AllowedRow {
   memberSpentMicros     BigInt
   memberCapMicros       BigInt?
   memberRemainingMicros BigInt?
+  currency              String?
+  accountId             String?
 }
 
 // May the member spend for the owner in the currency now? The rule is the ledger's read `ob_allowed`, which compares
@@ -167,13 +169,23 @@ type AllowedRow {
 // are facts whatever the policy: `balanceMicros` (credit less debt), `availableMicros`, `debtMicros`,
 // `debtLimitMicros`, `pastLimit` (debt > limit), `memberSpentMicros`, `memberCapMicros`, `memberRemainingMicros`. A
 // caller with a rule of its own reads them and ignores `allowed` and `refused` (the owner's decision of 2026-11-27).
-query allowedRow(owner: String, currency: String, member: String, debtLimitMode: String, balanceMode: String, memberCapMode: String): AllowedRow
+//
+// `currency` is the currency's number, or the empty string when the caller gave none: the ledger then chooses it
+// (`ob_spend_account`, ADR 0017): the first currency, in the configuration's order, where the owner's drawable credit
+// is greater than its debt, else the first where it has an account. The answer's `currency` is the one checked, and
+// `accountId` the account the draw would start from (null when the owner has no account in it). `config` is the
+// configuration the choice reads; the procedure passes it.
+query allowedRow(owner: String, currency: String, member: String, debtLimitMode: String, balanceMode: String, memberCapMode: String, config: String): AllowedRow
   @@sql("""
     SELECT a.o_refused IS NULL AS "allowed", a.o_refused AS "refused", a.o_balance AS "balanceMicros",
            a.o_available AS "availableMicros", a.o_debt AS "debtMicros", a.o_debt_limit AS "debtLimitMicros",
            a.o_past_limit AS "pastLimit", a.o_member_spent AS "memberSpentMicros",
-           a.o_member_cap AS "memberCapMicros", a.o_member_remaining AS "memberRemainingMicros"
-    FROM ob_allowed($1, $2::smallint, $3, ob_micros(now()), $4, $5, $6) a
+           a.o_member_cap AS "memberCapMicros", a.o_member_remaining AS "memberRemainingMicros",
+           k.currency::text AS "currency", s.o_account_id AS "accountId"
+    FROM (SELECT coalesce(NULLIF($2, '')::smallint,
+                          (SELECT c.o_currency FROM ob_spend_account($1, NULL, ob_micros(now()), $7::jsonb) c)) AS currency) k
+    CROSS JOIN LATERAL ob_allowed($1, k.currency, $3, ob_micros(now()), $4, $5, $6) a
+    LEFT JOIN LATERAL ob_spend_account($1, k.currency, ob_micros(now()), $7::jsonb) s ON true
   """)
   @allow(owner == auth().sub || hasRole("operator") || hasRole("producer"))
 
@@ -272,10 +284,11 @@ type OwnerCurrency {
   currency String @length(min: 1, max: 16)
 }
 
+// `currency` may be left out: the ledger then chooses it (ADR 0017), and the answer names it.
 type AllowedInput {
-  owner    String @length(min: 1, max: 255)
-  currency String @length(min: 1, max: 16)
-  member   String @length(min: 1, max: 128)
+  owner    String  @length(min: 1, max: 255)
+  currency String? @length(min: 1, max: 16)
+  member   String  @length(min: 1, max: 128)
 }
 
 type StatementInput {
@@ -384,11 +397,13 @@ type DimensionInput {
   value String @length(min: 1, max: 128)
 }
 
+// `currency` may be left out: the ledger then chooses it when it takes the event in, by the rule `getAllowed` answers
+// with (ADR 0017), and charges it there. A meter with no price in that currency is refused, never charged zero.
 type RawUsageEventInput {
   eventId    String           @length(min: 1, max: 128)
   owner      String           @length(min: 1, max: 255)
   member     String           @length(min: 1, max: 128)
-  currency   String           @length(min: 1, max: 16)
+  currency   String?          @length(min: 1, max: 16)
   meter      String           @length(min: 1, max: 64)
   quantity   BigInt
   dimensions DimensionInput[]

@@ -1,6 +1,6 @@
 # 0002. An owner holds several accounts
 
-Status: **Accepted** (2026-11-27), the owner's decisions of that day
+Status: **Accepted** (2026-11-27), the owner's decisions of that day; amended 2026-12-02 (ADR 0017): the ledger chooses a currency a caller leaves out
 
 ## Summary
 
@@ -80,6 +80,12 @@ holds both the data and the rules that keep it right, and a second implementatio
     then, for a kind configured *soonest expiry first*, by expiry with no expiry last, then oldest first. The example
     configuration: labels `promo` then `main`; lots `allowance`, then `promotion` by expiry, then `adjustment` and
     `payment` oldest first.
+
+    *Amended 2026-12-02 (ADR 0017), the owner's decision.* When `getAllowed` or raw usage leaves the currency out, the
+    ledger chooses it. It takes the first currency, in the file's order, where the owner's drawable credit is greater
+    than its debt. Else it takes the first currency where the owner has an account. The draw inside that currency is
+    the one above.
+
 13. **What finds no credit is debt**, unless it would pass the owner's debt limit in the currency, or the largest
     amount: then the event is refused `limit` and moves nothing. *Amended 2026-11-27, the owner's decision "Always
     book as debt" (ADR 0001, amended, E1 to E3): what finds no credit is debt whatever the limit; only a debt past

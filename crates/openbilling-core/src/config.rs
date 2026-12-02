@@ -364,10 +364,11 @@ impl LedgerConfig {
     }
 
     /// The configuration as one JSON document, the argument the ledger's SQL functions take (`p_config jsonb`; ADR 0013):
-    /// the currency numbers and their codes, the label numbers in draw order, and the lot kinds in draw order.
+    /// the currency numbers and their codes, the currency numbers in the file's order (the order a spend with no
+    /// currency tries them in, ADR 0017), the label numbers in draw order, and the lot kinds in draw order.
     ///
     /// ```json
-    /// {"currencies":{"1":"EUR","2":"USD"},"labels":[2,1],"lots":[{"kind":"allowance","soonest":true}]}
+    /// {"currencies":{"1":"EUR","2":"USD"},"currency_order":[1,2],"labels":[2,1],"lots":[{"kind":"allowance","soonest":true}]}
     /// ```
     ///
     /// Every piece is a number, a code of capital letters and digits, a lowercase kind or a boolean, so none needs
@@ -378,6 +379,11 @@ impl LedgerConfig {
             .currencies
             .iter()
             .map(|e| format!("\"{}\":\"{}\"", e.number, e.code.as_str()))
+            .collect();
+        let order: Vec<String> = self
+            .currencies
+            .iter()
+            .map(|e| e.number.to_string())
             .collect();
         let labels: Vec<String> = self.labels.iter().map(|e| e.number.to_string()).collect();
         let lots: Vec<String> = self
@@ -393,8 +399,9 @@ impl LedgerConfig {
             })
             .collect();
         format!(
-            "{{\"currencies\":{{{}}},\"labels\":[{}],\"lots\":[{}]}}",
+            "{{\"currencies\":{{{}}},\"currency_order\":[{}],\"labels\":[{}],\"lots\":[{}]}}",
             currencies.join(","),
+            order.join(","),
             labels.join(","),
             lots.join(",")
         )
@@ -598,7 +605,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             config.to_json(),
-            "{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[\
+            "{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"currency_order\":[1,2],\"labels\":[2,1],\"lots\":[\
              {\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},\
              {\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}"
         );

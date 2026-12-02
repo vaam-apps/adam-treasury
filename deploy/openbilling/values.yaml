@@ -48,6 +48,16 @@ openbilling:
   # default, and then every /v1 call answers 401 (`RefuseAll`): nothing is ever open by default. Set `issuer` and
   # `audience` together, or neither; the other three need both. None of them is a secret.
   auth:
+    # -- `token` (empty is token): every /v1 call needs a bearer token of `issuer`. `headers` (ADR 0016): no token is
+    # verified, every caller that reaches the pod is trusted, and the person a call is for comes from `ownerHeader` and
+    # `subjectHeader`. Use `headers` only where the NetworkPolicy below (or mTLS) admits nothing but trusted services;
+    # it takes no issuer key. `auth.mode`.
+    mode: ""
+    # -- The headers mode's owner header; empty is `x-account-id`. `auth.owner_header`.
+    ownerHeader: ""
+    # -- The headers mode's subject header (the member, and who resolves a top-up); empty is `x-edge-sub`.
+    # `auth.subject_header`.
+    subjectHeader: ""
     # -- The issuer, exactly as tokens name it in `iss`; its keys are found through its discovery document
     # (`<issuer>/.well-known/openid-configuration`). `https`, or `http` to a loopback address. `auth.issuer`.
     issuer: ""

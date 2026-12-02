@@ -1,0 +1,9 @@
+# The headers mode (ADR 0016): no token is verified; the person comes from the two headers, renamed here.
+openbilling:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+  auth:
+    mode: headers
+    ownerHeader: x-tenant-id
+    subjectHeader: x-user-sub

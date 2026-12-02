@@ -67,6 +67,9 @@ minutes.
 | `loading_the_same_list_twice_is_a_no_op` | The same content, however written, is one version; another price or time is another |
 | `a_version_is_never_back_dated` | Not before now, not at or before an event already rated, not at another version's instant |
 | `the_payload_of_a_raw_event_is_its_meter_quantity_and_dimensions` | Another quantity, meter or dimension, or a priced event with the same id and day, is a conflict; priced and raw events in one ledger |
+| `a_raw_event_with_no_currency_is_charged_where_the_owner_has_money` | ADR 0017: with money in USD only, the USD account pays at the USD price; one currency with nothing in it, its debt; two empty currencies, the first listed, as debt; a copy of an event keeps its first currency after the balances move; a new one goes to the first currency listed once it has money; `rate` with no currency rates as the intake charges |
+| `a_currency_in_debt_is_passed_over_for_one_with_money` | Debt in EUR and money in USD: USD pays; once USD is in debt too, the first currency listed is charged |
+| `a_chosen_currency_with_no_price_is_refused_never_charged_zero` | A model with no price in the chosen currency is refused naming the event, nothing taken in; the same event with its currency given is charged there; an owner with no account is `unknown_account` |
 
 `fixtures` holds the helpers the cases share, and `price_cases` the price book's (`example_list`, `raw`); a store's
 own tests may use them too.

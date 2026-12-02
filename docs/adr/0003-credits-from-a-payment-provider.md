@@ -200,6 +200,8 @@ this record says about it was read in vpay's source at `8b56831` and in its skil
     `TokenVerifier` port; no token, or one it refuses, is a `401` before anything runs. The service ships with
     `RefuseAll`, so until a real verifier is wired every `/v1` call is a `401`. It binds to `127.0.0.1` by default.
     *Amended 2026-11-27 (D1 to D6): the JWT verifier is built; `RefuseAll` stays the default when no issuer is set.*
+    *Amended 2026-12-02 (ADR 0016), the owner's decision: a second mode, `auth.mode: headers`, verifies no token. The
+    network decides who may call, and the person comes from two request headers. The token mode stays the default.*
 17. **Every write carries an `Idempotency-Key`**: a mutation without one is a `400`. CrateStack's idempotency layer
     answers a replay with the first answer for 24 hours. The operation's own once-only id is in its arguments too
     (the account id, the credit id, each event's id, the top-up key), so a replay after that window is still the
