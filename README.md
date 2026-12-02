@@ -87,8 +87,8 @@ Legend: ✅ built and tested in CI · ⚠️ built, but partial or not yet prove
 ## Build and test
 
 You need Rust 1.98 or later and, for the database tests, PostgreSQL 19 or later (the minimum; older versions are
-not supported). 1.98 is the MSRV because CrateStack 0.20.6 declares `rust-version = "1.98.0"` (sqlx 0.9 alone would
-allow 1.94); CI's MSRV job holds it. The CrateStack CLI (`npm install --global @cratestack/cli@0.20.6`) checks the
+not supported). 1.98 is the MSRV because CrateStack 0.21.1 declares `rust-version = "1.98.0"` (sqlx 0.9 alone would
+allow 1.94); CI's MSRV job holds it. The CrateStack CLI (`npm install --global @cratestack/cli@0.21.1`) checks the
 API's schema and contract; see [`crates/openbilling-http`](crates/openbilling-http/README.md).
 
 ```sh

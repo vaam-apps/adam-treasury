@@ -14,14 +14,11 @@ cratestack.workspace = true
 openbilling-core.workspace = true
 openbilling-metrics.workspace = true
 
-hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
-url.workspace = true
 
 [dev-dependencies]
 openbilling-pg.workspace = true

@@ -1,4 +1,4 @@
-// The external API of openbilling-rs (ADR 0003), served by CrateStack 0.20.6 over REST.
+// The external API of openbilling-rs (ADR 0003), served by CrateStack 0.21.1 over REST.
 //
 // Reads: models mapped onto the ledger's own tables, queried on demand (filters, fields, sort, paging), and
 // `query` blocks of plain SQL for the reads that are not one table, each served by a read procedure. Writes:

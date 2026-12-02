@@ -95,12 +95,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use cratestack::catalog::{ApiSection, Catalog, CatalogSection, LinkSection};
 use openbilling_core::{
     AllowedPolicy, CurrencyCode, CurrencyEntry, CurrencyNumber, LabelEntry, LabelNumber,
     LedgerConfig, LotKind, LotOrder, ReconcileSettings, RefuseWhen, RetentionMargin,
     UnrecordedTopUps, WithinKind,
 };
-use openbilling_http::catalog::{ApiSection, Catalog, CatalogSection, LinkSection};
 use openbilling_jwt::{JwtConfig, RoleMap};
 use openbilling_pg::PoolSettings;
 use openbilling_vpay::{
@@ -896,6 +896,7 @@ fn catalog(section: Option<&CatalogSection>, listen: SocketAddr) -> Result<Catal
         None => Catalog::from_section(&default_catalog(listen)),
     };
     built.map_err(|errors| {
+        // Each refusal names a key and a rule, never the value (`CatalogError`).
         let keys: Vec<String> = errors.iter().map(ToString::to_string).collect();
         anyhow::anyhow!("the configuration file: {}", keys.join("; "))
     })

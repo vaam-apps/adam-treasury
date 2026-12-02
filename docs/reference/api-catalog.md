@@ -1,6 +1,6 @@
 # API catalogue reference
 
-The service serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the API, its documentation and its health endpoint from the origin alone. The decision record is [ADR 0015](../adr/0015-every-backend-serves-an-api-catalogue.md).
+The service serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the API, its documentation and its health endpoint from the origin alone. The decision record is [ADR 0015](../adr/0015-every-backend-serves-an-api-catalogue.md). Since 2026-12-02 the code is `cratestack-catalog` (CrateStack 0.21.1), not this repository's.
 
 ## 🌐 The endpoint
 
@@ -59,7 +59,7 @@ The catalogue says nothing about how to authenticate. A caller reads that from t
 
 ### What it lists
 
-The catalogue lists the APIs a caller reaches at this origin. It never lists an operator path. The load check refuses a link with a path segment named `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator`. It also refuses a link that carries credentials or a fragment. An anchor carries no query.
+The catalogue lists the APIs a caller reaches at this origin. It never lists an operator path. The load check refuses a link with a path segment named `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator`. The check reads the path after percent-decoding and ignores a `;param` suffix, so `/adm%69n` and `/admin;x=1` are refused too. It also refuses a link that carries credentials or a fragment. An anchor carries no query.
 
 ## ⚙️ Configuration
 
