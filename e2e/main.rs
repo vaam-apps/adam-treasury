@@ -17,6 +17,7 @@ mod support;
 
 mod authentication;
 mod concurrency;
+mod headers_mode;
 mod latency;
 mod metered_usage;
 mod observability_stack;

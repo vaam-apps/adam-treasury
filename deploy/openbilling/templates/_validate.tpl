@@ -21,6 +21,40 @@ The refusals values cannot say. Each names the value to change. Run before the c
 
   {{- /* The token verifier: the issuer and the audience together, or neither (as the binary refuses at start). */ -}}
   {{- $auth := dig "auth" dict (.Values.openbilling | default dict) -}}
+  {{- /* The mode (ADR 0016): token, the default, or headers, which verifies no token and takes no issuer key. */ -}}
+  {{- $mode := trim (toString (dig "mode" "" $auth)) -}}
+  {{- if not (has $mode (list "" "token" "headers")) -}}
+    {{- fail "openbilling.auth.mode: token or headers" -}}
+  {{- end -}}
+  {{- if eq $mode "headers" -}}
+    {{- range $name := list "issuer" "audience" "issuerInternal" "jwksUrl" "rolesClaim" -}}
+      {{- if trim (toString (dig $name "" $auth)) -}}
+        {{- fail (printf "openbilling.auth.%s: not with openbilling.auth.mode headers, which verifies no token" $name) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if dig "roleMap" dict $auth -}}
+      {{- fail "openbilling.auth.roleMap: not with openbilling.auth.mode headers, which verifies no token" -}}
+    {{- end -}}
+    {{- $owner := trim (toString (dig "ownerHeader" "" $auth)) -}}
+    {{- $subject := trim (toString (dig "subjectHeader" "" $auth)) -}}
+    {{- range $name, $value := dict "ownerHeader" $owner "subjectHeader" $subject -}}
+      {{- if and $value (not (regexMatch "^[a-z0-9!#$%&'*+.^_`|~-]+$" $value)) -}}
+        {{- fail (printf "openbilling.auth.%s: a lower-case HTTP header name" $name) -}}
+      {{- end -}}
+      {{- if has $value (list "authorization" "idempotency-key" "content-type" "content-length" "host" "cookie") -}}
+        {{- fail (printf "openbilling.auth.%s: a header the service reads for something else" $name) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if eq (default "x-account-id" $owner) (default "x-edge-sub" $subject) -}}
+      {{- fail "openbilling.auth.subjectHeader: the owner and the subject headers need two names" -}}
+    {{- end -}}
+  {{- else -}}
+    {{- range $name := list "ownerHeader" "subjectHeader" -}}
+      {{- if trim (toString (dig $name "" $auth)) -}}
+        {{- fail (printf "openbilling.auth.%s: needs openbilling.auth.mode headers" $name) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
   {{- $issuer := trim (toString (dig "issuer" "" $auth)) -}}
   {{- $audience := trim (toString (dig "audience" "" $auth)) -}}
   {{- if and $issuer (not $audience) -}}

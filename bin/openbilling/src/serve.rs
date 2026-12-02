@@ -8,7 +8,9 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use openbilling_core::{Classify, ErrorClass, LedgerStore, ReconcileSettings, reconcile_pending};
 use openbilling_http::auth::{BearerAuth, RefuseAll};
-use openbilling_http::{Services, garbage_collect_idempotency, prepare, router};
+use openbilling_http::{
+    Services, garbage_collect_idempotency, prepare, router, router_trusting_headers,
+};
 use openbilling_jwt::JwtVerifier;
 use openbilling_pg::{LedgerSettings, PgLedger, PgStore, Woken};
 use openbilling_telemetry::{Counter, global};
@@ -470,8 +472,17 @@ async fn run(settings: Settings) -> Result<()> {
         allowed,
         config: settings.ledger.clone(),
     });
-    let app = match settings.auth {
-        Some(config) => {
+    let app = match (settings.trusted_headers, settings.auth) {
+        (Some(names), _) => {
+            anstream::eprintln!(
+                "{WARN}openbilling:{WARN:#} /v1 verifies no token (auth.mode: headers): every caller that reaches it \
+                 is trusted, so only a NetworkPolicy or mTLS may decide who connects; the person comes from {} and {}",
+                names.owner(),
+                names.subject()
+            );
+            router_trusting_headers(services, store.pool().clone(), names)
+        }
+        (None, Some(config)) => {
             let verifier =
                 JwtVerifier::new(config).context("the token verifier's configuration")?;
             let keys = verifier
@@ -488,7 +499,7 @@ async fn run(settings: Settings) -> Result<()> {
             );
             router(services, store.pool().clone(), BearerAuth::new(verifier))
         }
-        None => {
+        (None, None) => {
             anstream::eprintln!(
                 "{WARN}openbilling:{WARN:#} no token issuer configured; every /v1 call answers 401 \
                  (set auth.issuer and auth.audience in the configuration file)"

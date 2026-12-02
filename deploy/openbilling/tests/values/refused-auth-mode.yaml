@@ -1,0 +1,4 @@
+# expect: openbilling.auth.mode: token or headers
+openbilling:
+  auth:
+    mode: trust

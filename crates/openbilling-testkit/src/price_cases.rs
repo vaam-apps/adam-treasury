@@ -75,7 +75,7 @@ pub fn raw(
     RawEvent {
         id: event_id(id),
         owner: openbilling_core::OwnerId::new("o1").expect("an owner"),
-        currency: eur(),
+        currency: Some(eur()),
         member: openbilling_core::MemberId::new("m1").expect("a member"),
         meter: openbilling_core::MeterId::new(meter).expect("a meter"),
         quantity: Quantity::new(quantity).expect("a quantity"),
@@ -245,7 +245,7 @@ pub async fn an_unpriced_meter_or_dimension_is_refused<S: PriceBook>(store: S) {
         ),
         (
             RawEvent {
-                currency: openbilling_core::CurrencyCode::new("USD").expect("usd"),
+                currency: Some(openbilling_core::CurrencyCode::new("USD").expect("usd")),
                 ..small("x", 1, at)
             },
             Rule::UnpricedMeter,
@@ -654,4 +654,221 @@ pub async fn the_payload_of_a_raw_event_is_its_meter_quantity_and_dimensions<S: 
         .expect("outcome")
         .expect("decided");
     assert_eq!(priced.price_version, None);
+}
+
+/// A list with a meter priced per model in EUR and USD, and one model priced in EUR alone, taking effect at `at`.
+fn two_currency_list(at: Timestamp) -> String {
+    format!(
+        "\
+effective_from: \"{at}\"
+meters:
+  - name: tokens.input
+    unit: token
+    dimensions: [model]
+prices:
+  - meter: tokens.input
+    currency: EUR
+    dimensions: {{ model: both }}
+    price_micros: 2
+    per: 1
+  - meter: tokens.input
+    currency: USD
+    dimensions: {{ model: both }}
+    price_micros: 3
+    per: 1
+  - meter: tokens.input
+    currency: EUR
+    dimensions: {{ model: eur-only }}
+    price_micros: 2
+    per: 1
+",
+        at = at.to_rfc3339_micros()
+    )
+}
+
+/// A raw event of `who` by `m1` with no currency: the ledger chooses it (ADR 0017).
+fn unpriced_currency(id: &str, who: &str, model: &str, tokens: i64, at: Timestamp) -> RawEvent {
+    RawEvent {
+        owner: openbilling_core::OwnerId::new(who).expect("an owner"),
+        currency: None,
+        ..raw(id, "tokens.input", tokens, &[("model", model)], at)
+    }
+}
+
+/// An owner's drawable credit and debt in `currency` now.
+async fn held<S: PriceBook>(
+    store: &S,
+    who: &str,
+    currency: openbilling_core::CurrencyCode,
+) -> (i64, i64) {
+    let at = now(store).await;
+    let balance = store
+        .balance(
+            &openbilling_core::OwnerId::new(who).expect("an owner"),
+            &currency,
+            at,
+        )
+        .await
+        .expect("a balance");
+    (balance.available.micros(), balance.debt.micros())
+}
+
+/// A raw event with no currency is charged in the first currency, in the configuration's order, where the owner has
+/// money to spend, else in the first where it has an account, as debt (ADR 0017). A copy of it keeps the currency of
+/// the first copy, whatever the balances say by then.
+pub async fn a_raw_event_with_no_currency_is_charged_where_the_owner_has_money<S: PriceBook>(
+    store: S,
+) {
+    let usd = crate::fixtures::usd;
+    // o1: an EUR and a USD account, money in USD only. The configuration lists EUR first.
+    open(&store, "o1-eur", "o1", eur(), "main").await;
+    open(&store, "o1-usd", "o1", usd(), "main").await;
+    pay(&store, "p-o1-usd", "o1-usd", 100).await;
+    // o2: one currency, nothing in it.
+    open(&store, "o2-eur", "o2", eur(), "main").await;
+    // o3: two currencies, nothing in either.
+    open(&store, "o3-eur", "o3", eur(), "main").await;
+    open(&store, "o3-usd", "o3", usd(), "main").await;
+    let t = now(&store).await;
+    store
+        .load_price_list(&two_currency_list(plus(t, MINUTE)))
+        .await
+        .expect("a version");
+    let at = plus(t, 2 * MINUTE);
+
+    let report = store
+        .intake_raw(&[
+            unpriced_currency("c1", "o1", "both", 10, at),
+            unpriced_currency("c2", "o2", "both", 10, at),
+            unpriced_currency("c3", "o3", "both", 10, at),
+        ])
+        .await
+        .expect("intake");
+    assert_eq!(report.accepted(), 3);
+    assert_eq!(drain_all(&store, 10).await.applied(), 3);
+    // o1 paid from its USD account at the USD price; nothing in EUR.
+    assert_eq!(held(&store, "o1", usd()).await, (70, 0));
+    assert_eq!(held(&store, "o1", eur()).await, (0, 0));
+    // o2 has one currency: its debt there.
+    assert_eq!(held(&store, "o2", eur()).await, (0, 20));
+    // o3 has money nowhere: the first currency listed, as debt.
+    assert_eq!(held(&store, "o3", eur()).await, (0, 20));
+    assert_eq!(held(&store, "o3", usd()).await, (0, 0));
+
+    // o1 now has money in EUR too, the first currency listed. A copy of c1 is a replay, still of USD; a new event
+    // goes to EUR.
+    pay(&store, "p-o1-eur", "o1-eur", 1_000).await;
+    let again = store
+        .intake_raw(&[unpriced_currency("c1", "o1", "both", 10, at)])
+        .await
+        .expect("a replay");
+    assert_eq!((again.accepted(), again.replayed()), (0, 1));
+    store
+        .intake_raw(&[unpriced_currency("c4", "o1", "both", 10, at)])
+        .await
+        .expect("intake");
+    assert_eq!(drain_all(&store, 10).await.applied(), 1);
+    assert_eq!(held(&store, "o1", eur()).await, (980, 0));
+    assert_eq!(held(&store, "o1", usd()).await, (70, 0));
+    // Rating with no currency rates as the intake would charge.
+    let rated = store
+        .rate(&unpriced_currency("r", "o1", "both", 10, at))
+        .await
+        .expect("rated");
+    assert_eq!(rated.amount, micros(20));
+}
+
+/// An owner in debt in one currency and with money in another is charged where the money is; with debt everywhere,
+/// in the first currency listed. Usage is booked as debt even so (ADR 0001, amended 2026-11-27).
+pub async fn a_currency_in_debt_is_passed_over_for_one_with_money<S: PriceBook>(store: S) {
+    let usd = crate::fixtures::usd;
+    open(&store, "d-eur", "d1", eur(), "main").await;
+    open(&store, "d-usd", "d1", usd(), "main").await;
+    let t = now(&store).await;
+    store
+        .load_price_list(&two_currency_list(plus(t, MINUTE)))
+        .await
+        .expect("a version");
+    let at = plus(t, 2 * MINUTE);
+    // Debt in EUR, the first currency: a priced event with nothing to draw.
+    store
+        .intake(&[crate::fixtures::event("d0", "d1", "m1", 50, t)])
+        .await
+        .expect("intake");
+    drain_all(&store, 10).await;
+    assert_eq!(held(&store, "d1", eur()).await, (0, 50));
+    // Money in USD: the next spend goes there.
+    pay(&store, "p-d-usd", "d-usd", 9).await;
+    store
+        .intake_raw(&[unpriced_currency("d1", "d1", "both", 1, at)])
+        .await
+        .expect("intake");
+    drain_all(&store, 10).await;
+    assert_eq!(held(&store, "d1", usd()).await, (6, 0));
+    assert_eq!(held(&store, "d1", eur()).await, (0, 50));
+    // USD spent past its credit: debt there too, and both currencies are now in debt. The first listed is charged.
+    store
+        .intake_raw(&[unpriced_currency("d2", "d1", "both", 4, at)])
+        .await
+        .expect("intake");
+    drain_all(&store, 10).await;
+    assert_eq!(held(&store, "d1", usd()).await, (0, 6));
+    store
+        .intake_raw(&[unpriced_currency("d3", "d1", "both", 1, at)])
+        .await
+        .expect("intake");
+    drain_all(&store, 10).await;
+    assert_eq!(held(&store, "d1", eur()).await, (0, 52));
+    assert_eq!(held(&store, "d1", usd()).await, (0, 6));
+}
+
+/// The chosen currency needs a price: a model priced only in another currency is refused (`unpriced_dimension` here,
+/// since the meter has other prices in the chosen currency; `unpriced_meter` when it has none), and nothing is charged,
+/// never zero. An owner with no account has no currency to choose: `unknown_account`. A currency
+/// given is used as it always was.
+pub async fn a_chosen_currency_with_no_price_is_refused_never_charged_zero<S: PriceBook>(store: S) {
+    let usd = crate::fixtures::usd;
+    open(&store, "n-eur", "n1", eur(), "main").await;
+    open(&store, "n-usd", "n1", usd(), "main").await;
+    pay(&store, "p-n-usd", "n-usd", 100).await;
+    let t = now(&store).await;
+    store
+        .load_price_list(&two_currency_list(plus(t, MINUTE)))
+        .await
+        .expect("a version");
+    let at = plus(t, 2 * MINUTE);
+    // USD is chosen (the money is there), and the model has no USD price.
+    let (rule, named) = refusal_of(
+        store
+            .intake_raw(&[unpriced_currency("n1", "n1", "eur-only", 10, at)])
+            .await,
+    );
+    assert_eq!(
+        (rule, named),
+        (Rule::UnpricedDimension, vec!["n1".to_owned()])
+    );
+    assert!(
+        drain_all(&store, 10).await.decided.is_empty(),
+        "nothing was taken in"
+    );
+    assert_eq!(held(&store, "n1", usd()).await, (100, 0));
+    // The same event with its currency given is rated and charged there.
+    let given = RawEvent {
+        currency: Some(eur()),
+        ..unpriced_currency("n1", "n1", "eur-only", 10, at)
+    };
+    assert_eq!(
+        store.intake_raw(&[given]).await.expect("intake").accepted(),
+        1
+    );
+    assert_eq!(drain_all(&store, 10).await.applied(), 1);
+    assert_eq!(held(&store, "n1", eur()).await, (0, 20));
+    assert_eq!(held(&store, "n1", usd()).await, (100, 0));
+    // No account at all: nothing to choose from, refused naming the event.
+    let (rule, named) = refusal_of(
+        store
+            .intake_raw(&[unpriced_currency("z1", "nobody", "both", 1, at)])
+            .await,
+    );
+    assert_eq!((rule, named), (Rule::UnknownAccount, vec!["z1".to_owned()]));
 }

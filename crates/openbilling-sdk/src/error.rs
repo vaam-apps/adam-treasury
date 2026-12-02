@@ -72,6 +72,9 @@ pub enum Error {
     /// An `Idempotency-Key` that is empty, too long or not visible ASCII.
     #[error("invalid idempotency key: {0}")]
     IdempotencyKey(&'static str),
+    /// A header [`Client::set_header`](crate::Client::set_header) refused: its name or its value. Never holds the value.
+    #[error("invalid header: {0}")]
+    Header(&'static str),
     /// The service answered with a failure status. `message` is the service's own text, which names a rule
     /// (`unknown_account: …`) and never a value it refused. A proxy's body may stand in for it, so it is cut to
     /// [`MAX_MESSAGE_BYTES`] bytes.
@@ -104,7 +107,7 @@ impl Error {
 impl Classify for Error {
     fn class(&self) -> ErrorClass {
         match self {
-            Self::BaseUrl(_) | Self::IdempotencyKey(_) => ErrorClass::Invalid,
+            Self::BaseUrl(_) | Self::IdempotencyKey(_) | Self::Header(_) => ErrorClass::Invalid,
             Self::Remote { status, .. } => match *status {
                 409 => ErrorClass::Conflict,
                 429 | 502..=504 => ErrorClass::Unavailable,

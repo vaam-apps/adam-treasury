@@ -384,7 +384,7 @@ fn timestamp(micros: i64) -> Result<Timestamp, LedgerError> {
 struct IntakeBatch<'a> {
     ids: Vec<&'a str>,
     owners: Vec<&'a str>,
-    currencies: Vec<i16>,
+    currencies: Vec<Option<i16>>,
     members: Vec<&'a str>,
     amounts: Vec<Option<i64>>,
     occurred: Vec<i64>,
@@ -402,7 +402,7 @@ impl<'a> IntakeBatch<'a> {
             batch.row(
                 e.id.as_str(),
                 e.owner.as_str(),
-                ledger.currency_no(&e.currency),
+                Some(ledger.currency_no(&e.currency)),
                 e.member.as_str(),
             );
             batch.amounts.push(Some(e.amount.micros()));
@@ -416,10 +416,11 @@ impl<'a> IntakeBatch<'a> {
     fn raw(events: &'a [RawEvent], ledger: &PgLedger) -> Self {
         let mut batch = Self::default();
         for (n, e) in events.iter().enumerate() {
+            // No currency: NULL, which `ob_spend_currencies` chooses (ADR 0017).
             batch.row(
                 e.id.as_str(),
                 e.owner.as_str(),
-                ledger.currency_no(&e.currency),
+                e.currency.as_ref().map(|code| ledger.currency_no(code)),
                 e.member.as_str(),
             );
             batch.amounts.push(None);
@@ -438,7 +439,7 @@ impl<'a> IntakeBatch<'a> {
         batch
     }
 
-    fn row(&mut self, id: &'a str, owner: &'a str, currency: i16, member: &'a str) {
+    fn row(&mut self, id: &'a str, owner: &'a str, currency: Option<i16>, member: &'a str) {
         self.ids.push(id);
         self.owners.push(owner);
         self.currencies.push(currency);
@@ -552,8 +553,10 @@ impl PgLedger {
     async fn take_in_rows(&self, batch: IntakeBatch<'_>) -> Result<IntakeReport, LedgerError> {
         let window = self.settings.window;
         let rows: Vec<(String, String)> = sqlx::query_as(
+            // The currencies a raw event leaves out are chosen first, in the same statement (ADR 0017).
             "SELECT o_event_id, o_answer \
-             FROM ob_intake($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)",
+             FROM ob_intake($1, $2, ob_spend_currencies($1, $2, $3, $6, $14::jsonb), $4, $5, $6, $7, $8, $9, $10, \
+                            $11, $12, $13, $14::jsonb)",
         )
         .bind(batch.ids)
         .bind(batch.owners)
@@ -964,16 +967,21 @@ impl PriceBook for PgLedger {
         let values: Vec<&str> = event.dimensions.iter().map(|(_, v)| v.as_str()).collect();
         // A function, not a query: the refusals of an unpriced meter or dimension are SQLSTATEs, which one plain
         // statement cannot raise.
+        // No currency: the one the ledger would choose for the owner now (ADR 0017); no account at all is 0, which no
+        // currency has, refused as an unknown currency.
         let (micros, id): (i64, String) = sqlx::query_as(
-            "SELECT o_amount, o_version::text FROM ob_rate($1, $2, $3, $4, $5, $6, $7::jsonb)",
+            "SELECT o_amount, o_version::text \
+             FROM ob_rate(coalesce($1, (SELECT s.o_currency FROM ob_spend_account($8, NULL, ob_micros(now()), $7::jsonb) s), 0::smallint), \
+                          $2, $3, $4, $5, $6, $7::jsonb)",
         )
-        .bind(self.currency_no(&event.currency))
+        .bind(event.currency.as_ref().map(|code| self.currency_no(code)))
         .bind(event.meter.as_str())
         .bind(event.quantity.units())
         .bind(keys)
         .bind(values)
         .bind(event.occurred_at.unix_micros())
         .bind(self.config_arg())
+        .bind(event.owner.as_str())
         .fetch_one(&self.pool)
         .await
         .map_err(ledger_error)?;

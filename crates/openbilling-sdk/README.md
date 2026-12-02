@@ -46,10 +46,14 @@ match client.open_account(&open, &key).await {
 
 | | |
 |---|---|
-| `Client` | `new(base_url)`, `set_token`, `clear_token`; one method per procedure of the API (`get_balance`, `get_allowed`, `list_credits`, `get_statement`, `get_usage_series`; and, each with an `IdempotencyKey`, `open_account`, `grant_credit`, `record_usage`, `record_raw_usage`, `set_debt_limit`, `set_member_cap`, `load_price_list`, `start_top_up`, `reconcile_payment`, `resolve_top_up`, `reconcile_refund`); `raw()` is the generated client, for the models (`accounts`, `lots`, `usage_outcomes`: list and get); **its writes do not require an `IdempotencyKey`**, only the facade's methods do |
+| `Client` | `new(base_url)`, `set_token`, `clear_token`, `set_header` and `remove_header` (headers every call sends: for a service in its headers mode, ADR 0016, the owner and subject headers such as `x-account-id` and `x-edge-sub`, with no token); one method per procedure of the API (`get_balance`, `get_allowed`, `list_credits`, `get_statement`, `get_usage_series`; and, each with an `IdempotencyKey`, `open_account`, `grant_credit`, `record_usage`, `record_raw_usage`, `set_debt_limit`, `set_member_cap`, `load_price_list`, `start_top_up`, `reconcile_payment`, `resolve_top_up`, `reconcile_refund`); `raw()` is the generated client, for the models (`accounts`, `lots`, `usage_outcomes`: list and get); **its writes do not require an `IdempotencyKey`**, only the facade's methods do |
 | `IdempotencyKey` | 1 to 255 visible ASCII characters. A write cannot be called without one |
-| `Error`, `ErrorClass`, `Classify` | `Invalid`, `Conflict`, `Unavailable`, `Internal`: decide from the class, never from the variant. An error never holds the token, and the message of a remote or transport error is cut to 512 bytes |
+| `Error`, `ErrorClass`, `Classify` | `Invalid`, `Conflict`, `Unavailable`, `Internal`: decide from the class, never from the variant (`Error::Header` is a header `set_header` refused). An error never holds the token or a header's value, and the message of a remote or transport error is cut to 512 bytes |
 | `generated` | What CrateStack generates: the argument and answer types (`procedures::<name>::Args` and `Output`, `types::*`), and the raw client |
+
+`get_allowed` and `record_raw_usage` take an optional `currency` (`Option<String>`): `None` lets the service choose it
+([ADR 0017](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0017-the-ledger-chooses-the-currency-a-caller-leaves-out.md)),
+and `get_allowed`'s answer names the `currency` and the `accountId`.
 
 Amounts are CrateStack `BigInt`s: micro-units (10^-6) of the account's currency, decimal strings on the wire, `i64`
 through `From<BigInt> for i64`. Never floats. The client speaks JSON.
@@ -66,7 +70,7 @@ sqlx. Its version is the workspace's, and a release publishes it ([ADR 0008](htt
 
 ## Tests
 
-`tests/facade.rs` needs nothing: keys, base URLs, classes, that the token is in no output, that the schema copy is the
-server's and that every operation has a call. The end-to-end scenario `e2e/sdk.rs` runs the SDK against the real
+`tests/facade.rs` needs nothing. It tests keys, base URLs, headers and classes. No output holds the token or a header's
+value. The schema copy is the server's, and every operation has a call. The end-to-end scenario `e2e/sdk.rs` runs the SDK against the real
 `openbilling serve` and needs `OPENBILLING_TEST_DATABASE_URL` (it skips without it, and fails instead under
 `OPENBILLING_TEST_REQUIRE_DB=1`).

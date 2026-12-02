@@ -18,7 +18,8 @@ use openbilling_core::{
     UtcMonth,
 };
 use openbilling_http::auth::{BearerAuth, Principal, StaticTokens};
-use openbilling_http::{Services, router};
+use openbilling_http::headers::HeaderNames;
+use openbilling_http::{Services, router, router_trusting_headers};
 use openbilling_pg::{LedgerSettings, PgLedger, PgStore};
 use openbilling_vpay::VpayProvider;
 use serde_json::Value;
@@ -226,6 +227,56 @@ pub fn app_with<L: PriceBook + TopUpLedger + 'static>(
         pool,
         tokens(),
     )
+}
+
+/// The router in the headers mode (ADR 0016), with the default header names and policy.
+pub fn headers_app<L: PriceBook + TopUpLedger + 'static>(
+    ledger: L,
+    provider: Option<VpayProvider>,
+    pool: sqlx::PgPool,
+) -> Router {
+    router_trusting_headers(
+        Arc::new(Services {
+            ledger,
+            provider,
+            allowed: AllowedPolicy::default(),
+            config: openbilling_testkit::fixtures::config(),
+        }),
+        pool,
+        HeaderNames::default(),
+    )
+}
+
+/// `POST /v1/$procs/<name>` with `{"args": args}`, no token, the extra `headers`, and the peer address `serve` gives
+/// every request (`ConnectInfo`): the idempotency layer keys a call with no `Authorization` on it.
+pub async fn headers_procedure(
+    app: &Router,
+    name: &str,
+    key: Option<&str>,
+    headers: &[(&str, &str)],
+    args: Value,
+) -> Answer {
+    let mut request = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/v1/$procs/{name}"))
+        .header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("idempotency-key", key);
+    }
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let mut request = request
+        .body(Body::from(
+            serde_json::to_vec(&serde_json::json!({ "args": args })).unwrap(),
+        ))
+        .unwrap();
+    request
+        .extensions_mut()
+        .insert(cratestack::axum::extract::ConnectInfo(
+            std::net::SocketAddr::from(([10, 0, 0, 7], 40_000)),
+        ));
+    raw(app, request).await
 }
 
 /// An answer: its status, headers and JSON body (`Null` when it is not JSON).

@@ -52,10 +52,12 @@ From a clone (development), build the dependency first: `helm dependency build d
 | ServiceMonitor | Off, and of no use: openbilling serves no `/metrics`, it pushes OTLP (above). Needs the Prometheus Operator's CRDs |
 
 There is no migration Job: the binary has no command that only migrates, and `serve` does it safely at start with any
-number of replicas. Without `openbilling.auth` every `/v1` call answers `401` (`RefuseAll`,
-[ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)); with an issuer and an audience, `/v1` takes the
-bearer JWTs that issuer signs for that audience. `/healthz`, `/readyz` and the payment provider's webhook answer
-either way.
+number of replicas. Without `openbilling.auth` every `/v1` call answers `401`
+([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)). With an issuer and an audience, `/v1` takes the
+bearer JWTs that issuer signs for that audience. With `openbilling.auth.mode: headers`
+([ADR 0016](../../docs/adr/0016-an-auth-mode-that-trusts-headers.md)), `/v1` verifies no token. Every caller that
+reaches the pod is trusted, and the person a call is for comes from two request headers. Turn the NetworkPolicy on, or
+run mTLS, before you choose it. `/healthz`, `/readyz` and the payment provider's webhook answer either way.
 
 ## Values
 
@@ -71,6 +73,9 @@ see [values.yaml](values.yaml)), plus:
 | `openbilling.currencies` | `[{id: 1, code: EUR, exponent: 2}]` | The currencies (ADR 0013): the number the database stores, the ISO 4217 code the API speaks, and the exponent (0 to 6). **A number never changes meaning and is never reused: only add entries.** Required; no API call sets it |
 | `openbilling.labels` | `[{id: 1, name: main}]` | The account labels, in draw order, each with its number. Required; same rules as the currencies |
 | `openbilling.lots` | empty (the service's order) | Optional: the order lots are drawn in within an account, each of `allowance`, `promotion`, `adjustment` and `payment` once, with `within: soonest_expiry_first` or `oldest_first` |
+| `openbilling.auth.mode` | empty (`token`) | `token`: a bearer token of `issuer`. `headers`: no token is verified, and the person comes from the two headers below (ADR 0016). Takes no issuer key |
+| `openbilling.auth.ownerHeader` | empty (`x-account-id`) | In the headers mode, the header that names the owner |
+| `openbilling.auth.subjectHeader` | empty (`x-edge-sub`) | In the headers mode, the header that names the subject: the member, and who resolves a top-up |
 | `openbilling.auth.issuer` | empty | The token issuer, exactly as `iss` names it (`https`, or `http` to a loopback address). Empty: every `/v1` call is a `401` |
 | `openbilling.auth.audience` | empty | The audience a token's `aud` must hold. Set with `issuer`, or neither |
 | `openbilling.auth.issuerInternal` | empty | Where the issuer is reached inside the cluster (`http://another-idp.<namespace>.svc:8080`): discovery and the keys are read there, never from the public `issuer`, which `iss` must still equal. `https`, or `http` to a loopback or cluster-local host. Not with `jwksUrl` |
@@ -130,7 +135,9 @@ render is CI's (*unverified*: no Helm was available when it was written).
   `directExistingSecret` with no `directKey`.
 - `openbilling.otel.endpoint`: a value that is not an http(s) URL, or that holds a credential. With the NetworkPolicy on,
   a port that no egress rule allows.
-- `openbilling.auth`: an `issuer` without an `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or
+- `openbilling.auth`: a `mode` other than `token` or `headers`. In the headers mode: any issuer key, or the same header
+  name twice. A header name that is not a lower-case header name, or that the service reads itself (`authorization`,
+  `idempotency-key`, …). An `ownerHeader` or `subjectHeader` without the headers mode. An `issuer` without an `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or
   `roleMap` without both. A `roleMap` value that is not `operator` or `producer`. An `issuer` that is not `https` or
   loopback `http`. An `issuerInternal` that is not `https` or loopback or cluster-local `http`, or that is set with
   `jwksUrl`.

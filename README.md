@@ -40,6 +40,7 @@ Legend: ✅ built and tested in CI · ⚠️ built, but partial or not yet prove
 | Double-entry ledger, micro-unit integers, draw order, debt | ✅ |
 | Owners with several accounts, monthly allowance, refunds and chargebacks | ✅ |
 | `allowed` check with debt limit, balance and member caps | ✅ |
+| The ledger chooses the currency a caller leaves out (ADR 0017) | ✅ |
 | Balances, lots, outcomes, usage per day, monthly statements | ✅ |
 | API answers in under a second (p99) | ✅ |
 | Database pool settings and a pooler-ready database connection (PgBouncer in transaction mode) | ⚠️ proven on PgBouncer in CI, not on a real deployment |
@@ -51,6 +52,7 @@ Legend: ✅ built and tested in CI · ⚠️ built, but partial or not yet prove
 | External API (CrateStack) with contract checks | ✅ |
 | Rust SDK (`openbilling-sdk`), generated from the schema | ✅ [on crates.io](https://crates.io/crates/openbilling-sdk) |
 | Fail-closed bearer authentication (JWT verifier) | ⚠️ test issuer only |
+| A headers mode: no token, the network decides who calls (ADR 0016) | ⚠️ never on a real deployment |
 | `openbilling serve`, the drain loop, clean stop on `SIGTERM` | ⚠️ never in a real cluster |
 | End-to-end suite against the real service and PostgreSQL 19 | ✅ |
 

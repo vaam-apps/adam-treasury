@@ -1,7 +1,7 @@
 {{- /*
 The service's configuration file (ADR 0014), the whole of it: `openbilling.config` (the policy, the pool, the retention,
 the reconciler, vpay, telemetry) with what the chart owns added to it: where the pod listens, the database URLs (files of
-the Secrets it mounts), the currencies, the labels, the lot order, the token verifier (`openbilling.auth`) and the
+the Secrets it mounts), the currencies, the labels, the lot order, the token verifier or the headers mode (`openbilling.auth`) and the
 collector (`openbilling.otel`). The service reads nothing else: no variable, no other file. A key the chart owns that
 `openbilling.config` also sets is the chart's.
 */ -}}
@@ -25,7 +25,15 @@ collector (`openbilling.otel`). The service reads nothing else: no variable, no 
   {{- end -}}
 
   {{- $auth := default dict $o.auth -}}
-  {{- if trim (toString (dig "issuer" "" $auth)) -}}
+  {{- if eq (trim (toString (dig "mode" "" $auth))) "headers" -}}
+    {{- $trusted := dict "mode" "headers" -}}
+    {{- range $from, $to := dict "ownerHeader" "owner_header" "subjectHeader" "subject_header" -}}
+      {{- if trim (toString (dig $from "" $auth)) -}}
+        {{- $_ := set $trusted $to (trim (toString (get $auth $from))) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $_ := set $file "auth" $trusted -}}
+  {{- else if trim (toString (dig "issuer" "" $auth)) -}}
     {{- $verifier := dict "issuer" (trim (toString $auth.issuer)) "audience" (trim (toString $auth.audience)) -}}
     {{- range $from, $to := dict "issuerInternal" "issuer_internal" "jwksUrl" "jwks_url" "rolesClaim" "roles_claim" -}}
       {{- if trim (toString (dig $from "" $auth)) -}}

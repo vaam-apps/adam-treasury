@@ -7,14 +7,17 @@
 //! (it needs the raw body), `/healthz` and `/readyz`. The public catalogue of the APIs, `/.well-known/api-catalog`, is
 //! not here: the binary builds it with `cratestack::catalog` and merges it outside the bearer check.
 //!
-//! Every call to `/v1` needs a bearer token a [`TokenVerifier`](auth::TokenVerifier) accepts, or it is a `401`
-//! ([`auth`]). Every mutation needs an `Idempotency-Key`: a replay answers the first answer, and the operation's
+//! In the token mode, the default, every call to `/v1` needs a bearer token a [`TokenVerifier`](auth::TokenVerifier)
+//! accepts, or it is a `401` ([`auth`], [`router`]). In the headers mode ([`router_trusting_headers`], ADR 0016) no
+//! token is read: the network decides who may call, and the person a call is for comes from request headers
+//! ([`headers`]). Every mutation needs an `Idempotency-Key`: a replay answers the first answer, and the operation's
 //! own once-only id (the account id, the credit id, each event's id, the top-up key) is in its arguments too.
 //!
 //! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0003-credits-from-a-payment-provider.md
 
 pub mod auth;
 pub mod errors;
+pub mod headers;
 pub mod intake;
 mod named;
 mod procedures;
@@ -228,7 +231,7 @@ async fn readyz<L: LedgerStore + TopUpLedger + 'static, P: PaymentProvider + 'st
     }
 }
 
-/// The whole HTTP surface:
+/// The whole HTTP surface, in the token mode:
 ///
 /// - `/v1/…`: the CrateStack API (models at `/v1/accounts`, `/v1/lots`, `/v1/usage_outcomes`; procedures at
 ///   `POST /v1/$procs/<name>`), JSON, bearer-authenticated by `auth`;
@@ -247,8 +250,38 @@ where
     P: PaymentProvider + 'static,
     A: cratestack::AuthProvider,
 {
+    build(services, pool, auth, None)
+}
+
+/// The same surface in the headers mode (ADR 0016): no token is read or verified, every caller the network lets
+/// through is a trusted service, and the procedures that act for a person read it from the headers `names` names
+/// ([`headers`]). Serve it only where a NetworkPolicy or mTLS decides who may connect.
+pub fn router_trusting_headers<L, P>(
+    services: Arc<Services<L, P>>,
+    pool: cratestack::sqlx::PgPool,
+    names: headers::HeaderNames,
+) -> Router
+where
+    L: PriceBook + TopUpLedger + 'static,
+    P: PaymentProvider + 'static,
+{
+    let auth = headers::HeaderAuth::new(names.clone());
+    build(services, pool, auth, Some(Arc::new(names)))
+}
+
+fn build<L, P, A>(
+    services: Arc<Services<L, P>>,
+    pool: cratestack::sqlx::PgPool,
+    auth: A,
+    person: Option<Arc<headers::HeaderNames>>,
+) -> Router
+where
+    L: PriceBook + TopUpLedger + 'static,
+    P: PaymentProvider + 'static,
+    A: cratestack::AuthProvider,
+{
     let db = cratestack_schema::Cratestack::builder(pool.clone()).build();
-    let api = cratestack_schema::axum::router(
+    let mut api = cratestack_schema::axum::router(
         db,
         Procedures(Arc::clone(&services)),
         (),
@@ -265,6 +298,10 @@ where
         Arc::new(services.config.clone()),
         named::name_numbers,
     ));
+    if let Some(names) = person {
+        // Outermost of the API: the person is bound before anything reads the body.
+        api = api.layer(middleware::from_fn_with_state(names, headers::bind_person));
+    }
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz::<L, P>))

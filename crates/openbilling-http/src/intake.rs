@@ -82,8 +82,12 @@ pub fn raw_events(batch: &RawUsageBatch) -> Result<Vec<RawEvent>, CratestackErro
             Ok(RawEvent {
                 id: EventId::new(event.eventId.as_str()).map_err(|e| invalid("eventId", &e))?,
                 owner: OwnerId::new(event.owner.as_str()).map_err(|e| invalid("owner", &e))?,
-                currency: CurrencyCode::new(event.currency.as_str())
-                    .map_err(|e| invalid("currency", &e))?,
+                // Left out: the ledger chooses it (ADR 0017).
+                currency: event
+                    .currency
+                    .as_deref()
+                    .map(|code| CurrencyCode::new(code).map_err(|e| invalid("currency", &e)))
+                    .transpose()?,
                 member: MemberId::new(event.member.as_str()).map_err(|e| invalid("member", &e))?,
                 meter: MeterId::new(event.meter.as_str()).map_err(|e| invalid("meter", &e))?,
                 quantity: Quantity::new(event.quantity.get())

@@ -55,7 +55,7 @@ async fn migrations_apply_once_and_every_function_answers() {
     migrator().run(&pool).await.expect("a second run");
     assert_eq!(
         scalar(&pool, "SELECT count(*) FROM _sqlx_migrations").await,
-        15
+        16
     );
     // The flag of owners past their debt limit is a view, read as a plain query (ADR 0001, amended, E3).
     assert_eq!(
@@ -85,6 +85,7 @@ async fn migrations_apply_once_and_every_function_answers() {
         "ob_config_gaps",
         "ob_currency_code",
         "ob_currency_listed",
+        "ob_currency_rank",
         "ob_label_listed",
         "ob_label_rank",
         "ob_lot_rank",
@@ -140,6 +141,8 @@ async fn migrations_apply_once_and_every_function_answers() {
         "ob_set_debt_limit",
         "ob_set_member_cap",
         "ob_settle_top_up",
+        "ob_spend_account",
+        "ob_spend_currencies",
         "ob_top_up_guard",
         "ob_ts",
         "ob_usage_event_guard",
@@ -905,6 +908,6 @@ async fn the_queue_backlog_is_counted_up_to_its_cap() {
 fn the_hand_written_config_is_the_testkits() {
     assert_eq!(
         openbilling_testkit::fixtures::config().to_json(),
-        "{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}"
+        "{\"currencies\":{\"1\":\"EUR\",\"2\":\"USD\"},\"currency_order\":[1,2],\"labels\":[2,1],\"lots\":[{\"kind\":\"allowance\",\"soonest\":true},{\"kind\":\"promotion\",\"soonest\":true},{\"kind\":\"adjustment\",\"soonest\":false},{\"kind\":\"payment\",\"soonest\":false}]}"
     );
 }

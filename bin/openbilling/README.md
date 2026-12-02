@@ -38,7 +38,8 @@ database:
     idleTimeoutMs: 600000   # an idle connection above minConnections is closed after this; 0 is never, else up to 604800000
     maxLifetimeMs: 1800000  # a connection is replaced after this; 0 is never, else up to 604800000
   statementTimeoutMs: 0     # each ledger statement, SET LOCAL in its transaction (never a startup option); 0 is none, else up to 86400000
-currencies:                 # ADR 0013: a currency is a number in the database; the file says which number is which code
+currencies:                 # ADR 0013: a currency is a number in the database; the file says which number is which code;
+                            # ADR 0017: the list's order is the order a spend with no currency tries them in
   - {id: 1, code: EUR, exponent: 2}   # exponent: the decimal places of the minor unit, 0 to 6
   - {id: 2, code: USD, exponent: 2}
 labels:                     # an account label is a number too; the list is the draw order, the first label first
@@ -50,6 +51,7 @@ lots:                       # optional: the order lots are drawn in within an ac
   - {kind: adjustment, within: oldest_first}
   - {kind: payment, within: oldest_first}
 auth:                       # the token verifier (ADR 0003); with neither issuer nor audience every /v1 call is a 401
+  mode: token               # the default; `headers` verifies no token (ADR 0016), see below
   issuer: https://idp.example
   audience: billing
   issuer_internal: http://idp.ns.svc:8080   # where the issuer is reached in the cluster; never the public issuer
@@ -162,6 +164,22 @@ zero refuses even with nothing used. `serve` prints the policy it runs with.
 The token verifier is [`openbilling-jwt`](../../crates/openbilling-jwt/README.md)'s. `auth.issuer` and `auth.audience` come
 both or neither, and an empty value is unset. The other `auth` keys need both.
 
+`auth.mode: headers` ([ADR 0016](../../docs/adr/0016-an-auth-mode-that-trusts-headers.md)) verifies no token. Every caller
+that reaches `/v1` is a trusted service, so run it only behind a NetworkPolicy or mTLS; `serve` warns at start. The
+person a call is for comes from two headers, `auth.owner_header` (default `x-account-id`) and `auth.subject_header`
+(default `x-edge-sub`):
+
+```yaml
+auth:
+  mode: headers
+  owner_header: x-account-id
+  subject_header: x-edge-sub
+```
+
+The headers mode takes no issuer key, and the token mode no header key. The service refuses a file that mixes them. It
+also refuses a name that is not a lower-case header name, one the service reads (`authorization`, `idempotency-key`, …),
+and the same name twice.
+
 `database.url_file` may hold a PgBouncer or CloudNativePG `Pooler` URL in transaction mode, when `database.direct_url_file`
 names the database itself ([ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md)).
 
@@ -197,7 +215,7 @@ honour `NO_COLOR`, and colour a pipe under `CLICOLOR_FORCE=1`; `tests/cli.rs` ho
 `cargo test -p openbilling` runs three groups.
 
 - The command line: clap's own check, `serve`, usage errors and exit codes.
-- The configuration, from a YAML text and a fake file reader. It covers the database URL as a file, needed once and never shown. It covers the currencies and labels, with each fault naming a number. It covers the issuer and the audience, together or not at all, and vpay, whole or not at all. It covers the comparisons and ranges with their refusals. No message quotes the file.
+- The configuration, from a YAML text and a fake file reader. It covers the database URL as a file, needed once and never shown. It covers the currencies and labels, with each fault naming a number. It covers the issuer and the audience, together or not at all, the headers mode and its refusals, and vpay, whole or not at all. It covers the comparisons and ranges with their refusals. No message quotes the file.
 - The built binary run as a process (`tests/cli.rs`). It covers `--version`, `--help`, colour, usage errors and `serve` without a file. It shows the old variables are not read. It covers `serve` refusing a file it does not understand and stopping with exit 0 on `SIGTERM`. The last needs `OPENBILLING_TEST_DATABASE_URL` and makes its own database.
 
 The end-to-end suite is this package's `e2e` target ([`e2e/`](../../e2e/README.md)): `serve` against a fresh PostgreSQL 19

@@ -12,7 +12,10 @@ use openbilling_core::{Amount, CreditId, LedgerStore, RefundStatus};
 use openbilling_testkit::payments::{ProviderFixture, SignedWebhook};
 use openbilling_vpay::stand_in;
 use serde_json::{Value, json};
-use support::{OPERATOR, OWNER_1, OWNER_2, PRODUCER, app, app_with, call, fresh, procedure, raw};
+use support::{
+    OPERATOR, OWNER_1, OWNER_2, PRODUCER, app, app_with, call, fresh, headers_app,
+    headers_procedure, procedure, raw,
+};
 
 fn ok(answer: &support::Answer) {
     assert!(
@@ -208,7 +211,8 @@ async fn credit_usage_and_the_reads_through_the_api() {
         json!({
             "allowed": false, "refused": "balance", "balanceMicros": "-1000000", "availableMicros": "0",
             "debtMicros": "1000000", "debtLimitMicros": null, "pastLimit": false,
-            "memberSpentMicros": "1000000", "memberCapMicros": null, "memberRemainingMicros": null
+            "memberSpentMicros": "1000000", "memberCapMicros": null, "memberRemainingMicros": null,
+            "currency": "EUR", "accountId": "x1"
         })
     );
 
@@ -827,7 +831,8 @@ async fn the_deployers_policy_decides_get_allowed_and_not_its_numbers() {
         facts(&allowed.body),
         json!({
             "balanceMicros": "0", "availableMicros": "0", "debtMicros": "0", "debtLimitMicros": "0",
-            "pastLimit": false, "memberSpentMicros": "0", "memberCapMicros": "0", "memberRemainingMicros": "0"
+            "pastLimit": false, "memberSpentMicros": "0", "memberCapMicros": "0", "memberRemainingMicros": "0",
+            "currency": "EUR", "accountId": "x1"
         })
     );
     // A mode in the request is not an argument of the procedure: never obeyed.
@@ -836,4 +841,211 @@ async fn the_deployers_policy_decides_get_allowed_and_not_its_numbers() {
     let answer = procedure(&strict, "getAllowed", Some(PRODUCER), None, chosen).await;
     ok(&answer);
     assert_eq!(answer.body, refused.body, "the caller's choice is ignored");
+}
+
+/// `getAllowed` with no currency answers for the currency the ledger would charge (ADR 0017), and names it and the
+/// account the draw starts from; raw usage with no currency is charged there. With a currency given, nothing changes
+/// but the two names in the answer.
+#[tokio::test]
+async fn with_no_currency_the_ledger_chooses_and_says_which() {
+    let Some((store, ledger)) = fresh().await else {
+        return;
+    };
+    let app = app(ledger.clone(), None, store.pool().clone());
+    for (id, owner, currency, label) in [
+        ("c-eur", "c1", "EUR", "main"),
+        ("c-usd-promo", "c1", "USD", "promo"),
+        ("c-usd-main", "c1", "USD", "main"),
+    ] {
+        ok(&procedure(
+            &app,
+            "openAccount",
+            Some(OPERATOR),
+            Some(&format!("open-{id}")),
+            json!({"accountId": id, "owner": owner, "currency": currency, "label": label}),
+        )
+        .await);
+    }
+    // Money in USD only, on the `main` account: the draw starts there, though `promo` is drawn first when it holds any.
+    ok(&procedure(
+        &app,
+        "grantCredit",
+        Some(OPERATOR),
+        Some("grant-c-usd"),
+        json!({"creditId": "g-c", "source": "promotion", "owner": "c1", "currency": "USD", "label": "main",
+               "amountMicros": "100"}),
+    )
+    .await);
+    let chosen = procedure(
+        &app,
+        "getAllowed",
+        Some(PRODUCER),
+        None,
+        json!({"owner": "c1", "member": "m1"}),
+    )
+    .await;
+    ok(&chosen);
+    assert_eq!(
+        (
+            &chosen.body["allowed"],
+            &chosen.body["currency"],
+            &chosen.body["accountId"]
+        ),
+        (&json!(true), &json!("USD"), &json!("c-usd-main")),
+        "{}",
+        chosen.text
+    );
+    assert_eq!(chosen.body["availableMicros"], "100");
+    // Given EUR: the answer for EUR, as before, refused for its empty balance, and named.
+    let given = procedure(
+        &app,
+        "getAllowed",
+        Some(PRODUCER),
+        None,
+        json!({"owner": "c1", "currency": "EUR", "member": "m1"}),
+    )
+    .await;
+    ok(&given);
+    assert_eq!(
+        (
+            &given.body["refused"],
+            &given.body["currency"],
+            &given.body["accountId"]
+        ),
+        (&json!("balance"), &json!("EUR"), &json!("c-eur"))
+    );
+    // A currency given that the owner has no account in: the numbers are zero, as they always were, and no account.
+    let none = procedure(
+        &app,
+        "getAllowed",
+        Some(PRODUCER),
+        None,
+        json!({"owner": "c2", "currency": "EUR", "member": "m1"}),
+    )
+    .await;
+    ok(&none);
+    assert_eq!(
+        (&none.body["currency"], &none.body["accountId"]),
+        (&json!("EUR"), &Value::Null)
+    );
+    // No currency and no account at all: nothing to choose, refused.
+    let nobody = procedure(
+        &app,
+        "getAllowed",
+        Some(PRODUCER),
+        None,
+        json!({"owner": "c2", "member": "m1"}),
+    )
+    .await;
+    assert!(nobody.status.is_client_error(), "{}", nobody.text);
+    assert!(nobody.text.contains("unknown_account"), "{}", nobody.text);
+
+    // Raw usage with no currency is charged where getAllowed said: USD, at the USD price.
+    let list = format!(
+        "effective_from: \"{}\"\nmeters:\n  - name: calls\nprices:\n  - {{meter: calls, currency: EUR, price_micros: 2, per: 1}}\n  - {{meter: calls, currency: USD, price_micros: 3, per: 1}}\n",
+        at_offset(60)
+    );
+    ok(&procedure(
+        &app,
+        "loadPriceList",
+        Some(OPERATOR),
+        Some("list-c"),
+        json!({"yaml": list}),
+    )
+    .await);
+    let occurred = at_offset(90);
+    let usage = procedure(
+        &app,
+        "recordRawUsage",
+        Some(PRODUCER),
+        Some("raw-c"),
+        json!({"events": [{"eventId": "rc1", "owner": "c1", "member": "m1", "meter": "calls", "quantity": "10",
+                           "dimensions": [], "occurredAt": occurred}]}),
+    )
+    .await;
+    ok(&usage);
+    assert_eq!(usage.body["accepted"], 1);
+    while !ledger.drain(100).await.unwrap().decided.is_empty() {}
+    let after = procedure(
+        &app,
+        "getBalance",
+        Some(OPERATOR),
+        None,
+        json!({"owner": "c1", "currency": "USD"}),
+    )
+    .await;
+    ok(&after);
+    assert_eq!(
+        after.body[0]["ownerAvailableMicros"], "70",
+        "{}",
+        after.text
+    );
+}
+
+/// The headers mode on a real ledger (ADR 0016): no token, the owner and the member from the headers, and the same
+/// answers as the token mode gives an operator.
+#[tokio::test]
+async fn the_headers_mode_serves_the_same_ledger() {
+    let Some((store, ledger)) = fresh().await else {
+        return;
+    };
+    let app = headers_app(ledger.clone(), None, store.pool().clone());
+    setup(&app).await;
+    let person = [("x-account-id", "o1"), ("x-edge-sub", "m1")];
+    ok(&headers_procedure(
+        &app,
+        "grantCredit",
+        Some("h-grant"),
+        &[],
+        json!({"creditId": "h1", "source": "promotion", "owner": "o1", "currency": "EUR", "label": "main",
+               "amountMicros": "5000000"}),
+    )
+    .await);
+    let allowed = headers_procedure(&app, "getAllowed", None, &person, json!({})).await;
+    ok(&allowed);
+    assert_eq!(
+        (
+            &allowed.body["allowed"],
+            &allowed.body["currency"],
+            &allowed.body["accountId"]
+        ),
+        (&json!(true), &json!("EUR"), &json!("a1"))
+    );
+    let usage = headers_procedure(
+        &app,
+        "recordUsage",
+        Some("h-usage"),
+        &person,
+        json!({"events": [{"eventId": "h-e1", "currency": "EUR", "amountMicros": "2000000", "occurredAt": now_text()}]}),
+    )
+    .await;
+    ok(&usage);
+    while !ledger.drain(100).await.unwrap().decided.is_empty() {}
+    let balance = headers_procedure(
+        &app,
+        "getBalance",
+        None,
+        &person,
+        json!({"currency": "EUR"}),
+    )
+    .await;
+    ok(&balance);
+    let held: i64 = balance.body[0]["ownerAvailableMicros"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(held, 3_000_000, "{}", balance.text);
+    // The member the usage was booked to is the subject header's.
+    let outcomes = call(
+        &app,
+        Method::GET,
+        "/v1/usage_outcomes/h-e1",
+        None,
+        None,
+        None,
+    )
+    .await;
+    ok(&outcomes);
+    assert_eq!(outcomes.body["member"], "m1", "{}", outcomes.text);
 }

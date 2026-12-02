@@ -76,6 +76,7 @@ vpay-token|$here/values/vpay-token.yaml|
 payments|$here/values/payments.yaml|
 alerts|$here/values/alerts.yaml|
 auth-internal|$here/values/auth-internal.yaml|
+auth-headers|$here/values/auth-headers.yaml|
 pooler|$here/values/pooler.yaml|
 accounts|$here/values/accounts.yaml|
 vpay|$here/values/vpay.yaml|"
@@ -137,6 +138,16 @@ config_of "$work/auth-internal.yaml" | grep -Fq '  issuer: https://id.example.co
     || die "auth-internal.yaml changed auth.issuer"
 config_of "$work/defaults.yaml" | grep -q 'issuer_internal' && die "the defaults set auth.issuer_internal"
 printf 'auth.issuer_internal is absent by default and rendered beside the public issuer when set\n'
+
+step "the headers mode"
+# ADR 0016: `mode: headers` with the two header names and no issuer key; the defaults have no mode.
+headers_auth=$(config_of "$work/auth-headers.yaml" | awk '/^auth:/{f=1; print; next} f&&/^  /{print; next} {f=0}')
+[ "$headers_auth" = 'auth:
+  mode: headers
+  owner_header: x-tenant-id
+  subject_header: x-user-sub' ] || die "auth-headers.yaml renders auth as: $headers_auth"
+config_of "$work/defaults.yaml" | grep -q 'mode: headers' && die "the defaults set the headers mode"
+printf 'auth.mode headers is rendered with its two headers and nothing of the token mode\n'
 
 step "the configuration file"
 expected_defaults='allowed:

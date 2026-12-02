@@ -155,7 +155,7 @@ async fn a_database_with_rows_is_converted_through_the_configuration() {
         .fetch_one(store.pool())
         .await
         .unwrap();
-    assert_eq!(versions, 15);
+    assert_eq!(versions, 16);
 }
 
 /// An event repeated after the migration with the very payload it had before is a replay: its hash is over the ISO

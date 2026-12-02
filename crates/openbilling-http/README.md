@@ -13,7 +13,7 @@ and the probes.
 | `GET /v1/lots`, `/v1/lots/{id}` | the owner (through the account), `operator` | The `Lot` model over `ob_lot` |
 | `GET /v1/usage_outcomes`, `/v1/usage_outcomes/{id}` | the owner, `operator` | The `UsageOutcome` model over `ob_event_outcome`, with a raw event's `meter`, `quantity`, `dimensions` and `priceVersion` |
 | `POST /v1/$procs/getBalance` | the owner, `operator` | Each account's drawable credit now, the owner's total, debt and net, its debt limit and whether its debt is past it (`pastLimit`, the view `ob_past_debt_limit`) (`query balanceRows`, over the ledger's read `ob_balance_of`) |
-| `POST /v1/$procs/getAllowed` | the owner, `operator`, `producer` | May a member spend now: refused `debt_limit`, `balance` or `member_cap`, compared as the service's configuration file says (`Services::allowed`; a caller cannot choose it), and the numbers whatever the verdict: `balanceMicros`, `availableMicros`, `debtMicros`, `debtLimitMicros`, `pastLimit`, `memberSpentMicros`, `memberCapMicros`, `memberRemainingMicros`. A caller with a rule of its own reads them and ignores `allowed` and `refused` (`query allowedRow`, over `ob_allowed`) |
+| `POST /v1/$procs/getAllowed` | the owner, `operator`, `producer` | May a member spend now: refused `debt_limit`, `balance` or `member_cap`, compared as the service's configuration file says (`Services::allowed`; a caller cannot choose it), and the numbers whatever the verdict: `balanceMicros`, `availableMicros`, `debtMicros`, `debtLimitMicros`, `pastLimit`, `memberSpentMicros`, `memberCapMicros`, `memberRemainingMicros`. A caller with a rule of its own reads them and ignores `allowed` and `refused` (`query allowedRow`, over `ob_allowed`). `currency` may be left out: the ledger chooses it (`ob_spend_account`, ADR 0017), and the answer names the `currency` checked and the `accountId` the draw starts from; with no currency and no account, `unknown_account` |
 | `POST /v1/$procs/listCredits` | the owner, `operator` | Every credit on the owner's accounts in a currency (`query creditRows`, plain SQL) |
 | `POST /v1/$procs/getStatement` | the owner, `operator` | A UTC month: usage per day and meter (the meter is the line's `reference`; null for pre-priced events), credits, reversals, allowances, signed, and a total per kind (`query statementLines`, plain SQL) |
 | `POST /v1/$procs/getUsageSeries` | the owner, `operator` | Applied usage per UTC day between two instants (`query usageDays`, plain SQL) |
@@ -75,6 +75,26 @@ There is no `configure` procedure: the configuration is not an API call. A `POST
 one issuer's keys, when an issuer and an audience are configured; without them it is `auth::RefuseAll`, which
 refuses every token, so every `/v1` call is a `401`. `auth::StaticTokens` is a fixed table for tests only.
 
+### The headers mode
+
+`router_trusting_headers(services, pool, names)` serves the same surface with no token (ADR 0016). `headers::HeaderAuth`
+gives every request the roles `operator` and `producer`, and `auth().sub` from the subject header when it is sent; a
+malformed one is `400`. `headers::HeaderNames` holds the owner and subject header names, `x-account-id` and
+`x-edge-sub` by default. They are lower case, two different names, and never one the service reads for something else. A layer
+outside the generated router binds the person, by the table `headers::PERSON_FIELDS`:
+
+| Procedures | What the headers do |
+|---|---|
+| `getBalance`, `listCredits`, `getStatement`, `getUsageSeries`, `startTopUp` | `owner` from the owner header |
+| `getAllowed` | `owner` and `member` from the two headers |
+| `recordUsage`, `recordRawUsage` | each event's `owner` and `member` from the two headers |
+| `resolveTopUp` | the subject header is required: `401` without it |
+| `openAccount`, `grantCredit`, `setDebtLimit`, `setMemberCap`, `loadPriceList`, `reconcilePayment`, `reconcileRefund` | nothing: the arguments name the owner |
+
+A field the arguments leave out comes from its header. A field they give must equal the header when the header is sent,
+or the call is `403`. A field named nowhere is `400`, and the message names the field and the header. The models answer every row. Serve this mode only
+behind a NetworkPolicy or mTLS.
+
 ## The ledger's tables are not CrateStack's
 
 The models are `@@map`ped onto tables `openbilling-pg`'s migrations create. `cratestack migrate` is never run on
@@ -84,9 +104,10 @@ CrateStack's bookkeeping. `garbage_collect_idempotency(pool)` deletes the record
 
 ## API
 
-`router(services, pool, auth)` builds the whole surface; `Services { ledger, provider, allowed }` holds a
-`LedgerStore` (`PgLedger` in the service), an optional `PaymentProvider`, and the `AllowedPolicy` `getAllowed` passes
-to `ob_allowed` (the service's configuration file; a new field since 2026-11-27). `MUTATIONS` and `READS` name the procedures, held equal
+`router(services, pool, auth)` builds the whole surface in the token mode. `router_trusting_headers(services, pool,
+names)` builds it in the headers mode. `Services { ledger, provider, allowed, config }` holds a
+`LedgerStore` (`PgLedger` in the service), an optional `PaymentProvider`, and the configuration file's policy and
+currencies. `getAllowed` passes the `AllowedPolicy` to `ob_allowed`. `MUTATIONS` and `READS` name the procedures, held equal
 to the schema by a test. `generated::cratestack_schema` is what CrateStack generates.
 
 ## Telemetry
@@ -119,8 +140,9 @@ A change to the contract that breaks a locked one fails `contract check`; `contr
 
 | Test | Needs |
 |---|---|
-| Unit tests in `src/` (bearer parsing, the default verifier, error classes) | nothing |
+| Unit tests in `src/` (bearer parsing, the default verifier, error classes, the header names, a person header, filling and checking the person fields) | nothing |
+| `tests/headers.rs`: the headers mode: the table names every procedure; no token is asked for; the owner and the member come from the headers, a header that differs is `403`, a person named nowhere `400`, a malformed header `400` that echoes nothing; an operator's procedure reads no header; `resolveTopUp` needs the subject header (`401`); the token mode refuses the same calls with no token | nothing |
 | `tests/api.rs`: the procedure lists are the schema's; health, and readiness following the database; nothing served without an accepted token, on every model and read; every write needs a key; another owner and a producer refused by the policies; the webhook verifies, reads back (a "succeeded" event for a pending payment books nothing, and what the read-back means for the top-up is the ledger's to say) and answers `503` when the ledger is down | nothing: a ledger that is down and a pool to nowhere |
 | `tests/catalog.rs`: the catalogue as the service mounts it: its document, `Content-Type` with the profile, `Link`, `HEAD`, `304`, `405`, and that no credential is needed while `/v1` answers `401` (the block's rules are tested in `cratestack-catalog`) | nothing |
 | `tests/otel.rs`: one scripted flow (open, credit, intake, a refused batch, the drain, `getAllowed` twice, a bad token, partitions) exported to a collector in the process: the spans of the routes, procedures and database calls, the metrics by value, a log, and a scan of every byte received for the tokens, owner, account, member, event and credit ids, idempotency keys and amounts the flow sent | `OPENBILLING_TEST_DATABASE_URL` as below |
-| `tests/flow.rs`: open, credit (replayed by the key and by the ledger), a payment credit refused, usage refused to an owner, intake and a refused batch naming its event, the drain, then balance, `allowed`, credits, the statement and the usage series as the owner and the operator; the models owner-scoped, filtered and sorted; a top-up through the vpay stand-in, its webhook crediting once, reconciliation, a pending and a succeeded refund; the operator's settings (a debt limit and a member cap, refused to a producer and for an unknown owner), `getAllowed` under the deployer's policy (each check alone, a lenient policy, the numbers the same, a mode in the request ignored), a price list loaded and replayed and a malformed one refused, raw usage refused before the version, a dimension given twice refused, a raw event rated half to even and its outcome carrying its rating | `OPENBILLING_TEST_DATABASE_URL` (skips without it; fails under `OPENBILLING_TEST_REQUIRE_DB=1`) |
+| `tests/flow.rs`: open, credit (replayed by the key and by the ledger), a payment credit refused, usage refused to an owner, intake and a refused batch naming its event, the drain, then balance, `allowed`, credits, the statement and the usage series as the owner and the operator; the models owner-scoped, filtered and sorted; a top-up through the vpay stand-in, its webhook crediting once, reconciliation, a pending and a succeeded refund; the operator's settings (a debt limit and a member cap, refused to a producer and for an unknown owner), `getAllowed` under the deployer's policy (each check alone, a lenient policy, the numbers the same, a mode in the request ignored), a price list loaded and replayed and a malformed one refused, raw usage refused before the version, a dimension given twice refused, a raw event rated half to even and its outcome carrying its rating; `getAllowed` with no currency choosing the currency with money and naming it and the account, with a currency given naming its account, with no account refused `unknown_account`, and raw usage with no currency charged there; the headers mode on a real ledger | `OPENBILLING_TEST_DATABASE_URL` (skips without it; fails under `OPENBILLING_TEST_REQUIRE_DB=1`) |

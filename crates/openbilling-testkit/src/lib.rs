@@ -13,7 +13,8 @@
 //!
 //! [`price_book_conformance!`] runs the cases of the price book
 //! ([ADR 0004](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0004-a-versioned-price-book-in-sql.md)):
-//! loading, versions, rating, rounding, refusals and raw intake.
+//! loading, versions, rating, rounding, refusals and raw intake, and the currency the ledger chooses for a raw event
+//! that names none (ADR 0017).
 //!
 //! [`retention_conformance!`] runs the cases of partition retention ([`retention`], ADR 0001, point 10): a store also
 //! gives them a [`retention::RetentionFixture`], because no port can age a record.
@@ -160,6 +161,9 @@ macro_rules! price_book_conformance {
             loading_the_same_list_twice_is_a_no_op,
             a_version_is_never_back_dated,
             the_payload_of_a_raw_event_is_its_meter_quantity_and_dimensions,
+            a_raw_event_with_no_currency_is_charged_where_the_owner_has_money,
+            a_currency_in_debt_is_passed_over_for_one_with_money,
+            a_chosen_currency_with_no_price_is_refused_never_charged_zero,
         );
     };
 }

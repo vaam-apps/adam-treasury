@@ -55,7 +55,7 @@ const fn refused_at(rule: Rule) -> Meaning {
 }
 
 /// Every SQLSTATE the migrations raise, and what it means.
-pub const LEDGER_SQLSTATES: [(&str, Meaning); 37] = [
+pub const LEDGER_SQLSTATES: [(&str, Meaning); 38] = [
     ("OB001", refused(Rule::CreditConflict)),
     ("OB002", refused(Rule::UnknownAccount)),
     ("OB003", refused(Rule::UnknownCurrency)),
@@ -82,6 +82,8 @@ pub const LEDGER_SQLSTATES: [(&str, Meaning); 37] = [
     ("OB109", refused_naming(Rule::NegativeQuantity)),
     ("OB110", refused_naming(Rule::UnpricedMeter)),
     ("OB111", refused_naming(Rule::UnpricedDimension)),
+    // A raw event with no currency whose owner has no account to choose one from (ADR 0017).
+    ("OB112", refused_naming(Rule::UnknownAccount)),
     ("OB201", refused_at(Rule::InvalidPriceList)),
     ("OB202", refused_at(Rule::PriceListDuplicate)),
     ("OB203", refused_at(Rule::PriceListMismatch)),

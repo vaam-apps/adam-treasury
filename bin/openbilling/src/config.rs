@@ -30,12 +30,16 @@
 //!   - {kind: adjustment, within: oldest_first}
 //!   - {kind: payment, within: oldest_first}
 //! auth:                       # all optional; with neither issuer nor audience every /v1 call answers 401
+//!   mode: token               # token (the default): a bearer token from the issuer; or headers (ADR 0016)
 //!   issuer: https://idp.example
 //!   audience: billing
 //!   issuer_internal: http://idp.ns.svc:8080
 //!   jwks_url: https://idp.example/keys
 //!   roles_claim: roles        # a dotted path; default roles
 //!   role_map: {admin: operator, meter: producer}   # token value to role; default operator and producer as themselves
+//! # auth: {mode: headers, owner_header: x-account-id, subject_header: x-edge-sub}
+//! #   headers: no token is verified; only behind a NetworkPolicy or mTLS. The person comes from the two headers, whose
+//! #   names default as shown; no issuer key goes with it.
 //! allowed:                    # how getAllowed judges: at_or_above (default), above or never
 //!   debt_limit: at_or_above
 //!   balance: at_or_above
@@ -101,6 +105,7 @@ use openbilling_core::{
     LedgerConfig, LotKind, LotOrder, ReconcileSettings, RefuseWhen, RetentionMargin,
     UnrecordedTopUps, WithinKind,
 };
+use openbilling_http::headers::{DEFAULT_OWNER_HEADER, DEFAULT_SUBJECT_HEADER, HeaderNames};
 use openbilling_jwt::{JwtConfig, RoleMap};
 use openbilling_pg::PoolSettings;
 use openbilling_vpay::{
@@ -135,8 +140,12 @@ pub struct Settings {
     pub pool: PoolSettings,
     pub listen: SocketAddr,
     pub vpay: Option<VpayConfig>,
-    /// The issuer whose tokens the API accepts; `None`: every `/v1` call is refused (`RefuseAll`).
+    /// The issuer whose tokens the API accepts; `None`: every `/v1` call is refused (`RefuseAll`), unless
+    /// `trusted_headers` is set.
     pub auth: Option<JwtConfig>,
+    /// The headers mode (`auth.mode: headers`, ADR 0016): no token is verified and the person comes from these
+    /// headers. `None` in the token mode.
+    pub trusted_headers: Option<HeaderNames>,
     /// The currencies and labels and their numbers, and the order lots are drawn in (ADR 0013).
     pub ledger: LedgerConfig,
     /// How `getAllowed` compares its numbers: the file's `allowed`, or the default.
@@ -512,6 +521,10 @@ impl ReconcileFile {
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AuthFile {
+    #[serde(default)]
+    mode: AuthMode,
+    owner_header: Option<String>,
+    subject_header: Option<String>,
     issuer: Option<String>,
     audience: Option<String>,
     issuer_internal: Option<String>,
@@ -519,6 +532,17 @@ struct AuthFile {
     roles_claim: Option<String>,
     #[serde(default)]
     role_map: BTreeMap<String, String>,
+}
+
+/// `auth.mode`: who the API trusts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AuthMode {
+    /// A bearer token the issuer signed (ADR 0003).
+    #[default]
+    Token,
+    /// The network decides who may call; the person comes from headers (ADR 0016).
+    Headers,
 }
 
 /// `vpay:`, the payment provider and the adapter's tunables.
@@ -765,8 +789,8 @@ fn parse_file(yaml: &str) -> Result<File> {
             "the configuration file is not a valid configuration{at}: it holds `listen`, `database` (url_file, \
              direct_url_file, pool: maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs and \
              maxLifetimeMs in whole milliseconds, and statementTimeoutMs), `currencies` (id, code and exponent), \
-             `labels` (id and name), `lots` (kind and within), `auth` (issuer, audience, issuer_internal, jwks_url, \
-             roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
+             `labels` (id and name), `lots` (kind and within), `auth` (mode, token or headers; owner_header and \
+             subject_header; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
              never), `retention` (margin, a number of days written like 90d, and timeout, like 300s or 5m), `payments` \
              (unrecorded, refuse or credit), `reconcile` (pending_after, read_again_after, stop_after, last_read_for and \
              every, spans written like 15m, 2h or 7d, and batch), `vpay` (base_url, token_file, client, token, \
@@ -865,6 +889,7 @@ impl Settings {
             listen,
             vpay,
             auth: auth(&file.auth)?,
+            trusted_headers: trusted_headers(&file.auth)?,
             ledger,
             allowed: AllowedPolicy {
                 debt_limit: file.allowed.debt_limit.into(),
@@ -935,8 +960,49 @@ fn set(value: &Option<String>) -> Option<&str> {
     value.as_deref().map(str::trim).filter(|v| !v.is_empty())
 }
 
-/// The token verifier's settings: an issuer and an audience together, or neither.
+/// The headers mode's header names (ADR 0016), or `None` in the token mode. The header keys belong to the headers mode
+/// and the issuer's keys to the token mode: the file never mixes them.
+fn trusted_headers(file: &AuthFile) -> Result<Option<HeaderNames>> {
+    if file.mode == AuthMode::Token {
+        for (key, present) in [
+            ("owner_header", file.owner_header.is_some()),
+            ("subject_header", file.subject_header.is_some()),
+        ] {
+            if present {
+                bail!("the configuration file: auth.{key} needs auth.mode: headers");
+            }
+        }
+        return Ok(None);
+    }
+    for (key, present) in [
+        ("issuer", set(&file.issuer).is_some()),
+        ("audience", set(&file.audience).is_some()),
+        ("issuer_internal", set(&file.issuer_internal).is_some()),
+        ("jwks_url", set(&file.jwks_url).is_some()),
+        ("roles_claim", set(&file.roles_claim).is_some()),
+        ("role_map", !file.role_map.is_empty()),
+    ] {
+        if present {
+            bail!(
+                "the configuration file: auth.{key} is for auth.mode: token; the headers mode verifies no token"
+            );
+        }
+    }
+    let owner = file.owner_header.as_deref().unwrap_or(DEFAULT_OWNER_HEADER);
+    let subject = file
+        .subject_header
+        .as_deref()
+        .unwrap_or(DEFAULT_SUBJECT_HEADER);
+    HeaderNames::new(owner, subject)
+        .map(Some)
+        .map_err(|error| anyhow::anyhow!("the configuration file: auth: {error}"))
+}
+
+/// The token verifier's settings: an issuer and an audience together, or neither. Nothing in the headers mode.
 fn auth(file: &AuthFile) -> Result<Option<JwtConfig>> {
+    if file.mode == AuthMode::Headers {
+        return Ok(None);
+    }
     let (issuer, audience) = match (set(&file.issuer), set(&file.audience)) {
         (Some(issuer), Some(audience)) => (issuer, audience),
         (None, None) => {
@@ -1105,6 +1171,10 @@ mod tests {
         assert!(settings.database_direct_url.is_none());
         assert_eq!(settings.listen.to_string(), DEFAULT_LISTEN);
         assert!(settings.vpay.is_none() && settings.auth.is_none() && settings.otel.is_none());
+        assert!(
+            settings.trusted_headers.is_none(),
+            "the token mode is the default"
+        );
         assert_eq!(settings.allowed, AllowedPolicy::default());
         assert_eq!(settings.retention_margin.days(), 90);
         assert_eq!(settings.pool, PoolSettings::default());
@@ -1304,6 +1374,58 @@ mod tests {
         assert_eq!(full.jwks_url.as_deref(), Some("https://idp.example/keys"));
         assert_eq!(full.roles_claim, "realm_access.roles");
         assert!(with("auth: {issuer: 'https://i', audience: a, role_map: {x: owner}}\n").is_err());
+    }
+
+    #[test]
+    fn the_headers_mode_names_two_headers_and_takes_no_issuer() {
+        let token = with("auth: {mode: token, issuer: 'https://i', audience: a}\n").unwrap();
+        assert!(token.auth.is_some() && token.trusted_headers.is_none());
+
+        let headers = with("auth: {mode: headers}\n").unwrap();
+        assert!(headers.auth.is_none());
+        let names = headers.trusted_headers.unwrap();
+        assert_eq!(
+            (names.owner(), names.subject()),
+            ("x-account-id", "x-edge-sub")
+        );
+
+        let named = with("auth: {mode: headers, owner_header: x-tenant, subject_header: x-user}\n")
+            .unwrap()
+            .trusted_headers
+            .unwrap();
+        assert_eq!((named.owner(), named.subject()), ("x-tenant", "x-user"));
+
+        for (yaml, key) in [
+            (
+                "auth: {mode: headers, issuer: 'https://i', audience: a}\n",
+                "auth.issuer",
+            ),
+            (
+                "auth: {mode: headers, role_map: {a: operator}}\n",
+                "auth.role_map",
+            ),
+            ("auth: {owner_header: x-tenant}\n", "auth.owner_header"),
+            (
+                "auth: {mode: token, subject_header: x-user}\n",
+                "auth.subject_header",
+            ),
+            (
+                "auth: {mode: headers, owner_header: x-a, subject_header: x-a}\n",
+                "two names",
+            ),
+            (
+                "auth: {mode: headers, owner_header: Authorization}\n",
+                "owner header",
+            ),
+            (
+                "auth: {mode: headers, subject_header: authorization}\n",
+                "subject header",
+            ),
+        ] {
+            let text = message(with(yaml));
+            assert!(text.contains(key), "{yaml}: {text}");
+        }
+        assert!(message(with("auth: {mode: trust}\n")).contains("configuration file"));
     }
 
     #[test]

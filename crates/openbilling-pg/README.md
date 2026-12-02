@@ -26,6 +26,7 @@ is a plain parameterized query (the owner's decision of 2026-11-27). It implemen
 | `…006_price_book.sql` | The price book: `ob_price_version`, `ob_price_meter`, `ob_price_dimension`, `ob_price`; the content hash, the seal and append-only triggers, `ob_price_back_dated`; `ob_load_price_list`; `ob_round_half_even`, `ob_price_of`, `ob_rate`; `ob_intake` and `ob_drain` again, with raw events |
 | `…007_always_book_debt.sql` | The owner's decision of 2026-11-27, "Always book as debt": `ob_drain` again, with no `limit` refusal (what finds no credit is debt whatever the limit; a debt past the largest amount is `overflow`); `ob_allowed` again, refusing `debt_limit` first; the view `ob_past_debt_limit`, the owners flagged |
 | `20261130000001_numbered_currencies_and_labels.sql` | Currencies and labels are numbers (ADR 0013): drops `ob_currency`, `ob_label`, `ob_lot_order` and `ob_configure`; every `currency` and `label` column becomes a `smallint` (converted through the file's numbers, read from two session settings `PgStore::migrate` sets; a code with no number stops the migration, naming it); the functions that need a name or the draw order take `p_config jsonb` (`ob_currency_code`, `ob_currency_listed`, `ob_label_listed`, `ob_label_rank`, `ob_lot_rank`, `ob_lot_soonest` read it); `ob_config_gaps` lists the numbers in use that a configuration does not list; the views `ob_account_api` and `ob_usage_outcome_api` that the API's models read |
+| `20261202000001_spend_currency.sql` | The ledger chooses the currency a caller leaves out (ADR 0017): `ob_currency_rank` reads `currency_order` from the configuration; `ob_spend_account` is the rule, the first currency in that order where the owner's drawable credit is greater than its debt, else the first where it has an account, and the account the draw starts from; `ob_spend_currencies` fills an intake batch's missing currencies (an event already taken in keeps its own) and refuses an owner with no account (`OB112`, `unknown_account`, naming the events). `getAllowed` reads `ob_spend_account` through the API's query |
 | `…008_allowed_policy.sql` | The owner's decision of 2026-11-27, "Its not the role of this service to judge that" (ADR 0001, amended, F1 to F4): the domain `ob_comparison` (`at_or_above`, `above`, `never`; anything else, or nothing, fails at the call), `ob_reached`, a plain comparison with no special case, and `ob_allowed` again, taking one mode per check (debt limit, balance, member cap) and answering the numbers beside the verdict: net balance, drawable credit, debt, limit, `past_limit`, the member's usage this month, cap and remainder |
 
 **Telemetry.** Every `LedgerStore` and `PriceBook` method, `prepare_partitions` and `queue_stats` runs in a
@@ -56,12 +57,12 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   the pooled pool that runs each statement of `PgLedger` in a transaction whose first statement is
   `set_config('statement_timeout', '<n>ms', true)`; with none, a statement runs as before, with no transaction. The
   retention run and the listener are not wrapped (they use the direct pool).
-- `migrator()`: the fifteen migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
+- `migrator()`: the sixteen migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
   `BEGIN ATOMIC` body is split on `;`.
 - `PgLedger::new(&store, LedgerSettings, LedgerConfig)` takes the deployer's currencies, labels and lot order (ADR 0013). It
   implements `openbilling_core::LedgerStore` and `openbilling_core::PriceBook`. `load_price_list` parses the YAML
-  (`src/price_list.rs`) and calls `ob_load_price_list`. `rate` calls `ob_rate`. `intake` and `intake_raw` call
-  `ob_intake`. `price_versions` and `outcome` are plain queries.
+  (`src/price_list.rs`) and calls `ob_load_price_list`. `rate` calls `ob_rate`, in the currency `ob_spend_account` chooses when the event names none. `intake` and
+  `intake_raw` call `ob_intake`, with the currencies `ob_spend_currencies` fills in for raw events that name none (ADR 0017). `price_versions` and `outcome` are plain queries.
 - `LedgerSettings` holds four values. They are the window (default seven days and five minutes) and the partitions made ahead (default 2 days). They are also the `NOTIFY` interval (default 100 ms) and the retention margin (default 90 days). `prepare_partitions()` makes the
   partitions of every day intake accepts and of the days ahead.
 - The ledger turns a currency code or a label name into the number the database holds, and back, at its edge. A name the

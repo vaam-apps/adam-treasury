@@ -48,6 +48,34 @@ fn the_token_is_in_no_debug_output_and_no_error() {
 }
 
 #[test]
+fn a_header_is_a_lower_case_name_the_client_does_not_set_with_a_visible_value() {
+    let client = Client::new("https://billing.example.com").unwrap();
+    assert!(client.set_header("x-account-id", "tenant-1").is_ok());
+    assert!(client.set_header("x-edge-sub", "user-1").is_ok());
+    assert!(
+        client.set_header("x-edge-sub", "user-2").is_ok(),
+        "a second value replaces the first"
+    );
+    client.remove_header("x-edge-sub");
+    for (name, value) in [
+        ("X-Account-Id", "t"),
+        ("x account", "t"),
+        ("", "t"),
+        ("authorization", "Bearer t"),
+        ("idempotency-key", "k"),
+        ("x-account-id", ""),
+        ("x-account-id", "a b"),
+    ] {
+        let refused = client.set_header(name, value).unwrap_err();
+        assert!(matches!(refused, Error::Header(_)), "{name}: {refused}");
+        assert_eq!(refused.class(), ErrorClass::Invalid);
+    }
+    assert!(client.set_header("x-account-id", "x".repeat(256)).is_err());
+    client.set_header("x-account-id", "SECRET-TENANT").unwrap();
+    assert!(!format!("{client:?}").contains("SECRET"));
+}
+
+#[test]
 fn every_error_has_the_class_a_caller_decides_from() {
     let remote = |status| Error::Remote {
         status,
