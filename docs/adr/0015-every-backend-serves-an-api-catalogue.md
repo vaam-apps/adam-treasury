@@ -2,6 +2,8 @@
 
 Status: **Accepted** (2026-12-01), the owner's decision of that day.
 
+*Amended 2026-12-02 (the implementation moved):* the catalogue is no longer code of this repository. CrateStack 0.21.1 ships it as `cratestack-catalog` (`cratestack::catalog`, the `catalog` feature of the `cratestack` dependency), built from this repository's module and two others. The decision and its points 1 to 5 stand. The `catalog:` block keeps its keys. The crate's rules add two refusals: an internal segment found only after percent-decoding (`/adm%69n`) and one with a `;param` suffix. The crate sends the same headers and the same ETag rule. *Verified 2026-12-02, `cratestack-catalog` 0.21.1 sources.*
+
 **Decision:** the service answers `GET` and `HEAD /.well-known/api-catalog` with an RFC 9727 API catalogue, without
 authentication, built from an optional `catalog:` block of its YAML file.
 
@@ -42,6 +44,6 @@ authentication, built from an optional `catalog:` block of its YAML file.
 
 ## Confirmation
 
-`crates/openbilling-http/tests/catalog.rs` holds the document, the headers, `HEAD`, `304`, `405`, each refusal and that
-no credential is needed while `/v1` answers `401`. `bin/openbilling/src/config.rs` tests the default and the refusals
+`crates/openbilling-http/tests/catalog.rs` holds the document, the headers, `HEAD`, `304`, `405` and that
+no credential is needed while `/v1` answers `401`. The refusals of each rule are tested in `cratestack-catalog`. `bin/openbilling/src/config.rs` tests the default and the refusals
 in the file. The shape is in [the reference](../reference/api-catalog.md).

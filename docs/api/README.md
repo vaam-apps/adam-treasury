@@ -1,7 +1,7 @@
 # The API contract
 
 The external API is a CrateStack schema, [`crates/openbilling-http/schema/openbilling.cstack`](../../crates/openbilling-http/schema/openbilling.cstack)
-([ADR 0003](../adr/0003-credits-from-a-payment-provider.md)). CrateStack 0.20.6 generates no OpenAPI document; what
+([ADR 0003](../adr/0003-credits-from-a-payment-provider.md)). CrateStack 0.21.1 generates no OpenAPI document; what
 it offers instead is checked in:
 
 | File | What | Made by |

@@ -1,7 +1,7 @@
 # openbilling-http
 
 The external API of openbilling-rs ([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)): a
-CrateStack 0.20.6 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack), served by the router CrateStack
+CrateStack 0.21.1 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack), served by the router CrateStack
 generates from it, under `/v1`, over REST and JSON. Beside it, plain axum routes for the payment provider's webhook
 and the probes.
 
@@ -44,11 +44,12 @@ provider retries.
 
 ## API catalogue
 
-`catalog` serves `GET` and `HEAD /.well-known/api-catalog`: the RFC 9727 catalogue of the APIs this service serves
-([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md), shape in
-[the reference](../../docs/reference/api-catalog.md)). `CatalogSection` is the `catalog:` block of the service's file.
-`Catalog::from_section` checks it and builds the answer once. `Catalog::router()` is the route, which `serve` merges
-beside `router`, outside the bearer check. A broken rule is a `CatalogError` (class `invalid`) naming the key.
+This crate does not serve the catalogue. `GET` and `HEAD /.well-known/api-catalog` (RFC 9727) come from
+`cratestack::catalog` (`cratestack-catalog`, the `catalog` feature of the `cratestack` dependency), which the
+`openbilling` binary builds from the `catalog:` block of its file and merges beside `router`, outside the bearer
+check ([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md), shape in
+[the reference](../../docs/reference/api-catalog.md)). `tests/catalog.rs` mounts it beside `router` to prove the
+route needs no credential while `/v1` answers `401`.
 
 ## Currencies and labels by name
 
@@ -99,13 +100,13 @@ the API answers is counted by class. Nothing a caller sent is a label or an attr
 
 ## The contract
 
-CrateStack 0.20.6 produces no OpenAPI document. The contract is CrateStack's: `schema/openbilling.contracts.lock`
+CrateStack 0.21.1 produces no OpenAPI document. The contract is CrateStack's: `schema/openbilling.contracts.lock`
 (`cratestack contract lock`) and [`docs/api/ops.json`](../../docs/api/ops.json) (`cratestack contract ops --json`:
 every operation, its rules, the roles they name and whether it needs a caller). CI's `API contract` job checks the
 schema, the lock and that `ops.json` is current, and refuses an operation a caller with no principal could reach.
 
 ```sh
-export CRATESTACK_REQUIRE_VERSION=0.20.6     # npm install --global @cratestack/cli@0.20.6
+export CRATESTACK_REQUIRE_VERSION=0.21.1     # npm install --global @cratestack/cli@0.21.1
 cratestack check --schema crates/openbilling-http/schema/openbilling.cstack
 cratestack contract check --schema crates/openbilling-http/schema/openbilling.cstack \
   --lock crates/openbilling-http/schema/openbilling.contracts.lock
@@ -120,6 +121,6 @@ A change to the contract that breaks a locked one fails `contract check`; `contr
 |---|---|
 | Unit tests in `src/` (bearer parsing, the default verifier, error classes) | nothing |
 | `tests/api.rs`: the procedure lists are the schema's; health, and readiness following the database; nothing served without an accepted token, on every model and read; every write needs a key; another owner and a producer refused by the policies; the webhook verifies, reads back (a "succeeded" event for a pending payment books nothing, and what the read-back means for the top-up is the ledger's to say) and answers `503` when the ledger is down | nothing: a ledger that is down and a pool to nowhere |
-| `tests/catalog.rs`: the catalogue's document, `Content-Type` with the profile, `Link`, `HEAD`, `304`, `405`, the refusals (an operator path, credentials, a fragment, a query), and that no credential is needed while `/v1` answers `401` | nothing |
+| `tests/catalog.rs`: the catalogue as the service mounts it: its document, `Content-Type` with the profile, `Link`, `HEAD`, `304`, `405`, and that no credential is needed while `/v1` answers `401` (the block's rules are tested in `cratestack-catalog`) | nothing |
 | `tests/otel.rs`: one scripted flow (open, credit, intake, a refused batch, the drain, `getAllowed` twice, a bad token, partitions) exported to a collector in the process: the spans of the routes, procedures and database calls, the metrics by value, a log, and a scan of every byte received for the tokens, owner, account, member, event and credit ids, idempotency keys and amounts the flow sent | `OPENBILLING_TEST_DATABASE_URL` as below |
 | `tests/flow.rs`: open, credit (replayed by the key and by the ledger), a payment credit refused, usage refused to an owner, intake and a refused batch naming its event, the drain, then balance, `allowed`, credits, the statement and the usage series as the owner and the operator; the models owner-scoped, filtered and sorted; a top-up through the vpay stand-in, its webhook crediting once, reconciliation, a pending and a succeeded refund; the operator's settings (a debt limit and a member cap, refused to a producer and for an unknown owner), `getAllowed` under the deployer's policy (each check alone, a lenient policy, the numbers the same, a mode in the request ignored), a price list loaded and replayed and a malformed one refused, raw usage refused before the version, a dimension given twice refused, a raw event rated half to even and its outcome carrying its rating | `OPENBILLING_TEST_DATABASE_URL` (skips without it; fails under `OPENBILLING_TEST_REQUIRE_DB=1`) |

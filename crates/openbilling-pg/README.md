@@ -97,7 +97,7 @@ CrateStack's, in `openbilling-http`, which today only loads one: `loadPriceList`
 
 ## sqlx version
 
-sqlx is pinned `=0.9.0`, not the newer 0.9.1: CrateStack 0.20.6, the stack ADR 0001 names, pins `=0.9.0`, and Cargo
+sqlx is pinned `=0.9.0`, not the newer 0.9.1: CrateStack 0.21.1, the stack ADR 0001 names, pins `=0.9.0`, and Cargo
 cannot build two semver-compatible versions of one crate. Move them together.
 
 ## Tests
