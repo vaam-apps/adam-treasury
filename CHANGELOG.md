@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.11.0...v0.12.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** in openbilling-sdk, AllowedInput.currency and RawUsageEventInput.currency are Option<String>; AllowedRow has two new fields, currency and accountId. The wire format only gains optional fields.
+
+### Features
+
+* **api:** an auth mode that trusts headers, and the ledger chooses a currency a caller leaves out ([#78](https://github.com/vaam-apps/openbilling-rs/issues/78)) ([3b1204b](https://github.com/vaam-apps/openbilling-rs/commit/3b1204b01ed3c0bb46c79efd7a50afa19078de3c))
+
 ## [0.11.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.10.0...v0.11.0) (2026-12-02)
 
 
