@@ -5,7 +5,7 @@
 ## What this is
 
 An open-source usage billing service in Rust on PostgreSQL alone: usage intake, rating against a price book, and a
-double-entry ledger. Status, layout, skills, the full rules and the commands are in [docs/README.md](docs/README.md).
+double-entry ledger. The architecture is in [docs/architecture/](docs/architecture/README.md); the pages, skills, full rules and commands are in [docs/README.md](docs/README.md).
 
 ## How we work
 
@@ -15,13 +15,13 @@ gates, the risk tiers and the documentation rules. Install or update the skills 
 
 Rules of this repository that override the skills:
 
-- Decisions are ADRs in `docs/adr/` with dated *Amended* notes (Rule 5): use that place and numbering instead of `aa-madr`'s; the MADR sections still apply.
+- Decisions are ADRs with dated *Amended* notes (Rule 5), kept in the maintainers' private context repository and listed in `docs/architecture/09-architecture-decisions.md`: use that numbering instead of `aa-madr`'s; the MADR sections still apply.
 - Public repository (Rule 7): no customer, deployment, price list or market in a change record, threat note or KPI.
 - SQL first (Rule 12): a guardrail or ADR never moves a ledger rule out of PostgreSQL.
 
 ## Rules
 
-Full text: [docs/reference/rules.md](docs/reference/rules.md).
+Full text: [docs/rules.md](docs/rules.md).
 
 1. PostgreSQL is the only infrastructure: no broker, no cache in the write path.
 2. Every write is once-only, by a caller-given id.
@@ -46,7 +46,7 @@ cargo test --workspace --locked
 sh tools/docs-check.sh        # the docs check CI runs
 ```
 
-The rest of CI, and the database for tests: [docs/how-to/run-the-checks.md](docs/how-to/run-the-checks.md).
+The rest of CI, and the database for tests: [docs/run-the-checks.md](docs/run-the-checks.md).
 
 ## Commits
 
