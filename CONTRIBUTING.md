@@ -1,13 +1,13 @@
 # Contributing
 
-Thank you for helping. This page is the short version; [the rules page](docs/reference/rules.md) holds the rules every change is checked
+Thank you for helping. This page is the short version; [the rules page](docs/rules.md) holds the rules every change is checked
 against, for people and coding agents alike.
 
 ## 1. Claim an issue
 
 Pick an open issue and comment that you are taking it, so two people do not do the same work. For anything not
-covered by an issue, open one first and say what you want to change and why. A change to a decision needs an ADR in
-`docs/adr/` (the rules page, rule 5).
+covered by an issue, open one first and say what you want to change and why. A change to a decision needs an ADR, which a
+maintainer writes ([the rules](docs/rules.md), rule 5).
 
 ## 2. Build
 
@@ -53,7 +53,7 @@ request.
 
 Commits are the release notes. release-please reads them on `main`, keeps a release pull request open with the next
 version and the changelog, and a maintainer merges it to release
-([ADR 0005](docs/adr/0005-release-fixed-versions-image-and-chart.md)). Never change a version by hand.
+([ADR 0005](docs/architecture/09-architecture-decisions.md)). Never change a version by hand.
 
 ## 5. Open a pull request
 

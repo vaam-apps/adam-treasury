@@ -13,7 +13,7 @@
 //! ([`headers`]). Every mutation needs an `Idempotency-Key`: a replay answers the first answer, and the operation's
 //! own once-only id (the account id, the credit id, each event's id, the top-up key) is in its arguments too.
 //!
-//! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0003-credits-from-a-payment-provider.md
+//! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md
 
 pub mod auth;
 pub mod errors;

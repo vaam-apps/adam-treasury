@@ -30,7 +30,7 @@
 //! lifetime), minted by one caller while the others wait for it, and a transient failure is retried with a bounded
 //! backoff. A refusal (`400`, `401`) is a classed error that names vpay's RFC 6749 error code and nothing else.
 //!
-//! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0003-credits-from-a-payment-provider.md
+//! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md
 
 use std::fmt;
 use std::path::PathBuf;

@@ -1,0 +1,63 @@
+# How the ledger works
+
+The ledger books usage against credit. It is a double-entry ledger in PostgreSQL, and every rule of it is SQL. It sits
+in the store, [`openbilling-pg`](../crates/openbilling-pg/README.md), behind the `LedgerStore` port of
+[`openbilling-core`](../crates/openbilling-core/README.md) (see the [building blocks](architecture/05-building-block-view.md)).
+
+## Owners, accounts and credit
+
+- An **owner** is the external subject that pays, for example the `sub` an identity provider gives.
+- An owner holds several **accounts**. Each account has exactly one currency and one label, such as `main` or `promo`.
+- Credit comes from one of three **sources**: a payment, a promotion or an adjustment. Each is once-only by its id.
+- Only a payment can be refunded or charged back, and never by more than it was.
+
+A usage event names the owner and the currency. The debit draws that owner's accounts in that currency in a configured
+order of labels. Within each account it draws the lots in a configured order of lot kinds. What finds no credit is the
+owner's debt. When a caller leaves the currency out, the ledger chooses it from the owner's accounts by one rule.
+
+## From usage to a posting
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant API as openbilling-http
+  participant PG as PostgreSQL (openbilling-pg)
+  participant W as Drain (openbilling serve)
+  P->>API: recordUsage or recordRawUsage
+  API->>PG: ob_intake: once by event id and day
+  Note over PG: a raw event is rated at intake by the price book version in force
+  PG-->>API: accepted, or the same answer for a replay
+  PG-->>W: NOTIFY after commit (no data)
+  W->>PG: ob_drain: claim each event id, lock balances, decide
+  Note over PG: applied (a debit posting) or refused
+```
+
+1. **Intake** takes an event once by its id. A replay of the same payload gets the same answer.
+2. A **raw event** carries a meter, a quantity and its dimensions instead of an amount. Intake rates it by the price
+   book version in force at its occurrence time. An unpriced meter or dimension is refused at intake.
+3. The usage **queue** is a table partitioned by occurrence day. Intake notifies the drain after it commits.
+4. The **drain** decides each event once: `applied`, or `refused` with a reason. Usage is booked as debt past the
+   debt limit; the limit refuses new calls instead.
+
+## Money and time
+
+Money is an integer number of **micro-units** (10^-6 of the currency's major unit), never a float. One usage event is
+often worth less than one minor unit, so the minor unit is too coarse. An `Amount` is an `i64`, PostgreSQL's
+`bigint`. It carries no currency: each account has one, and nothing converts between them. Time is UTC.
+
+## May an owner spend?
+
+`getAllowed` answers whether a member may spend now. It refuses on `debt_limit`, `balance` or `member_cap`, compared
+as the service's configuration file says, and it reports the numbers whatever the verdict.
+
+## Limits and gotchas
+
+- A currency and an account label are numbers in the database. The configuration file names them, and only ever adds
+  entries.
+- A day's usage partition is dropped after the intake window plus a configurable margin, 90 days by default.
+- Never edit an applied migration: a rule changes in a new one.
+
+## Related
+
+- [The migrations, one row each](migrations.md) · [The configuration keys](configuration.md)
+- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0001, 0002, 0004, 0013 and 0017.

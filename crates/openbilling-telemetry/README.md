@@ -1,7 +1,7 @@
 # openbilling-telemetry
 
 OpenTelemetry for openbilling-rs: **traces, metrics and logs through the OpenTelemetry SDK over OTLP/HTTP with JSON bodies, off unless an endpoint
-is set.** [ADR 0007](../../docs/adr/0007-opentelemetry-through-a-layer-over-cratestacks-spans.md) says why it is built
+is set.** [ADR 0007](../../docs/architecture/09-architecture-decisions.md) says why it is built
 this way. The dashboards that read what it exports are in [`deploy/dashboards`](../../deploy/dashboards/README.md).
 
 ## What CrateStack gives, and what it does not
@@ -151,7 +151,7 @@ rustls with ring, supplied by this crate (the SDK's own client builder is not us
 OpenSSL, `aws-lc-rs`, `tonic` and any new `-sys` crate. `cargo tree` on both musl targets, before and after: the new
 packages are the four crates, `opentelemetry-http`, `opentelemetry-proto`, `prost`, `rand` 0.9 and its parts,
 `getrandom` 0.3, `futures-executor`, `const-hex`, `itertools`, `zerocopy` and `ppv-lite86`
-([ADR 0007](../../docs/adr/0007-opentelemetry-through-a-layer-over-cratestacks-spans.md#dependencies), after ADR 0006).
+([ADR 0007](../../docs/architecture/09-architecture-decisions.md), after ADR 0006).
 `openbilling-metrics` depends on none of them: it offers a `Recorder` seam that this crate attaches.
 
 ## Tests

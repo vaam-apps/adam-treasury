@@ -51,7 +51,7 @@ clock, and assume the default window (seven days, five minutes).
 
 A store that implements [`PriceBook`](../openbilling-core/README.md) also runs
 `openbilling_testkit::price_book_conformance!(support::fresh_ledger);`
-([ADR 0004](../../docs/adr/0004-a-versioned-price-book-in-sql.md)). The meters and prices are made up: an example AI
+([ADR 0004](../../docs/architecture/09-architecture-decisions.md)). The meters and prices are made up: an example AI
 service with `tokens.input`, `tokens.output` and `tokens.cached` per model, and `compute.seconds`. Versions take effect
 a minute or two after the store's clock, and the events rated occur between them, inside the default skew of five
 minutes.
@@ -92,7 +92,7 @@ before the store's clock; a margin of `m` keeps every day on or after `today - (
 
 ## The top-up suite
 
-`top_up` is the conformance suite of `TopUpLedger` ([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md),
+`top_up` is the conformance suite of `TopUpLedger` ([ADR 0003](../../docs/architecture/09-architecture-decisions.md),
 amended 2026-11-28): `top_up_conformance!(factory)`, where `factory` is an `async fn(UnrecordedTopUps) -> Option<S>` making a
 fresh store (`LedgerStore` and `TopUpLedger`) that applies the given policy for a payment no top-up was recorded for. The
 cases build the provider's answer themselves, as a `PaymentView`.
@@ -117,7 +117,7 @@ cases build the provider's answer themselves, as a `PaymentView`.
 
 ## The payment provider suite
 
-`payments` is the conformance suite of `PaymentProvider` ([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)):
+`payments` is the conformance suite of `PaymentProvider` ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)):
 `payment_conformance!(factory)`, where `factory` is an `async fn() -> F` making a fresh `ProviderFixture`: the adapter
 under test and a stand-in for its provider that can settle, cancel and refund a payment and sign webhooks as the
 provider does. `openbilling-vpay`'s stand-in is the first.

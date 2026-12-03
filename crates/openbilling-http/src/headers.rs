@@ -22,7 +22,7 @@
 //! reconciliation) read no header: their arguments name the owner. [`PERSON_FIELDS`] is the table, and a test holds it
 //! to the schema's procedures.
 //!
-//! [ADR 0016]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0016-an-auth-mode-that-trusts-headers.md
+//! [ADR 0016]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md
 
 use std::sync::Arc;
 

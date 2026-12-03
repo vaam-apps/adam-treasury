@@ -8,8 +8,9 @@ The twelve rules every change is checked against, in full. The agent guide carri
 3. **Money is integers** in micro-units of the account's currency (10^-6 of its major unit; ADR 0001, amended
    2026-11-27), never a float, never converted between currencies. Time is UTC.
 4. **Ports and adapters.** Storage and identity are traits with a conformance testkit; binaries only compose them.
-5. **Decisions are ADRs** in `docs/adr/NNNN-kebab-title.md`, next number, with a row in `docs/adr/README.md`. Change a
-   past decision with a dated *Amended* note, never silently.
+5. **Decisions are ADRs.** The maintainers keep them in their private context repository, numbered in order.
+   [Section 9](architecture/09-architecture-decisions.md) lists each one. Change a past decision with a dated
+   *Amended* note, never silently.
 6. **Mark facts** about third parties *verified* (date and source) or *unverified*.
 7. **This repository is public.** No customer, deployment, price list or market of any operator goes in it.
 8. **Every crate has a `README.md`** next to its `Cargo.toml` (with `readme = "README.md"` and

@@ -29,7 +29,7 @@
 //! The signature is ring's, through a jsonwebtoken crypto provider of this crate's ([`provider`]); jsonwebtoken
 //! checks the claims. With the feature `test-issuer`, [`test_issuer`] is an issuer on a loopback port for tests.
 //!
-//! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0003-credits-from-a-payment-provider.md
+//! [ADR 0003]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md
 
 pub mod jwks;
 pub mod provider;
