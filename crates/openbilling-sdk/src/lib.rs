@@ -33,7 +33,7 @@
 //! # Ok(()) }
 //! ```
 //!
-//! [ADR 0008]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0008-a-rust-sdk-on-crates-io.md
+//! [ADR 0008]: https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md
 
 mod client;
 mod error;

@@ -8,7 +8,7 @@ price book's YAML parser, [serde-saphyr](https://crates.io/crates/serde-saphyr) 
 amended 2026-11-27): `INSERT … ON CONFLICT … DO SELECT … RETURNING old…` for every once-only write, `uuidv7()` for the
 ids the service makes. `connect` refuses an older server with `Error::UnsupportedServer`.
 
-**Every rule of the ledger is SQL** in `migrations/` (agent guide, rule 12; [ADR 0002](../../docs/adr/0002-an-owner-holds-several-accounts.md)).
+**Every rule of the ledger is SQL** in `migrations/` (agent guide, rule 12; [ADR 0002](../../docs/architecture/09-architecture-decisions.md)).
 The Rust code calls one function per write or internal operation and maps the answer; a read that carries no rule
 is a plain parameterized query (the owner's decision of 2026-11-27). It implements no rule.
 
@@ -28,7 +28,7 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
 
 - `PgStore::connect(url)` and `connect_with(options, max_connections)` open a pool and check the server version.
   `connect_pooled(url, direct_url, PoolSettings)` (and `connect_pooled_options` with parsed options) opens the pool with
-  every setting of [ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md). With a direct URL
+  every setting of [ADR 0010](../../docs/architecture/09-architecture-decisions.md). With a direct URL
   it also opens a second small pool, of at most four connections, for what needs a session.
 - `PoolSettings` holds `max_connections` (10), `min_connections` (0), `acquire_timeout` (5 s), `idle_timeout` (10 min,
   `None` is never), `max_lifetime` (30 min, `None` is never) and `statement_timeout` (`None`: none). `Default` is the old

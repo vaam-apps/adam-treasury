@@ -100,12 +100,12 @@ What each key means: [How the configuration file works](../../docs/configuration
 
 ## The API catalogue
 
-`catalog` is optional ([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md)). It sets what
+`catalog` is optional ([ADR 0015](../../docs/architecture/09-architecture-decisions.md)). It sets what
 `GET /.well-known/api-catalog` lists: `baseUrl` (the public origin), `apis` (each with `anchor`, `title`, `serviceDesc`,
 `serviceDoc`, `status` and `serviceMeta`), `catalogs` and `maxAgeSecs`. Without it the service lists `/v1` at
 `http://<listen>` (`localhost` for `0.0.0.0` or `::`), with `status` `/readyz` and this repository's API contract as the
 `serviceDoc`. A rule that fails stops `serve` and names the key, never the value. The whole shape is in
-[the reference](../../docs/reference/api-catalog.md).
+[the reference](../../docs/api-catalog.md).
 
 ## Tests
 

@@ -1,7 +1,7 @@
 # openbilling-sdk
 
 A Rust client for the [openbilling-rs](https://github.com/vaam-apps/openbilling-rs) usage billing API
-([ADR 0008](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0008-a-rust-sdk-on-crates-io.md)). Typed
+([ADR 0008](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md)). Typed
 calls for every operation of the API, over a client that CrateStack generates from the API's schema, and a thin
 hand-written facade.
 
@@ -52,7 +52,7 @@ match client.open_account(&open, &key).await {
 | `generated` | What CrateStack generates: the argument and answer types (`procedures::<name>::Args` and `Output`, `types::*`), and the raw client |
 
 `get_allowed` and `record_raw_usage` take an optional `currency` (`Option<String>`): `None` lets the service choose it
-([ADR 0017](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0017-the-ledger-chooses-the-currency-a-caller-leaves-out.md)),
+([ADR 0017](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md)),
 and `get_allowed`'s answer names the `currency` and the `accountId`.
 
 Amounts are CrateStack `BigInt`s: micro-units (10^-6) of the account's currency, decimal strings on the wire, `i64`
@@ -66,7 +66,7 @@ Which role a call needs (`operator`, `producer`, or the owner's own token) is in
 `schema/openbilling.cstack` is a copy of the server's schema, and the typed client is generated from it when the crate
 builds (`include_client_schema!` of CrateStack 0.21.1; its CLI has no Rust generator). A test and CI fail when the copy
 differs from `crates/openbilling-http/schema/openbilling.cstack`. The crate has no server dependency: no axum, no
-sqlx. Its version is the workspace's, and a release publishes it ([ADR 0008](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0008-a-rust-sdk-on-crates-io.md)).
+sqlx. Its version is the workspace's, and a release publishes it ([ADR 0008](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md)).
 
 ## Tests
 

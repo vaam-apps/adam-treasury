@@ -1,8 +1,8 @@
 //! The PostgreSQL store of openbilling-rs.
 //!
-//! [ADR 0001](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0001-postgres-is-the-queue.md) makes
+//! [ADR 0001](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md) makes
 //! PostgreSQL the queue, the once-only record and the ledger, and
-//! [ADR 0002](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0002-an-owner-holds-several-accounts.md)
+//! [ADR 0002](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md)
 //! gives an owner several accounts. Every rule of the ledger is SQL in `migrations/` (agent guide, rule 12);
 //! [`PgLedger`] implements the [`LedgerStore`](openbilling_core::LedgerStore) port by calling it, and
 //! [`sqlstate`] maps what it raises. It also implements the [`PriceBook`](openbilling_core::PriceBook) port

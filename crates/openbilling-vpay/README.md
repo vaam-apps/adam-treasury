@@ -1,7 +1,7 @@
 # openbilling-vpay
 
 The [vpay](https://github.com/vaam-apps/vpay) adapter of the payment provider port, `PaymentProvider`
-([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)). Every fact it relies on about vpay is listed,
+([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). Every fact it relies on about vpay is listed,
 with the vpay revision and file it was read in, in ADR 0003's *Agent notes* and in the module comments.
 
 | Port call | vpay |

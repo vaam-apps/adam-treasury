@@ -1,7 +1,7 @@
 # The API contract
 
 The external API is a CrateStack schema, [`crates/openbilling-http/schema/openbilling.cstack`](../../crates/openbilling-http/schema/openbilling.cstack)
-([ADR 0003](../adr/0003-credits-from-a-payment-provider.md)). CrateStack 0.21.1 generates no OpenAPI document; what
+([ADR 0003](../architecture/09-architecture-decisions.md)). CrateStack 0.21.1 generates no OpenAPI document; what
 it offers instead is checked in:
 
 | File | What | Made by |
@@ -15,19 +15,19 @@ authentication are in [`crates/openbilling-http/README.md`](../../crates/openbil
 
 **`getAllowed` reports, the deployer judges.** Its answer carries the numbers the verdict was made from, whatever the
 verdict. They are `balanceMicros` (drawable credit less debt), `availableMicros`, `debtMicros` and `debtLimitMicros`. They are also `pastLimit` (debt above the limit), `memberSpentMicros` (the member's applied usage this UTC month), `memberCapMicros` and `memberRemainingMicros`. `allowed` and `refused` are the verdict of the comparisons the deployment's configuration file
-chooses (`allowed:`; `at_or_above` for every check by default), never the caller's. A caller with a rule of its own, an external policy engine for example, reads the numbers and ignores the verdict. This is the owner's decision of 2026-11-27 ([ADR 0001](../adr/0001-postgres-is-the-queue.md), amended, F1 to F4).
+chooses (`allowed:`; `at_or_above` for every check by default), never the caller's. A caller with a rule of its own, an external policy engine for example, reads the numbers and ignores the verdict. This is the owner's decision of 2026-11-27 ([ADR 0001](../architecture/09-architecture-decisions.md), amended, F1 to F4).
 
 **The ledger chooses a currency a caller leaves out.** `getAllowed` and `recordRawUsage` may leave `currency` out. The
 ledger then takes the first currency, in the configuration's order, where the owner has money to spend. Else it takes
 the first currency where the owner has an account. `getAllowed` answers for it and names it (`currency`) and the account
 the draw starts from (`accountId`); raw usage is charged there. A model with no price in that currency is refused,
-never charged zero ([ADR 0017](../adr/0017-the-ledger-chooses-the-currency-a-caller-leaves-out.md)).
+never charged zero ([ADR 0017](../architecture/09-architecture-decisions.md)).
 
 **Two ways to authenticate.** By default every call carries a bearer token. In the headers mode
-([ADR 0016](../adr/0016-an-auth-mode-that-trusts-headers.md)) no token is read. The owner and the subject come from two
+([ADR 0016](../architecture/09-architecture-decisions.md)) no token is read. The owner and the subject come from two
 request headers. `ops.json` lists the token mode's rules, and every caller passes them in the headers mode.
 
 Typed clients come from the same schema. **Rust:** [`openbilling-sdk`](../../crates/openbilling-sdk/README.md), which
 generates its client from a copy of the schema with `include_client_schema!` and is published to crates.io on a release
-([ADR 0008](../adr/0008-a-rust-sdk-on-crates-io.md); not yet published). **Other languages:** `cratestack
+([ADR 0008](../architecture/09-architecture-decisions.md); not yet published). **Other languages:** `cratestack
 generate-typescript` and `generate-dart` on the same schema; none is generated in this repository.

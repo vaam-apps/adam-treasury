@@ -1,6 +1,6 @@
 # API catalogue reference
 
-The service serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the API, its documentation and its health endpoint from the origin alone. The decision record is [ADR 0015](../adr/0015-every-backend-serves-an-api-catalogue.md). Since 2026-12-02 the code is `cratestack-catalog` (CrateStack 0.21.1), not this repository's.
+The service serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the API, its documentation and its health endpoint from the origin alone. The decision record is [ADR 0015](architecture/09-architecture-decisions.md). Since 2026-12-02 the code is `cratestack-catalog` (CrateStack 0.21.1), not this repository's.
 
 ## 🌐 The endpoint
 
@@ -63,7 +63,7 @@ The catalogue lists the APIs a caller reaches at this origin. It never lists an 
 
 ## ⚙️ Configuration
 
-The service reads a `catalog:` block of its YAML file ([ADR 0014](../adr/0014-every-setting-is-a-key-of-one-yaml-file.md)). The block is **optional**. Without it the service lists its own API, `/v1`, at the origin it listens on: `http://<listen>`, with `localhost` for an unspecified address (`0.0.0.0`, `::`). Behind a public host name, set `catalog.baseUrl`. Unknown keys are refused.
+The service reads a `catalog:` block of its YAML file ([ADR 0014](architecture/09-architecture-decisions.md)). The block is **optional**. Without it the service lists its own API, `/v1`, at the origin it listens on: `http://<listen>`, with `localhost` for an unspecified address (`0.0.0.0`, `::`). Behind a public host name, set `catalog.baseUrl`. Unknown keys are refused.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

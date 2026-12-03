@@ -3,7 +3,7 @@
 The chart of openbilling-rs: one Deployment running `openbilling serve`, its Service, and, off by default, a
 NetworkPolicy and a ServiceMonitor. It is values for the [bjw-s common library](https://bjw-s-labs.github.io/helm-charts/docs/app-template/)
 **5.3.0**, the library app-template is, rendered with app-template's loader. The decision is
-[ADR 0005](../../docs/adr/0005-release-fixed-versions-image-and-chart.md).
+[ADR 0005](../../docs/architecture/09-architecture-decisions.md).
 
 **Status: published, not yet run in a cluster.** The chart is linted, rendered over a values matrix and checked against
 the Kubernetes schemas in CI. Releases v0.1.1 to v0.4.0 are published and the 0.3.0 chart pulled anonymously
@@ -53,9 +53,9 @@ From a clone (development), build the dependency first: `helm dependency build d
 
 There is no migration Job: the binary has no command that only migrates, and `serve` does it safely at start with any
 number of replicas. Without `openbilling.auth` every `/v1` call answers `401`
-([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)). With an issuer and an audience, `/v1` takes the
+([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). With an issuer and an audience, `/v1` takes the
 bearer JWTs that issuer signs for that audience. With `openbilling.auth.mode: headers`
-([ADR 0016](../../docs/adr/0016-an-auth-mode-that-trusts-headers.md)), `/v1` verifies no token. Every caller that
+([ADR 0016](../../docs/architecture/09-architecture-decisions.md)), `/v1` verifies no token. Every caller that
 reaches the pod is trusted, and the person a call is for comes from two request headers. Turn the NetworkPolicy on, or
 run mTLS, before you choose it. `/healthz`, `/readyz` and the payment provider's webhook answer either way.
 
@@ -68,7 +68,7 @@ see [values.yaml](values.yaml)), plus:
 |---|---|---|
 | `openbilling.database.existingSecret` | `openbilling-database` | The existing Secret with the database URL, mounted as the file `/etc/openbilling/secrets/database/url` (`database.url_file`). Required |
 | `openbilling.database.key` | `uri` | Its key. The pooled URL: it may be a PgBouncer or CloudNativePG `Pooler` in transaction mode (PgBouncer 1.21 or later, `max_prepared_statements` above 0) |
-| `openbilling.database.directKey` | empty | Optional ([ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md)). The key of the database's own URL (mounted as `/etc/openbilling/secrets/database-direct/url`, `database.direct_url_file`), for the migrations, the retention job's advisory lock and `LISTEN`, which a transaction-mode pooler cannot carry. Empty: the pooled URL serves them and must not be a pooler. Never the same key as `key` in the same Secret |
+| `openbilling.database.directKey` | empty | Optional ([ADR 0010](../../docs/architecture/09-architecture-decisions.md)). The key of the database's own URL (mounted as `/etc/openbilling/secrets/database-direct/url`, `database.direct_url_file`), for the migrations, the retention job's advisory lock and `LISTEN`, which a transaction-mode pooler cannot carry. Empty: the pooled URL serves them and must not be a pooler. Never the same key as `key` in the same Secret |
 | `openbilling.database.directExistingSecret` | empty (`existingSecret`) | The Secret that holds `directKey`, when it is another one |
 | `openbilling.currencies` | `[{id: 1, code: EUR, exponent: 2}]` | The currencies (ADR 0013): the number the database stores, the ISO 4217 code the API speaks, and the exponent (0 to 6). **A number never changes meaning and is never reused: only add entries.** Required; no API call sets it |
 | `openbilling.labels` | `[{id: 1, name: main}]` | The account labels, in draw order, each with its number. Required; same rules as the currencies |

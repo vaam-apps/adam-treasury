@@ -6,13 +6,13 @@
 //! that needs a database it was not given).
 //!
 //! The cases drive the store only through the port. They hold the promises of
-//! [ADR 0001](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0001-postgres-is-the-queue.md) and
-//! [ADR 0002](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0002-an-owner-holds-several-accounts.md):
+//! [ADR 0001](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md) and
+//! [ADR 0002](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md):
 //! once-only intake, replays and conflicts, the window, the drain, the draw order across an owner's accounts and
 //! their lots, credits by source, the reversal cap, debt, limits and caps, and concurrency with scarce credit.
 //!
 //! [`price_book_conformance!`] runs the cases of the price book
-//! ([ADR 0004](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/adr/0004-a-versioned-price-book-in-sql.md)):
+//! ([ADR 0004](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md)):
 //! loading, versions, rating, rounding, refusals and raw intake, and the currency the ledger chooses for a raw event
 //! that names none (ADR 0017).
 //!

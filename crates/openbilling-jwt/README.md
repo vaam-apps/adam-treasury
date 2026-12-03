@@ -2,7 +2,7 @@
 
 A JWT bearer verifier for the API of openbilling-rs: `JwtVerifier`, an implementation of `openbilling-http`'s
 `TokenVerifier` port against one issuer's keys
-([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md), amended 2026-11-27). The service uses it when
+([ADR 0003](../../docs/architecture/09-architecture-decisions.md), amended 2026-11-27). The service uses it when
 an issuer and an audience are configured; without them it keeps `RefuseAll`.
 
 ## What it accepts

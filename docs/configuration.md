@@ -26,7 +26,7 @@ partitions ahead, and two instances take turns through an advisory lock. It logs
 their names, and counts them in `openbilling.partitions.dropped`. A failure of the job is logged by class and counted
 in `openbilling.errors` (`source=retention`); it does not stop the service.
 
-**The pool and a pooler** ([ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md)). Each `database` key left out is what the service always did. That is 10 connections, none kept idle, a 5 s wait, 10 minutes idle, 30 minutes of life and no statement timeout. A bad value stops `serve` at start, naming the key and never the value. A
+**The pool and a pooler** ([ADR 0010](architecture/09-architecture-decisions.md)). Each `database` key left out is what the service always did. That is 10 connections, none kept idle, a 5 s wait, 10 minutes idle, 30 minutes of life and no statement timeout. A bad value stops `serve` at start, naming the key and never the value. A
 `minConnections` above `maxConnections` (10 when left out) is refused.
 
 `database.url_file` may hold a PgBouncer URL in transaction mode. That needs PgBouncer 1.21 or later with
@@ -67,10 +67,10 @@ counted in `openbilling.payments.mismatches` and logged as a warning that names 
 Each `allowed` key may be left out (`at_or_above`). Every comparison is plain, so under `at_or_above` a limit or cap of
 zero refuses even with nothing used. `serve` prints the policy it runs with.
 
-The token verifier is [`openbilling-jwt`](../../crates/openbilling-jwt/README.md)'s. `auth.issuer` and `auth.audience` come
+The token verifier is [`openbilling-jwt`](../crates/openbilling-jwt/README.md)'s. `auth.issuer` and `auth.audience` come
 both or neither, and an empty value is unset. The other `auth` keys need both.
 
-`auth.mode: headers` ([ADR 0016](../../docs/adr/0016-an-auth-mode-that-trusts-headers.md)) verifies no token. Every caller
+`auth.mode: headers` ([ADR 0016](architecture/09-architecture-decisions.md)) verifies no token. Every caller
 that reaches `/v1` is a trusted service, so run it only behind a NetworkPolicy or mTLS; `serve` warns at start. The
 person a call is for comes from two headers, `auth.owner_header` (default `x-account-id`) and `auth.subject_header`
 (default `x-edge-sub`):
@@ -87,7 +87,7 @@ also refuses a name that is not a lower-case header name, one the service reads 
 and the same name twice.
 
 `database.url_file` may hold a PgBouncer or CloudNativePG `Pooler` URL in transaction mode, when `database.direct_url_file`
-names the database itself ([ADR 0010](../../docs/adr/0010-the-database-pool-is-configured-and-pooler-ready.md)).
+names the database itself ([ADR 0010](architecture/09-architecture-decisions.md)).
 
 The vpay adapter is `vpay`. Set all of `base_url`, a token, `webhook_secrets_file` and `payment_method_types`, or none of
 it.
@@ -99,7 +99,7 @@ asked for and kept fresh.
 `serve` refuses these at start and prints no value. They are both ways at once, a `client` with half its pair, a `token` with a token file, and any `vpay` key without a `base_url`.
 
 OpenTelemetry is the file's `telemetry`. It is **off unless an endpoint is set**. The
-[crate's README](../../crates/openbilling-telemetry/README.md) lists the keys and what is refused.
+[crate's README](../crates/openbilling-telemetry/README.md) lists the keys and what is refused.
 
 `serve` starts the exporter first, so the start-up work is traced. It reads the queue and pool gauges every 15 s. It wraps each drain pass and partition run in a span and counts the loops' errors by class. It flushes the exporter for up to 5 s when it stops.
 

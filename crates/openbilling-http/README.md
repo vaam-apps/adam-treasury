@@ -1,6 +1,6 @@
 # openbilling-http
 
-The external API of openbilling-rs ([ADR 0003](../../docs/adr/0003-credits-from-a-payment-provider.md)): a
+The external API of openbilling-rs ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)): a
 CrateStack 0.21.1 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack), served by the router CrateStack
 generates from it, under `/v1`, over REST and JSON. Beside it, plain axum routes for the payment provider's webhook
 and the probes.
@@ -47,8 +47,8 @@ provider retries.
 This crate does not serve the catalogue. `GET` and `HEAD /.well-known/api-catalog` (RFC 9727) come from
 `cratestack::catalog` (`cratestack-catalog`, the `catalog` feature of the `cratestack` dependency), which the
 `openbilling` binary builds from the `catalog:` block of its file and merges beside `router`, outside the bearer
-check ([ADR 0015](../../docs/adr/0015-every-backend-serves-an-api-catalogue.md), shape in
-[the reference](../../docs/reference/api-catalog.md)). `tests/catalog.rs` mounts it beside `router` to prove the
+check ([ADR 0015](../../docs/architecture/09-architecture-decisions.md), shape in
+[the reference](../../docs/api-catalog.md)). `tests/catalog.rs` mounts it beside `router` to prove the
 route needs no credential while `/v1` answers `401`.
 
 ## Currencies and labels by name
