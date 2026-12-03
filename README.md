@@ -49,6 +49,7 @@ A top-up, usage and a refund in one command: [examples/end-to-end](examples/end-
 - [Authentication](docs/auth.md): the token mode and the headers mode.
 - [The API contract](docs/api/README.md) and [the API catalogue](docs/api-catalog.md).
 - [Releases](docs/releases.md): versions, the signed image and the chart.
+- [Roadmap](ROADMAP.md): what is not proven yet.
 - More pages: [docs/README.md](docs/README.md). Each crate has its own README.
 
 ## Contributing · Security · Licence
