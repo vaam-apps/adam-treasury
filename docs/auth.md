@@ -31,8 +31,8 @@ auth:
 - Every request gets the roles `operator` and `producer`.
 - Every caller that reaches `/v1` is a trusted service. Run this mode only behind a NetworkPolicy or mTLS; `serve` warns
   at start.
-- A layer outside the generated router binds the person: `owner` from the owner header for the reads and `startTopUp`;
-  `owner` and `member` from the two headers for `getAllowed` and each usage event.
+- A layer outside the generated router binds the person. The reads and `startTopUp` take `owner` from the owner
+  header. `getAllowed` and each usage event take `owner` and `member` from the two headers.
 
 ## Limits and gotchas
 

@@ -15,7 +15,7 @@ gates, the risk tiers and the documentation rules. Install or update the skills 
 
 Rules of this repository that override the skills:
 
-- Decisions are ADRs with dated *Amended* notes (Rule 5), kept in the maintainers' private context repository and listed in `docs/architecture/09-architecture-decisions.md`: use that numbering instead of `aa-madr`'s; the MADR sections still apply.
+- Decisions are ADRs with dated *Amended* notes (Rule 5). The maintainers keep them in their private context repository; `docs/architecture/09-architecture-decisions.md` lists them. Use that numbering instead of `aa-madr`'s; the MADR sections still apply.
 - Public repository (Rule 7): no customer, deployment, price list or market in a change record, threat note or KPI.
 - SQL first (Rule 12): a guardrail or ADR never moves a ledger rule out of PostgreSQL.
 

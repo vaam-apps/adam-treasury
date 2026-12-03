@@ -1,7 +1,7 @@
 # How releases work
 
-Versions come from the commits: release-please keeps a release pull request open on `main` with the next version and
-its changelog, and merging it tags `vX.Y.Z`. The release workflow then builds the image and the chart (see the
+Versions come from the commits. release-please keeps a release pull request open on `main` with the next version and
+its changelog. Merging it tags `vX.Y.Z`. The release workflow then builds the image and the chart (see the
 [building blocks](architecture/05-building-block-view.md)).
 
 ## What a release publishes
