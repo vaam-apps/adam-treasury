@@ -19,7 +19,7 @@ use adam_treasury_cell::Cell;
 use adam_treasury_telemetry::exposed_names;
 use serde_json::{Value, json};
 
-use crate::support::{Deployment, Extra, now, priced};
+use crate::support::{DAY, Deployment, Extra, TempDir, now, plus, priced, text};
 
 const OWNER: &str = "tenant-obs";
 const MEMBER: &str = "member-obs";
@@ -509,9 +509,24 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
     );
     let otlp =
         setting("TREASURY_OBS_OTLP_URL").unwrap_or_else(|| "http://127.0.0.1:4318".to_owned());
+    // The service loads a price book from a file, so the loads counter its dashboard row and alert read has a series.
+    let book_dir = TempDir::new();
+    let book = book_dir.path().join("price-book.yaml");
+    std::fs::write(
+        &book,
+        format!(
+            "effective_from: \"{}\"\nmeters:\n  - name: tokens.input\n    unit: token\n    dimensions: [model]\n\
+             prices:\n  - meter: tokens.input\n    currency: EUR\n    dimensions: {{ model: obs-model }}\n\
+             \x20   price_micros: 3\n    per: 1\n",
+            text(plus(now(), DAY))
+        ),
+    )
+    .unwrap();
     let extra = Extra {
         yaml: format!(
-            "telemetry:\n  endpoint: '{otlp}'\n  service_name: adam-treasury\n  metric_export_interval_ms: 1000\n"
+            "telemetry:\n  endpoint: '{otlp}'\n  service_name: adam-treasury\n  metric_export_interval_ms: 1000\n\
+             price_book:\n  file: '{}'\n",
+            book.display()
         ),
         ..Extra::default()
     };
@@ -564,6 +579,7 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
                 "treasury_intake_events_total",
                 "treasury_telemetry_exports_total",
                 "http_server_request_duration_seconds_count",
+                "treasury_price_book_loads_total",
             ]
             .iter()
             .all(|n| names.contains(*n))
@@ -584,6 +600,12 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
             );
         }
     }
+    let loads = stack.query("treasury_price_book_loads_total").await;
+    assert!(
+        loads.iter().any(|r| r["metric"]["outcome"] == "loaded")
+            && loads.iter().all(|r| r["metric"]["outcome"] == "loaded"),
+        "the price book file was not loaded once and only: {loads:?}"
+    );
     let lag = stack.query("treasury_drain_lag_seconds").await;
     assert!(!lag.is_empty(), "no drain lag series");
     assert!(
