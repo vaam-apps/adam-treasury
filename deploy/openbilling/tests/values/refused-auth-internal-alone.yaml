@@ -1,4 +1,0 @@
-# expect: openbilling.auth.issuerInternal: needs openbilling.auth.issuer and openbilling.auth.audience
-openbilling:
-  auth:
-    issuerInternal: http://another-idp.identity.svc:8080

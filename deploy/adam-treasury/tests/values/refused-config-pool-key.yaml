@@ -1,0 +1,6 @@
+# expect: treasury.config.database.pool.max: not a key
+treasury:
+  config:
+    database:
+      pool:
+        max: 4

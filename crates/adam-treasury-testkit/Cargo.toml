@@ -1,0 +1,17 @@
+[package]
+name = "adam-treasury-testkit"
+description = "Conformance tests for the storage port of adam-treasury, as macros any implementation runs."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+adam-treasury-core.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

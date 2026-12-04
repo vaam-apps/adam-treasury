@@ -1,7 +1,7 @@
 # Scrapes the Collector's Prometheus exporter every 2 s and evaluates the shipped alert rules, plus the test-only rules
 # of test-thresholds.toml, and sends what fires to Alertmanager. `honor_labels` keeps the `job` the exporter derives from
 # service.name (without it the label would be `exported_job`).
-# run.sh replaces @RULES@ with the absolute path of deploy/alerts/openbilling.rules.yaml, @TEST_RULES@ with that of the
+# run.sh replaces @RULES@ with the absolute path of deploy/alerts/treasury.rules.yaml, @TEST_RULES@ with that of the
 # test-only rules, @AM_PORT@ with Alertmanager's port, and the port 8889 (exporter) with the real one.
 global:
   scrape_interval: 2s

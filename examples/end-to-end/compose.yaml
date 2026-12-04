@@ -8,7 +8,7 @@
 # 127.0.0.1: the service refuses plain `http` to any other address, as it should (a real vpay and a real identity
 # provider are `https`). Only the stand-ins' ports are published, on this machine alone: the API on 8080 and the
 # control API on 9300.
-name: openbilling-example
+name: adam-treasury-example
 services:
   postgres:
     # The image CI's Test job runs: tag and digest, moved together with `.github/workflows/ci.yml` and `e2e/compose.yaml`.
@@ -16,9 +16,9 @@ services:
     environment:
       # A throwaway server nobody else can reach: no password to keep.
       POSTGRES_HOST_AUTH_METHOD: trust
-      POSTGRES_DB: openbilling
+      POSTGRES_DB: adam-treasury
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "openbilling"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "adam-treasury"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -27,17 +27,17 @@ services:
     build:
       context: ../..
       dockerfile: examples/end-to-end/Dockerfile
-    image: openbilling-example-stand-ins:local
+    image: adam-treasury-example-stand-ins:local
     command: ["--bind", "0.0.0.0"]
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:9300:9300"
 
-  openbilling:
+  treasury:
     build:
       context: ../..
-      dockerfile: docker/openbilling/Dockerfile
-    image: openbilling-example-service:local
+      dockerfile: docker/adam-treasury/Dockerfile
+    image: adam-treasury-example-service:local
     network_mode: "service:stand-ins"
     command: ["serve", "--config", "/example/config.yaml"]
     volumes:

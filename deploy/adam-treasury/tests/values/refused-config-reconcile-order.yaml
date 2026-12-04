@@ -1,0 +1,6 @@
+# expect: treasury.config.reconcile.stop_after: longer than reconcile.pending_after
+treasury:
+  config:
+    reconcile:
+      pending_after: 2d
+      stop_after: 1d

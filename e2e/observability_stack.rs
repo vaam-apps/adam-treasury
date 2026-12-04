@@ -1,12 +1,12 @@
-//! Scenario: the observability stack. The real `openbilling serve` exports over OTLP/HTTP to a real OpenTelemetry
+//! Scenario: the observability stack. The real `adam-treasury serve` exports over OTLP/HTTP to a real OpenTelemetry
 //! Collector, whose Prometheus exporter a real Prometheus scrapes (leg `scrape`) or whose `otlphttp` exporter pushes to
 //! Prometheus's OTLP receiver (leg `otlp`, `OBS_LEG` of run.sh; the assertions are the same), and a real Grafana reads
 //! Prometheus with the dashboards of `deploy/dashboards` provisioned unmodified. The test asks Prometheus and Grafana, over their HTTP
 //! APIs, what the dashboards and the shipped alert rules ask them.
 //!
-//! Gated: it needs the stack `tools/observability/run.sh` starts (which sets `OPENBILLING_OBS_OTLP_URL`,
-//! `OPENBILLING_OBS_PROMETHEUS_URL`, `OPENBILLING_OBS_GRAFANA_URL` and `OPENBILLING_OBS_GRAFANA_PASSWORD`) and skips
-//! without it; under `OPENBILLING_OBS_REQUIRE=1` it fails instead. A database is also needed, as for every scenario.
+//! Gated: it needs the stack `tools/observability/run.sh` starts (which sets `TREASURY_OBS_OTLP_URL`,
+//! `TREASURY_OBS_PROMETHEUS_URL`, `TREASURY_OBS_GRAFANA_URL` and `TREASURY_OBS_GRAFANA_PASSWORD`) and skips
+//! without it; under `TREASURY_OBS_REQUIRE=1` it fails instead. A database is also needed, as for every scenario.
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -15,8 +15,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use openbilling_cell::Cell;
-use openbilling_telemetry::exposed_names;
+use adam_treasury_cell::Cell;
+use adam_treasury_telemetry::exposed_names;
 use serde_json::{Value, json};
 
 use crate::support::{Deployment, Extra, now, priced};
@@ -71,10 +71,10 @@ const EXPECTED_EMPTY: [&str; 9] = [
 
 /// Metrics the dashboards query that have no series after this workload, for the same reason.
 const EXPECTED_ABSENT: [&str; 4] = [
-    "openbilling_telemetry_dropped_total",
-    "openbilling_payments_mismatches_total",
-    "openbilling_topups_reconciled_total",
-    "openbilling_topups_expired_total",
+    "treasury_telemetry_dropped_total",
+    "treasury_payments_mismatches_total",
+    "treasury_topups_reconciled_total",
+    "treasury_topups_expired_total",
 ];
 
 /// What the sink has seen: the parsed bodies, every request's raw bytes (head and body, as received) and what went wrong.
@@ -274,7 +274,7 @@ impl Sink {
 
 /// The alert the test-only rules (`tools/observability/test-thresholds.toml`: a 10 s window, `for: 2s`) fire when the
 /// 4xx ratio is at its critical threshold.
-const PROOF_ALERT: &str = "OpenbillingHttp4xxCritical";
+const PROOF_ALERT: &str = "TreasuryHttp4xxCritical";
 
 /// What the files of `deploy/dashboards` hold today (two dashboards): the panels that have targets, and the targets.
 /// A floor, so that a test which found nothing to check cannot pass; raise it with the dashboards.
@@ -438,7 +438,7 @@ fn dashboards() -> Vec<(String, Value)> {
 fn metric_tokens(expr: &str) -> BTreeSet<String> {
     expr.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|t| {
-            ["openbilling_", "http_server_", "db_client_"]
+            ["treasury_", "http_server_", "db_client_"]
                 .iter()
                 .any(|p| t.starts_with(p))
         })
@@ -461,7 +461,7 @@ fn panel_queries(dashboard: &Value) -> Vec<(String, Vec<Value>)> {
                     json!({
                         "refId": t["refId"],
                         "datasource": {"type": "prometheus", "uid": "prometheus"},
-                        "expr": t["expr"].as_str().unwrap().replace("$job", "openbilling"),
+                        "expr": t["expr"].as_str().unwrap().replace("$job", "adam-treasury"),
                         "range": true,
                         "instant": false,
                         "intervalMs": 2000,
@@ -493,27 +493,25 @@ fn has_value(answer: &Value) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_and_alerts_ask() {
     let (Some(prometheus), Some(grafana)) = (
-        setting("OPENBILLING_OBS_PROMETHEUS_URL"),
-        setting("OPENBILLING_OBS_GRAFANA_URL"),
+        setting("TREASURY_OBS_PROMETHEUS_URL"),
+        setting("TREASURY_OBS_GRAFANA_URL"),
     ) else {
         assert!(
-            setting("OPENBILLING_OBS_REQUIRE").is_none(),
-            "OPENBILLING_OBS_REQUIRE is set but the stack's URLs are not: run tools/observability/run.sh"
+            setting("TREASURY_OBS_REQUIRE").is_none(),
+            "TREASURY_OBS_REQUIRE is set but the stack's URLs are not: run tools/observability/run.sh"
         );
-        eprintln!(
-            "skipped: OPENBILLING_OBS_PROMETHEUS_URL and OPENBILLING_OBS_GRAFANA_URL are not set"
-        );
+        eprintln!("skipped: TREASURY_OBS_PROMETHEUS_URL and TREASURY_OBS_GRAFANA_URL are not set");
         return;
     };
     eprintln!(
         "observability stack, leg {}",
-        setting("OPENBILLING_OBS_LEG").unwrap_or_else(|| "unknown".to_owned())
+        setting("TREASURY_OBS_LEG").unwrap_or_else(|| "unknown".to_owned())
     );
     let otlp =
-        setting("OPENBILLING_OBS_OTLP_URL").unwrap_or_else(|| "http://127.0.0.1:4318".to_owned());
+        setting("TREASURY_OBS_OTLP_URL").unwrap_or_else(|| "http://127.0.0.1:4318".to_owned());
     let extra = Extra {
         yaml: format!(
-            "telemetry:\n  endpoint: '{otlp}'\n  service_name: openbilling\n  metric_export_interval_ms: 1000\n"
+            "telemetry:\n  endpoint: '{otlp}'\n  service_name: adam-treasury\n  metric_export_interval_ms: 1000\n"
         ),
         ..Extra::default()
     };
@@ -528,16 +526,16 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
             .unwrap(),
         prometheus,
         grafana,
-        password: setting("OPENBILLING_OBS_GRAFANA_PASSWORD").unwrap_or_default(),
+        password: setting("TREASURY_OBS_GRAFANA_PASSWORD").unwrap_or_default(),
     };
 
     // The webhook sink starts before any traffic: whatever Alertmanager sends from here on is kept, and the proof below
     // reads only what arrives after a marker it takes itself.
-    let alertmanager = setting("OPENBILLING_OBS_ALERTMANAGER_URL")
-        .expect("OPENBILLING_OBS_ALERTMANAGER_URL is set by run.sh");
-    let sink_port: u16 = setting("OPENBILLING_OBS_SINK_PORT")
+    let alertmanager = setting("TREASURY_OBS_ALERTMANAGER_URL")
+        .expect("TREASURY_OBS_ALERTMANAGER_URL is set by run.sh");
+    let sink_port: u16 = setting("TREASURY_OBS_SINK_PORT")
         .and_then(|p| p.parse().ok())
-        .expect("OPENBILLING_OBS_SINK_PORT is set by run.sh");
+        .expect("TREASURY_OBS_SINK_PORT is set by run.sh");
     let sink = Sink::start(sink_port);
 
     // Phase A: a workload that exercises intake, the drain, the ledger and getAllowed.
@@ -560,11 +558,11 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
         || async {
             let names = stack.names().await;
             [
-                "openbilling_queue_backlog",
-                "openbilling_drain_lag_seconds",
+                "treasury_queue_backlog",
+                "treasury_drain_lag_seconds",
                 "db_client_connection_count",
-                "openbilling_intake_events_total",
-                "openbilling_telemetry_exports_total",
+                "treasury_intake_events_total",
+                "treasury_telemetry_exports_total",
                 "http_server_request_duration_seconds_count",
             ]
             .iter()
@@ -576,7 +574,7 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
     // Names: every series the service made is a name the code lists, with the `job` the dashboards select by.
     let exposed: BTreeSet<String> = exposed_names().into_iter().collect();
     for name in stack.names().await {
-        if ["openbilling_", "http_server_", "db_client_"]
+        if ["treasury_", "http_server_", "db_client_"]
             .iter()
             .any(|p| name.starts_with(p))
         {
@@ -586,10 +584,10 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
             );
         }
     }
-    let lag = stack.query("openbilling_drain_lag_seconds").await;
+    let lag = stack.query("treasury_drain_lag_seconds").await;
     assert!(!lag.is_empty(), "no drain lag series");
     assert!(
-        lag.iter().all(|r| r["metric"]["job"] == "openbilling"),
+        lag.iter().all(|r| r["metric"]["job"] == "adam-treasury"),
         "the job label is not the service name: {lag:?}"
     );
 
@@ -608,7 +606,7 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
             for target in panel["targets"].as_array().into_iter().flatten() {
                 targets_seen += 1;
                 for name in metric_tokens(target["expr"].as_str().unwrap()) {
-                    if name == "openbilling_errors_total" {
+                    if name == "treasury_errors_total" {
                         continue; // phase B
                     }
                     if EXPECTED_ABSENT.contains(&name.as_str()) {
@@ -642,9 +640,9 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
     // Counters that must not exist after a clean run, and exports that must have worked.
     // A name the code does not list would also be "empty": each must be a real instrument first.
     for name in [
-        "openbilling_partitions_dropped_total",
-        "openbilling_telemetry_exports_total",
-        "openbilling_errors_total",
+        "treasury_partitions_dropped_total",
+        "treasury_telemetry_exports_total",
+        "treasury_errors_total",
     ] {
         assert!(
             exposed.contains(name),
@@ -653,27 +651,27 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
     }
     assert!(
         stack
-            .query(r#"openbilling_partitions_dropped_total"#)
+            .query(r#"treasury_partitions_dropped_total"#)
             .await
             .is_empty()
     );
     assert!(
         stack
-            .query(r#"openbilling_telemetry_exports_total{result="failed"}"#)
+            .query(r#"treasury_telemetry_exports_total{result="failed"}"#)
             .await
             .is_empty(),
         "an export failed"
     );
     assert!(
         stack
-            .value(r#"sum(openbilling_telemetry_exports_total{signal="metrics",result="ok"})"#)
+            .value(r#"sum(treasury_telemetry_exports_total{signal="metrics",result="ok"})"#)
             .await
             .is_some_and(|v| v > 0.0),
         "no metrics export is counted ok"
     );
     assert!(
         stack
-            .query(r#"openbilling_errors_total{class="conflict"}"#)
+            .query(r#"treasury_errors_total{class="conflict"}"#)
             .await
             .is_empty()
     );
@@ -694,7 +692,7 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
         Duration::from_secs(20),
         || async {
             stack
-                .value(r#"sum(openbilling_errors_total{class="conflict"})"#)
+                .value(r#"sum(treasury_errors_total{class="conflict"})"#)
                 .await
                 .is_some_and(|v| v >= 1.0)
         },
@@ -744,7 +742,7 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
             .filter(|g| g["file"].as_str().is_some_and(is))
             .collect::<Vec<_>>()
     };
-    let shipped = in_file(|f| f.ends_with("/deploy/alerts/openbilling.rules.yaml"));
+    let shipped = in_file(|f| f.ends_with("/deploy/alerts/treasury.rules.yaml"));
     assert!(
         !shipped.is_empty(),
         "the shipped rules file is not loaded: {groups:?}"
@@ -935,7 +933,7 @@ async fn the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_an
             "labels of {alert}"
         );
         assert_eq!(alert["labels"]["severity"], "critical", "{alert}");
-        assert_eq!(alert["labels"]["job"], "openbilling", "{alert}");
+        assert_eq!(alert["labels"]["job"], "adam-treasury", "{alert}");
     }
     // Everything the sink received, parsed and as raw bytes (head included), against everything the test sent.
     let parsed = sink

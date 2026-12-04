@@ -28,7 +28,7 @@ lots:
 # `roles` claim (`operator`, `producer`, or none for an owner).
 auth:
   issuer: http://127.0.0.1:9100
-  audience: openbilling-test
+  audience: adam-treasury-test
 
 # The payment provider: the stand-in that speaks vpay's API. The URL is a loopback address because the service
 # refuses plain `http` to any other; a real vpay is `https`.

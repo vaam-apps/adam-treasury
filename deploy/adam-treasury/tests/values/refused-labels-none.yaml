@@ -1,0 +1,3 @@
+# expect: treasury.labels: a list of {id, name}, in draw order; at least one
+treasury:
+  labels: []

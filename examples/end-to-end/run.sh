@@ -33,7 +33,7 @@ if [ "$MODE" = auto ]; then
   if docker info >/dev/null 2>&1; then MODE=compose; else MODE=local; echo "no Docker daemon answers: running the processes on this machine"; fi
 fi
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/openbilling-example.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/adam-treasury-example.XXXXXX")
 PIDS=""
 PG_STARTED=""
 PG_ADMIN_URL=""
@@ -112,7 +112,7 @@ start_local() {
   # script starts in a directory of its own and stops at the end.
   if [ -n "${EXAMPLE_DATABASE_URL:-}" ]; then
     PG_ADMIN_URL=$EXAMPLE_DATABASE_URL
-    DB_NAME="openbilling_example_$$"
+    DB_NAME="treasury_example_$$"
     psql "$PG_ADMIN_URL" -qc "CREATE DATABASE $DB_NAME" || { echo "cannot create a database on EXAMPLE_DATABASE_URL" >&2; exit 2; }
     DB_URL=$(printf '%s' "$PG_ADMIN_URL" | sed "s#/[^/]*\$#/$DB_NAME#")
     PG_STARTED=""
@@ -127,7 +127,7 @@ start_local() {
     pg_as "$PG_BIN/pg_ctl" -D "$WORK/pg/data" -o "'-p 54329 -k $WORK/pg -c listen_addresses=127.0.0.1'" -l "$WORK/pg/postgres.log" -w start >/dev/null
     PG_STARTED=1
     PG_ADMIN_URL="postgres://postgres@127.0.0.1:54329/postgres"
-    DB_NAME=openbilling
+    DB_NAME=adam-treasury
     psql "$PG_ADMIN_URL" -qc "CREATE DATABASE $DB_NAME"
     DB_URL="postgres://postgres@127.0.0.1:54329/$DB_NAME"
   fi
@@ -135,18 +135,18 @@ start_local() {
   # The same file the containers read, with its one mounted directory moved to where the files are.
   sed "s#/example/files#$WORK/files#" "$HERE/config.yaml" >"$WORK/config.yaml"
 
-  if [ -z "${OPENBILLING_BIN:-}" ] || [ -z "${STAND_INS_BIN:-}" ]; then
-    echo "Building the service and the stand-ins (cargo build; set OPENBILLING_BIN and STAND_INS_BIN to skip)"
-    (cd "$ROOT" && cargo build --locked --package openbilling --package openbilling-example >&2)
+  if [ -z "${TREASURY_BIN:-}" ] || [ -z "${STAND_INS_BIN:-}" ]; then
+    echo "Building the service and the stand-ins (cargo build; set TREASURY_BIN and STAND_INS_BIN to skip)"
+    (cd "$ROOT" && cargo build --locked --package adam-treasury --package adam-treasury-example >&2)
     target=${CARGO_TARGET_DIR:-$ROOT/target}
-    OPENBILLING_BIN=$target/debug/openbilling
+    TREASURY_BIN=$target/debug/adam-treasury
     STAND_INS_BIN=$target/debug/stand-ins
   fi
 
   "$STAND_INS_BIN" >"$WORK/stand-ins.log" 2>&1 &
   PIDS="$PIDS $!"
   wait_for "$CONTROL/healthz" "the stand-ins" 30
-  "$OPENBILLING_BIN" serve --config "$WORK/config.yaml" >"$WORK/openbilling.log" 2>&1 &
+  "$TREASURY_BIN" serve --config "$WORK/config.yaml" >"$WORK/treasury.log" 2>&1 &
   PIDS="$PIDS $!"
 }
 
@@ -234,7 +234,7 @@ show_lots() {
 # ---- the flow --------------------------------------------------------------------------------------------------------
 
 M=1000000
-printf 'openbilling end-to-end example, %s mode. Money is in micro-units: 1 EUR = %s.\n' "$MODE" "$M"
+printf 'adam-treasury end-to-end example, %s mode. Money is in micro-units: 1 EUR = %s.\n' "$MODE" "$M"
 
 step "1. The operator opens an account: owner alice, currency EUR, label main"
 call operator openAccount '{"accountId":"acct-alice-eur","owner":"alice","currency":"EUR","label":"main"}' open-1

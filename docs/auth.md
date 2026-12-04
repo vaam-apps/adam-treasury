@@ -1,14 +1,14 @@
 # How authentication works
 
 The service decides who may call `/v1` in one of two modes: `auth.mode: token`, the default, or `auth.mode: headers`.
-Both live in the external API, [`openbilling-http`](../crates/openbilling-http/README.md) (see the
+Both live in the external API, [`adam-treasury-http`](../crates/adam-treasury-http/README.md) (see the
 [building blocks](architecture/05-building-block-view.md)).
 
 ## The token mode
 
 Every call carries a bearer token from an OpenID Connect issuer.
 
-- The verifier is [`openbilling-jwt`](../crates/openbilling-jwt/README.md)'s `JwtVerifier`: a JWT against one issuer's
+- The verifier is [`adam-treasury-jwt`](../crates/adam-treasury-jwt/README.md)'s `JwtVerifier`: a JWT against one issuer's
   keys. The service uses it when `auth.issuer` and `auth.audience` are set.
 - Without an issuer and an audience, the service keeps `RefuseAll`, so every `/v1` call is a `401`.
 - It fails closed. A token is accepted only when every check holds. A refusal is a `401`, or a `503` when the issuer's

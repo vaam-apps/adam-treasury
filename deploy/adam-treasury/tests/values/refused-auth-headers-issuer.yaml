@@ -1,0 +1,6 @@
+# expect: treasury.auth.issuer: not with treasury.auth.mode headers, which verifies no token
+treasury:
+  auth:
+    mode: headers
+    issuer: https://id.example.com
+    audience: billing

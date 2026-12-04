@@ -1,25 +1,25 @@
 # The end-to-end suite
 
-The real `openbilling serve`, started as a process against a fresh PostgreSQL 19 database, and driven only through
+The real `adam-treasury serve`, started as a process against a fresh PostgreSQL 19 database, and driven only through
 its public HTTP API (`/v1`) and its payment webhook (`POST /webhooks/payments`). Callers carry bearer tokens that a
-test issuer on a loopback port signs (`openbilling-jwt`, feature `test-issuer`) and that the service verifies
+test issuer on a loopback port signs (`adam-treasury-jwt`, feature `test-issuer`) and that the service verifies
 against the issuer's JWKS, as it would a real identity provider's. The payment provider is the vpay stand-in
-(`openbilling-vpay`, feature `stand-in`), which the service reaches over HTTP as it reaches vpay.
+(`adam-treasury-vpay`, feature `stand-in`), which the service reaches over HTTP as it reaches vpay.
 
-It is the `e2e` test target of the `openbilling` package (`bin/openbilling/Cargo.toml`), because only a package's own
-tests are handed the path of its built binary (`CARGO_BIN_EXE_openbilling`). The files live here.
+It is the `e2e` test target of the `adam-treasury` package (`bin/adam-treasury/Cargo.toml`), because only a package's own
+tests are handed the path of its built binary (`CARGO_BIN_EXE_adam-treasury`). The files live here.
 
 ## Run it
 
 ```sh
 docker compose -f e2e/compose.yaml up -d --wait          # PostgreSQL 19.0, the image CI pins
-export OPENBILLING_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
-cargo test -p openbilling --test e2e                     # about 10 seconds once built
+export TREASURY_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
+cargo test -p adam-treasury --test e2e                     # about 10 seconds once built
 docker compose -f e2e/compose.yaml down
 ```
 
-Without `OPENBILLING_TEST_DATABASE_URL` every scenario skips; under `OPENBILLING_TEST_REQUIRE_DB=1` it fails instead
-(agent guide, rule 10). CI's Test job runs `cargo test --workspace --exclude openbilling`, then `cargo test -p openbilling` without the latency scenario as a step of its
+Without `TREASURY_TEST_DATABASE_URL` every scenario skips; under `TREASURY_TEST_REQUIRE_DB=1` it fails instead
+(agent guide, rule 10). CI's Test job runs `cargo test --workspace --exclude adam-treasury`, then `cargo test -p adam-treasury` without the latency scenario as a step of its
 own, then the latency scenario as a step of its own with its table printed, against the job's PostgreSQL 19 service.
 
 ## The scenarios
@@ -41,9 +41,9 @@ with two configurations, and three for the concurrency scenario). The producer i
 | `payments.rs` | `a_signed_payment_webhook_credits_once_and_a_succeeded_refund_reverses_it` | A top-up; a webhook before payment books nothing; a forged signature is `401`; the signed webhook credits once and its replay nothing more; a pending refund books nothing, a succeeded one reverses once; the statement and the credits list show both |
 | `payments.rs` | `a_paid_top_up_with_no_webhook_is_credited_once_by_the_reconciler_and_an_altered_one_never` | With short `reconcile` values: a top-up paid with no webhook is credited once by the service's own reconciler; one whose amount the payer changed at the provider is never credited, its webhook is acknowledged as a mismatch and `reconcilePayment` is `409` naming the field; one paid later is credited by a later pass |
 | `payments.rs` | `an_operator_resolves_a_mismatched_top_up_once_and_only_the_operator` | `resolveTopUp`: a pending top-up is `409`; an owner, a producer and no token are refused, an unknown payment is `422`; the operator's `credit_recorded` credits the recorded amount (not the altered one) once, again is a replay, `dismiss` after it is `409`, and the webhook afterwards is the credit's replay; a payment nobody recorded cannot be credited (`422`) and is dismissed |
-| `pooler.rs` | `usage_is_taken_in_and_drained_through_a_transaction_mode_pooler` | **Gated**: skips without `OPENBILLING_TEST_POOLER_URL` (a PgBouncer 1.21 or later in transaction mode with `max_prepared_statements` above 0, in front of the same server; fails instead under `OPENBILLING_TEST_REQUIRE_POOLER=1`, which CI sets). The service reaches its database through the pooler (`OPENBILLING_DATABASE_URL`) and on the server itself (`OPENBILLING_DATABASE_DIRECT_URL`), with a pool and a statement timeout from its configuration file ([ADR 0010](../docs/architecture/09-architecture-decisions.md)): it says so at start, takes in 20 events, drains them (the `LISTEN` and the partition and retention jobs run on the direct URL, and none logs a failure) and the books balance |
-| `latency.rs` | `the_api_answers_every_route_in_under_a_second_at_the_99th_percentile` | The speed requirement ([ADR 0009](../docs/architecture/09-architecture-decisions.md)): a database seeded with 40 owners, 43 000 events drained into the ledger through the API and a million outcomes and 200 000 credits of older history written beside them; then every `/v1` route and the webhook (26 in all), 100 to 400 calls each, shuffled into one mix at 32 calls in flight. Fails when any route's p99 (the client's timing, an upper bound of the server's) is one second or more, and prints p50, p95, p99 and the maximum per route. Run `cargo test -p openbilling --test e2e latency -- --nocapture` to see the table |
-| `observability_stack.rs` | `the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_and_alerts_ask` | **Gated**: skips without `OPENBILLING_OBS_PROMETHEUS_URL` and `OPENBILLING_OBS_GRAFANA_URL` (fails instead under `OPENBILLING_OBS_REQUIRE=1`); run it with `sh tools/observability/run.sh` (`OBS_LEG=otlp` for Prometheus native OTLP receiver instead of a scrape; same assertions), which starts a real OpenTelemetry Collector, Prometheus and Grafana on 127.0.0.1 ([`tools/observability/README.md`](../tools/observability/README.md)). The service exports to the Collector; the test then asks Prometheus and Grafana: every name Prometheus holds is in `exposed_names()`, the `job` label is the service name, every metric a dashboard queries has a series (bar the documented never-fired ones), a conflict makes `openbilling_errors_total{class="conflict"}` appear, every alert rule loads and evaluates without error, each dashboard is provisioned with its panels and every panel's queries answer through Grafana's query API with a value (bar the expected-empty panels), and a threshold crossed on the live service (conflicts, a 4xx ratio, test-only rules with a 10 s window) reaches Alertmanager's webhook, a sink the test serves, as `firing` with only the labels `alertname`, `severity` and `job`, and then as `resolved` once the traffic stops |
+| `pooler.rs` | `usage_is_taken_in_and_drained_through_a_transaction_mode_pooler` | **Gated**: skips without `TREASURY_TEST_POOLER_URL` (a PgBouncer 1.21 or later in transaction mode with `max_prepared_statements` above 0, in front of the same server; fails instead under `TREASURY_TEST_REQUIRE_POOLER=1`, which CI sets). The service reaches its database through the pooler (`TREASURY_DATABASE_URL`) and on the server itself (`TREASURY_DATABASE_DIRECT_URL`), with a pool and a statement timeout from its configuration file ([ADR 0010](../docs/architecture/09-architecture-decisions.md)): it says so at start, takes in 20 events, drains them (the `LISTEN` and the partition and retention jobs run on the direct URL, and none logs a failure) and the books balance |
+| `latency.rs` | `the_api_answers_every_route_in_under_a_second_at_the_99th_percentile` | The speed requirement ([ADR 0009](../docs/architecture/09-architecture-decisions.md)): a database seeded with 40 owners, 43 000 events drained into the ledger through the API and a million outcomes and 200 000 credits of older history written beside them; then every `/v1` route and the webhook (26 in all), 100 to 400 calls each, shuffled into one mix at 32 calls in flight. Fails when any route's p99 (the client's timing, an upper bound of the server's) is one second or more, and prints p50, p95, p99 and the maximum per route. Run `cargo test -p adam-treasury --test e2e latency -- --nocapture` to see the table |
+| `observability_stack.rs` | `the_real_collector_prometheus_and_grafana_answer_what_the_dashboards_and_alerts_ask` | **Gated**: skips without `TREASURY_OBS_PROMETHEUS_URL` and `TREASURY_OBS_GRAFANA_URL` (fails instead under `TREASURY_OBS_REQUIRE=1`); run it with `sh tools/observability/run.sh` (`OBS_LEG=otlp` for Prometheus native OTLP receiver instead of a scrape; same assertions), which starts a real OpenTelemetry Collector, Prometheus and Grafana on 127.0.0.1 ([`tools/observability/README.md`](../tools/observability/README.md)). The service exports to the Collector; the test then asks Prometheus and Grafana: every name Prometheus holds is in `exposed_names()`, the `job` label is the service name, every metric a dashboard queries has a series (bar the documented never-fired ones), a conflict makes `treasury_errors_total{class="conflict"}` appear, every alert rule loads and evaluates without error, each dashboard is provisioned with its panels and every panel's queries answer through Grafana's query API with a value (bar the expected-empty panels), and a threshold crossed on the live service (conflicts, a 4xx ratio, test-only rules with a 10 s window) reaches Alertmanager's webhook, a sink the test serves, as `firing` with only the labels `alertname`, `severity` and `job`, and then as `resolved` once the traffic stops |
 | `telemetry.rs` | `a_service_with_an_endpoint_exports_its_spans_and_metrics_and_names_no_one` | The service with `telemetry.endpoint` set to a collector in the test: usage taken in and drained; the collector gets the request and `drain.cycle` spans, the metrics the dashboards read (the sampler's queue and pool gauges among them) with the resource's service name and release, and no byte that names the token, the owner, the member, an event or credit id, or an amount |
 
 **Reads straight from the tables.** Nothing is written but through the API. A few invariants no API answers are read
@@ -55,7 +55,7 @@ within the 5-minute skew the window allows, so no scenario waits for a version t
 the test share one clock in these runs.
 
 **Stopping.** A service is killed when its scenario ends, never asked to stop: a clean stop on `SIGTERM` is what
-`bin/openbilling/tests/cli.rs` tests, not these scenarios.
+`bin/adam-treasury/tests/cli.rs` tests, not these scenarios.
 
 **Connections.** At most four services run at once (the concurrency scenario takes three slots), so the suite stays
 under PostgreSQL's default of 100 connections: each service holds up to 11.

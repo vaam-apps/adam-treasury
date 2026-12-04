@@ -1,0 +1,45 @@
+[package]
+name = "adam-treasury-vpay"
+description = "The vpay adapter of adam-treasury's payment provider port."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+hex.workspace = true
+hmac.workspace = true
+adam-treasury-cell.workspace = true
+adam-treasury-core.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
+url.workspace = true
+# The stand-in for tests only (`stand-in`).
+axum = { workspace = true, optional = true }
+adam-treasury-testkit = { workspace = true, optional = true }
+
+[features]
+# A stand-in for vpay's API, for tests: `adam_treasury_vpay::stand_in`. No shipping binary enables it.
+stand-in = ["dep:axum", "dep:adam-treasury-testkit", "tokio/net", "tokio/rt", "tokio/sync"]
+
+[dev-dependencies]
+adam-treasury-vpay = { workspace = true, features = ["stand-in"] }
+adam-treasury-pg.workspace = true
+adam-treasury-metrics.workspace = true
+adam-treasury-testkit.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "sync"] }
+
+[lints]
+workspace = true

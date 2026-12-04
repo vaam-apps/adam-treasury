@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the alert rules (deploy/alerts/openbilling.rules.yaml, and the chart's copy) and their promtool unit tests
+"""Generates the alert rules (deploy/alerts/treasury.rules.yaml, and the chart's copy) and their promtool unit tests
 (tools/dashboards/tests/alerts.test.yaml). Standard library only.
 
   python3 tools/dashboards/alerts.py                          the defaults of thresholds.toml
@@ -8,7 +8,7 @@
 
 Every signal has a warning and a critical alert over the same query as the stat panel beside it. The warning alert
 fires in the band from `warning` up to `critical`; the critical one from `critical`. Every metric is the Prometheus
-name of an instrument of the service; crates/openbilling-telemetry/tests/alerts.rs holds each expression to that list.
+name of an instrument of the service; crates/adam-treasury-telemetry/tests/alerts.rs holds each expression to that list.
 """
 
 import argparse
@@ -19,9 +19,9 @@ from pathlib import Path
 import thresholds
 
 ROOT = Path(__file__).resolve().parents[2]
-RULES_NAME = "openbilling.rules.yaml"
+RULES_NAME = "treasury.rules.yaml"
 HTTP = "http_server_request_duration_seconds_count"
-JOB = "openbilling"
+JOB = "adam-treasury"
 INCREASE_WINDOW = "1h"  # the range of the `increase` signals; their summaries say "the last hour"
 INCREASE_TEST_MINUTES = 20  # a test evaluates an `increase` signal this long after its counter starts
 
@@ -29,7 +29,7 @@ INCREASE_TEST_MINUTES = 20  # a test evaluates an `increase` signal this long af
 # `numerator` and `rest` are the series a unit test feeds: the part, and the remainder of the total.
 SIGNALS = {
     "http_5xx_ratio": {
-        "alert": "OpenbillingHttp5xx",
+        "alert": "TreasuryHttp5xx",
         "kind": "ratio",
         "numerator": (HTTP, 'status="5xx"'),
         "rest": (HTTP, 'status="2xx"'),
@@ -39,7 +39,7 @@ SIGNALS = {
         "unit": "percent",
     },
     "http_4xx_ratio": {
-        "alert": "OpenbillingHttp4xx",
+        "alert": "TreasuryHttp4xx",
         "kind": "ratio",
         "numerator": (HTTP, 'status="4xx"'),
         "rest": (HTTP, 'status="2xx"'),
@@ -49,17 +49,17 @@ SIGNALS = {
         "unit": "percent",
     },
     "allowed_refused_ratio": {
-        "alert": "OpenbillingAllowedRefused",
+        "alert": "TreasuryAllowedRefused",
         "kind": "ratio",
-        "numerator": ("openbilling_allowed_checks_total", 'verdict="refused"'),
-        "rest": ("openbilling_allowed_checks_total", 'verdict="allowed"'),
-        "total": "openbilling_allowed_checks_total",
+        "numerator": ("treasury_allowed_checks_total", 'verdict="refused"'),
+        "rest": ("treasury_allowed_checks_total", 'verdict="allowed"'),
+        "total": "treasury_allowed_checks_total",
         "summary": "{} of getAllowed answers refuse",
         "meaning": "More than {pct} of getAllowed answers refuse over the window: usage is being stopped (debt limit, balance or member cap).",
         "unit": "percent",
     },
     "http_p99_seconds": {
-        "alert": "OpenbillingHttpP99",
+        "alert": "TreasuryHttpP99",
         "kind": "latency",
         "metric": "http_server_request_duration_seconds_bucket",
         "summary": "p99 of {} is {} s or more",
@@ -67,57 +67,57 @@ SIGNALS = {
         "unit": "seconds",
     },
     "queue_backlog": {
-        "alert": "OpenbillingQueueBacklog",
+        "alert": "TreasuryQueueBacklog",
         "kind": "gauge",
-        "metric": "openbilling_queue_backlog",
+        "metric": "treasury_queue_backlog",
         "summary": "the usage queue holds {} undecided events",
         "meaning": "More than {value} usage events are received and not decided: the drain is behind or stopped.",
         "unit": "events",
     },
     "queue_oldest_age_seconds": {
-        "alert": "OpenbillingQueueOldestAge",
+        "alert": "TreasuryQueueOldestAge",
         "kind": "gauge",
-        "metric": "openbilling_queue_oldest_age_seconds",
+        "metric": "treasury_queue_oldest_age_seconds",
         "summary": "the oldest undecided event has waited {}",
         "meaning": "The oldest undecided usage event has waited more than {value} seconds: what a producer feels as lag.",
         "unit": "seconds",
     },
     "drain_lag_seconds": {
-        "alert": "OpenbillingDrainLag",
+        "alert": "TreasuryDrainLag",
         "kind": "gauge",
-        "metric": "openbilling_drain_lag_seconds",
+        "metric": "treasury_drain_lag_seconds",
         "summary": "no drain pass has succeeded for {}",
-        "meaning": "No drain pass has succeeded for more than {value} seconds, even with an empty queue: the drain fails or has stopped while the service still reports. A service that reports nothing is OpenbillingNotReportingCritical.",
+        "meaning": "No drain pass has succeeded for more than {value} seconds, even with an empty queue: the drain fails or has stopped while the service still reports. A service that reports nothing is TreasuryNotReportingCritical.",
         "unit": "seconds",
     },
     "drain_error_ratio": {
-        "alert": "OpenbillingDrainErrors",
+        "alert": "TreasuryDrainErrors",
         "kind": "ratio",
-        "numerator": ("openbilling_drain_runs_total", 'result="error"'),
-        "rest": ("openbilling_drain_runs_total", 'result="ok"'),
-        "total": "openbilling_drain_runs_total",
+        "numerator": ("treasury_drain_runs_total", 'result="error"'),
+        "rest": ("treasury_drain_runs_total", 'result="ok"'),
+        "total": "treasury_drain_runs_total",
         "summary": "{} of drain passes fail",
         "meaning": "More than {pct} of drain passes fail over the window.",
         "unit": "percent",
     },
     "payment_mismatches": {
-        "alert": "OpenbillingPaymentMismatches",
+        "alert": "TreasuryPaymentMismatches",
         "kind": "increase",
-        "metric": "openbilling_payments_mismatches_total",
+        "metric": "treasury_payments_mismatches_total",
         "summary": "{} or more payments read back differ from their top-up in the last hour",
         "meaning": "At least {value} payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand.",
         "unit": "payments",
     },
     "topups_expired": {
-        "alert": "OpenbillingTopUpsExpired",
+        "alert": "TreasuryTopUpsExpired",
         "kind": "increase",
-        "metric": "openbilling_topups_expired_total",
+        "metric": "treasury_topups_expired_total",
         "summary": "{} or more pending top-ups expired in the last hour",
         "meaning": "At least {value} pending top-ups were older than the reconciler's stop_after over the last hour and are no longer read back: webhooks may be lost. A late webhook or reconcilePayment still settles them.",
         "unit": "top-ups",
     },
     "pool_used_ratio": {
-        "alert": "OpenbillingPoolSaturated",
+        "alert": "TreasuryPoolSaturated",
         "kind": "pool",
         "summary": "{} of the connection pool is in use",
         "meaning": "More than {pct} of the connection pool is in use: requests wait for a connection.",
@@ -209,8 +209,8 @@ def rules(config):
 # The route and procedure of the series a latency unit test feeds, and so of the alerts it expects.
 LATENCY_TEST_LABELS = {"route": "/v1/$procs/{name}", "procedure": "getStatement"}
 
-ABSENT_METRIC = "openbilling_drain_lag_seconds"
-ABSENT_ALERT = "OpenbillingNotReportingCritical"
+ABSENT_METRIC = "treasury_drain_lag_seconds"
+ABSENT_ALERT = "TreasuryNotReportingCritical"
 
 
 def absent_rule(config):
@@ -238,7 +238,7 @@ def render_rules(config):
         "# Each signal has a warning alert (from `warning` up to `critical`) and a critical alert. deploy/alerts/README.md",
         "# says what each means.",
         "groups:",
-        "  - name: openbilling",
+        "  - name: adam-treasury",
         "    rules:",
     ]
     for rule in all_rules(config):
@@ -436,7 +436,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         (out / RULES_NAME).write_text(text, encoding="utf-8")
         return
-    for directory in (ROOT / "deploy" / "alerts", ROOT / "deploy" / "openbilling" / "alerts"):
+    for directory in (ROOT / "deploy" / "alerts", ROOT / "deploy" / "adam-treasury" / "alerts"):
         directory.mkdir(parents=True, exist_ok=True)
         (directory / RULES_NAME).write_text(text, encoding="utf-8")
     tests = ROOT / "tools" / "dashboards" / "tests"

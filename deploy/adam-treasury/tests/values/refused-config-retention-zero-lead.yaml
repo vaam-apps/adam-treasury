@@ -1,0 +1,5 @@
+# expect: treasury.config.retention.margin: a number of days written like 90d, from 1d to 3650d
+treasury:
+  config:
+    retention:
+      margin: 010d

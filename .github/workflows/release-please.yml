@@ -6,7 +6,7 @@ name: release-please
 #
 # What it bumps: the three lines that carry `x-release-please-version` (release-please-config.json, `extra-files`):
 #   Cargo.toml                       [workspace.package] version, which every crate inherits
-#   deploy/openbilling/Chart.yaml    version and appVersion
+#   deploy/adam-treasury/Chart.yaml    version and appVersion
 # and CHANGELOG.md. The workspace's crates depend on each other by path alone, so no dependency line moves.
 #
 # Why a GitHub App token and not GITHUB_TOKEN: GitHub raises no workflow events for what the default GITHUB_TOKEN

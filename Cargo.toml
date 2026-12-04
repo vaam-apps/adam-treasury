@@ -1,17 +1,17 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/openbilling-core",
-    "crates/openbilling-cell",
-    "crates/openbilling-pg",
-    "crates/openbilling-testkit",
-    "crates/openbilling-vpay",
-    "crates/openbilling-http",
-    "crates/openbilling-metrics",
-    "crates/openbilling-telemetry",
-    "crates/openbilling-jwt",
-    "crates/openbilling-sdk",
-    "bin/openbilling",
+    "crates/adam-treasury-core",
+    "crates/adam-treasury-cell",
+    "crates/adam-treasury-pg",
+    "crates/adam-treasury-testkit",
+    "crates/adam-treasury-vpay",
+    "crates/adam-treasury-http",
+    "crates/adam-treasury-metrics",
+    "crates/adam-treasury-telemetry",
+    "crates/adam-treasury-jwt",
+    "crates/adam-treasury-sdk",
+    "bin/adam-treasury",
     "examples/end-to-end",
 ]
 
@@ -21,20 +21,20 @@ edition = "2024"
 # The MSRV: CrateStack 0.21.1 declares rust-version 1.98.0 (sqlx 0.9 needs 1.94). CI's MSRV job checks it.
 rust-version = "1.98"
 license = "Apache-2.0"
-repository = "https://github.com/vaam-apps/openbilling-rs"
+repository = "https://github.com/vaam-apps/adam-treasury"
 publish = false
 
 [workspace.dependencies]
-openbilling-core = { path = "crates/openbilling-core" }
-openbilling-cell = { path = "crates/openbilling-cell" }
-openbilling-testkit = { path = "crates/openbilling-testkit" }
-openbilling-pg = { path = "crates/openbilling-pg" }
-openbilling-vpay = { path = "crates/openbilling-vpay" }
-openbilling-http = { path = "crates/openbilling-http" }
-openbilling-metrics = { path = "crates/openbilling-metrics" }
-openbilling-telemetry = { path = "crates/openbilling-telemetry" }
-openbilling-jwt = { path = "crates/openbilling-jwt" }
-openbilling-sdk = { path = "crates/openbilling-sdk" }
+adam-treasury-core = { path = "crates/adam-treasury-core" }
+adam-treasury-cell = { path = "crates/adam-treasury-cell" }
+adam-treasury-testkit = { path = "crates/adam-treasury-testkit" }
+adam-treasury-pg = { path = "crates/adam-treasury-pg" }
+adam-treasury-vpay = { path = "crates/adam-treasury-vpay" }
+adam-treasury-http = { path = "crates/adam-treasury-http" }
+adam-treasury-metrics = { path = "crates/adam-treasury-metrics" }
+adam-treasury-telemetry = { path = "crates/adam-treasury-telemetry" }
+adam-treasury-jwt = { path = "crates/adam-treasury-jwt" }
+adam-treasury-sdk = { path = "crates/adam-treasury-sdk" }
 
 anstream = "1.0.0"
 anstyle = "1.0.14"
@@ -43,7 +43,7 @@ anyhow = "1.0.105"
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions", "color", "wrap_help"] }
 # CrateStack, the external API (ADR 0003). Its crates require each other exactly; it pins sqlx `=0.9.0`.
 cratestack = { package = "cratestack-pg", version = "=0.21.1", default-features = false, features = ["postgres", "codec-json", "catalog"] }
-# The client-only facade of CrateStack, for `openbilling-sdk` (ADR 0008): no axum, no sqlx. Moves with the line above.
+# The client-only facade of CrateStack, for `adam-treasury-sdk` (ADR 0008): no axum, no sqlx. Moves with the line above.
 cratestack-client = { version = "=0.21.1" }
 # The trait CrateStack's request authorizer is declared with.
 async-trait = "0.1.92"
@@ -51,7 +51,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 # base64url for JOSE: the version jsonwebtoken 11 uses, already in the lockfile.
 base64 = "0.22.1"
 hex = "0.4.3"
-# JWT claims validation (ADR 0003, amended 2026-11-27), with no crypto backend of its own: `openbilling-jwt` installs
+# JWT claims validation (ADR 0003, amended 2026-11-27), with no crypto backend of its own: `adam-treasury-jwt` installs
 # one on ring, the crypto rustls already uses here. Its `aws_lc_rs` backend would bring aws-lc-rs beside ring; its
 # `rust_crypto` backend brings `rsa` 0.9, under RUSTSEC-2023-0071 (patched only in 0.10; *verified 2026-11-27*,
 # rustsec/advisory-db `crates/rsa/RUSTSEC-2023-0071.md`), which `cargo deny` refuses. authkestra-resource 0.15.3
@@ -69,9 +69,9 @@ opentelemetry = { version = "0.33.1", default-features = false, features = ["tra
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-json", "reqwest-blocking-client", "trace", "metrics", "logs"] }
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
-# ring: the provider rustls uses here, and the signature verifier of `openbilling-jwt`. Already in the lockfile.
+# ring: the provider rustls uses here, and the signature verifier of `adam-treasury-jwt`. Already in the lockfile.
 ring = "0.17.14"
-# rustls on ring: the provider the reqwest above uses, installed process-wide by `openbilling-vpay`.
+# rustls on ring: the provider the reqwest above uses, installed process-wide by `adam-treasury-vpay`.
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 # The YAML price list (ADR 0004): pure Rust, no panic on input, a budget on what a document may cost, duplicate keys
@@ -83,7 +83,7 @@ subtle = "2.6.1"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 url = "2.5.9"
 # `tracing`: the spans CrateStack emits and ours. `tracing-subscriber` with the registry only (no env filter, no
-# formatter, no regex): the layer in `openbilling-telemetry` is the one subscriber.
+# formatter, no regex): the layer in `adam-treasury-telemetry` is the one subscriber.
 tracing = { version = "0.1.44", default-features = false, features = ["std", "attributes"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
 thiserror = "2.0.21"

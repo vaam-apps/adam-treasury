@@ -1,0 +1,5 @@
+# expect: treasury.config.retention.every: not a key; the keys are margin and timeout
+treasury:
+  config:
+    retention:
+      every: 1h

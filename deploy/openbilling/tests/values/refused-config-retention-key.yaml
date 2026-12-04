@@ -1,5 +1,0 @@
-# expect: openbilling.config.retention.every: not a key; the keys are margin and timeout
-openbilling:
-  config:
-    retention:
-      every: 1h

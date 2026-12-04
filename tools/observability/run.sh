@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the whole observability stack on this machine and the gated end-to-end test against it: the real
-# `openbilling serve` -> OpenTelemetry Collector (contrib) -> Prometheus -> Grafana, all bound to 127.0.0.1, no
+# `adam-treasury serve` -> OpenTelemetry Collector (contrib) -> Prometheus -> Grafana, all bound to 127.0.0.1, no
 # container runtime. CI's `observability.yml` runs this same script.
 #
 #   sh tools/observability/run.sh                  # OBS_LEG=scrape (default)
@@ -14,9 +14,9 @@
 # OBS_SINK_PORT (default 9199), so that the test can prove an alert fires and resolves (ADR 0007).
 # Prometheus also loads test-only rules, generated here from test-thresholds.toml.
 #
-# Needs: python3, curl, tar, cargo, and OPENBILLING_TEST_DATABASE_URL (a PostgreSQL 19 whose user may create
+# Needs: python3, curl, tar, cargo, and TREASURY_TEST_DATABASE_URL (a PostgreSQL 19 whose user may create
 # databases). Binaries are fetched by tools/observability/fetch.py at the pins of versions.env into
-# OBS_CACHE (default ~/.cache/openbilling-observability) and checked by digest. Ports (change them if taken):
+# OBS_CACHE (default ~/.cache/adam-treasury-observability) and checked by digest. Ports (change them if taken):
 # OBS_OTLP_PORT 4318, OBS_EXPORTER_PORT 8889 (scrape leg only), OBS_PROMETHEUS_PORT 9090, OBS_GRAFANA_PORT 3000, OBS_ALERTMANAGER_PORT 9093, OBS_SINK_PORT 9199.
 set -eu
 
@@ -27,8 +27,8 @@ root=$(cd "$here/../.." && pwd)
 leg=${OBS_LEG:-scrape}
 case "$leg" in scrape | otlp) ;; *) echo "OBS_LEG must be scrape or otlp, not '$leg'" >&2; exit 1 ;; esac
 
-: "${OPENBILLING_TEST_DATABASE_URL:?set OPENBILLING_TEST_DATABASE_URL to a PostgreSQL 19 server}"
-cache=${OBS_CACHE:-${HOME:-/tmp}/.cache/openbilling-observability}
+: "${TREASURY_TEST_DATABASE_URL:?set TREASURY_TEST_DATABASE_URL to a PostgreSQL 19 server}"
+cache=${OBS_CACHE:-${HOME:-/tmp}/.cache/adam-treasury-observability}
 otlp_port=${OBS_OTLP_PORT:-4318}
 exporter_port=${OBS_EXPORTER_PORT:-8889}
 prom_port=${OBS_PROMETHEUS_PORT:-9090}
@@ -59,7 +59,7 @@ fi
 
 # Build the test binary now, so that no server idles (or times out) while cargo compiles.
 cd "$root"
-cargo test -p openbilling --locked --test e2e --no-run
+cargo test -p adam-treasury --locked --test e2e --no-run
 
 work=$(mktemp -d)
 pids=""
@@ -125,7 +125,7 @@ start_alertmanager() {
 
 start_prometheus() {
   # Prometheus, with the shipped alert rules and the test-only ones, sending alerts to Alertmanager.
-  rules="s#@RULES@#$root/deploy/alerts/openbilling.rules.yaml#; s#@TEST_RULES@#$work/test-rules/openbilling.rules.yaml#; s/@AM_PORT@/$am_port/"
+  rules="s#@RULES@#$root/deploy/alerts/treasury.rules.yaml#; s#@TEST_RULES@#$work/test-rules/treasury.rules.yaml#; s/@AM_PORT@/$am_port/"
   if [ "$leg" = scrape ]; then
     sed "$rules; s/127.0.0.1:8889/127.0.0.1:$exporter_port/" "$here/prometheus.yaml" >"$work/prometheus.yaml"
     flags=""
@@ -182,7 +182,7 @@ mkdir -p "$work/provisioning/datasources" "$work/provisioning/dashboards" "$work
 sed "s#@PROMETHEUS_URL@#http://127.0.0.1:$prom_port#" \
   "$here/grafana/provisioning/datasources/prometheus.yaml" >"$work/provisioning/datasources/prometheus.yaml"
 sed "s#@DASHBOARDS@#$root/deploy/dashboards#" \
-  "$here/grafana/provisioning/dashboards/openbilling.yaml" >"$work/provisioning/dashboards/openbilling.yaml"
+  "$here/grafana/provisioning/dashboards/treasury.yaml" >"$work/provisioning/dashboards/treasury.yaml"
 password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 GF_PATHS_DATA="$work/grafana/data" GF_PATHS_LOGS="$work/grafana/logs" GF_PATHS_PLUGINS="$work/grafana/plugins" \
 GF_PATHS_PROVISIONING="$work/provisioning" GF_SERVER_HTTP_ADDR=127.0.0.1 GF_SERVER_HTTP_PORT="$grafana_port" \
@@ -194,15 +194,15 @@ pid=$!
 pids="$pids $pid"
 wait_for Grafana "http://127.0.0.1:$grafana_port/api/health" "$pid"
 
-# The gated test: it skips without these two, and fails instead under OPENBILLING_OBS_REQUIRE.
+# The gated test: it skips without these two, and fails instead under TREASURY_OBS_REQUIRE.
 cd "$root"
-OPENBILLING_OBS_LEG="$leg" \
-OPENBILLING_TEST_REQUIRE_DB=${OPENBILLING_TEST_REQUIRE_DB:-1} \
-OPENBILLING_OBS_REQUIRE=1 \
-OPENBILLING_OBS_OTLP_URL="http://127.0.0.1:$otlp_port" \
-OPENBILLING_OBS_PROMETHEUS_URL="http://127.0.0.1:$prom_port" \
-OPENBILLING_OBS_ALERTMANAGER_URL="http://127.0.0.1:$am_port" \
-OPENBILLING_OBS_SINK_PORT="$sink_port" \
-OPENBILLING_OBS_GRAFANA_URL="http://127.0.0.1:$grafana_port" \
-OPENBILLING_OBS_GRAFANA_PASSWORD="$password" \
-  cargo test -p openbilling --locked --test e2e observability_stack -- --nocapture
+TREASURY_OBS_LEG="$leg" \
+TREASURY_TEST_REQUIRE_DB=${TREASURY_TEST_REQUIRE_DB:-1} \
+TREASURY_OBS_REQUIRE=1 \
+TREASURY_OBS_OTLP_URL="http://127.0.0.1:$otlp_port" \
+TREASURY_OBS_PROMETHEUS_URL="http://127.0.0.1:$prom_port" \
+TREASURY_OBS_ALERTMANAGER_URL="http://127.0.0.1:$am_port" \
+TREASURY_OBS_SINK_PORT="$sink_port" \
+TREASURY_OBS_GRAFANA_URL="http://127.0.0.1:$grafana_port" \
+TREASURY_OBS_GRAFANA_PASSWORD="$password" \
+  cargo test -p adam-treasury --locked --test e2e observability_stack -- --nocapture

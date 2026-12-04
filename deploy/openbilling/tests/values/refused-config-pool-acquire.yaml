@@ -1,6 +1,0 @@
-# expect: openbilling.config.database.pool.acquireTimeoutMs: a whole number of milliseconds from 1 to 3600000
-openbilling:
-  config:
-    database:
-      pool:
-        acquireTimeoutMs: 0

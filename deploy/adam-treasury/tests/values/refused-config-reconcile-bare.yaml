@@ -1,0 +1,5 @@
+# expect: treasury.config.reconcile.every: a span from 1s to 1h written like 15m, 2h or 7d
+treasury:
+  config:
+    reconcile:
+      every: 60

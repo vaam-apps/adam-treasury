@@ -1,4 +1,4 @@
-# Agent guide — openbilling-rs
+# Agent guide — adam-treasury
 
 `AGENTS.md` is a symlink to this file. Edit `CLAUDE.md` only.
 
@@ -32,10 +32,10 @@ Full text: [docs/rules.md](docs/rules.md).
 7. This repository is public: no customer, deployment, price list or market.
 8. Every crate has a `README.md`, updated with its API.
 9. Errors carry a class; callers decide from the class.
-10. Database tests skip without `OPENBILLING_TEST_DATABASE_URL`; CI sets `OPENBILLING_TEST_REQUIRE_DB=1`.
+10. Database tests skip without `TREASURY_TEST_DATABASE_URL`; CI sets `TREASURY_TEST_REQUIRE_DB=1`.
 11. PostgreSQL 19 is the minimum.
 12. SQL first: ledger rules live in PostgreSQL migrations. Never edit an applied migration.
-13. Only `tokio::sync`: no `std::sync` lock, once-cell or channel, no `parking_lot`. Use `openbilling_cell::Cell`.
+13. Only `tokio::sync`: no `std::sync` lock, once-cell or channel, no `parking_lot`. Use `adam_treasury_cell::Cell`.
 
 ## Commands
 

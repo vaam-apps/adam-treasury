@@ -1,0 +1,6 @@
+# expect: treasury.config.database.pool.acquireTimeoutMs: a whole number of milliseconds from 1 to 3600000
+treasury:
+  config:
+    database:
+      pool:
+        acquireTimeoutMs: 0

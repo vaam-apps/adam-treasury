@@ -34,8 +34,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/vaam-apps/openbilling-rs
-  CHART: ghcr.io/vaam-apps/charts/openbilling
+  IMAGE: ghcr.io/vaam-apps/adam-treasury
+  CHART: ghcr.io/vaam-apps/charts/adam-treasury
   # kind v0.33.0, linux-amd64: the sha256 its release's `kind-linux-amd64.sha256sum` asset lists (verified 2026-11-27).
   KIND_VERSION: v0.33.0
   KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
@@ -47,7 +47,7 @@ env:
   # The same PostgreSQL 19.0 CI's Test job runs against (ci.yml `services.postgres.image`).
   POSTGRES_IMAGE: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
   COSIGN_OIDC_ISSUER: https://token.actions.githubusercontent.com
-  COSIGN_IDENTITY_PREFIX: https://github.com/vaam-apps/openbilling-rs/.github/workflows/release.yml@refs/tags/v
+  COSIGN_IDENTITY_PREFIX: https://github.com/vaam-apps/adam-treasury/.github/workflows/release.yml@refs/tags/v
 
 jobs:
   check:
@@ -98,10 +98,10 @@ jobs:
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::${repo}:${tag} did not resolve anonymously to a digest ('${digest}')" >&2; exit 1; }
             echo "$digest"
           }
-          image_d="$(resolve vaam-apps/openbilling-rs "$VERSION")"
+          image_d="$(resolve vaam-apps/adam-treasury "$VERSION")"
           # Informative only: X.Y is the newest patch of X.Y, so it need not be this release, and may be absent.
-          minor="$(resolve vaam-apps/openbilling-rs "${VERSION%.*}" 2>/dev/null)" || minor="(unresolved)"
-          chart_d="$(resolve vaam-apps/charts/openbilling "$VERSION")"
+          minor="$(resolve vaam-apps/adam-treasury "${VERSION%.*}" 2>/dev/null)" || minor="(unresolved)"
+          chart_d="$(resolve vaam-apps/charts/adam-treasury "$VERSION")"
           [[ "$image_d" == "$minor" ]] || echo "::notice::${IMAGE}:${VERSION%.*} is ${minor}, not this release's ${image_d} (a newer patch exists)"
           echo "image=${image_d}" >> "$GITHUB_OUTPUT"
           echo "chart=${chart_d}" >> "$GITHUB_OUTPUT"
@@ -135,9 +135,9 @@ jobs:
           IMAGE_DIGEST: ${{ steps.digests.outputs.image }}
         run: |
           set -euo pipefail
-          token="$(curl -fsS "https://ghcr.io/token?scope=repository:vaam-apps/openbilling-rs:pull" | jq -er .token)"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:vaam-apps/adam-treasury:pull" | jq -er .token)"
           idx="$(curl -fsS -H "Authorization: Bearer ${token}" -H 'Accept: application/vnd.oci.image.index.v1+json' \
-            "https://ghcr.io/v2/vaam-apps/openbilling-rs/manifests/${IMAGE_DIGEST}")"
+            "https://ghcr.io/v2/vaam-apps/adam-treasury/manifests/${IMAGE_DIGEST}")"
           echo "$idx" | jq -c '.manifests[] | {platform: (.platform.os + "/" + .platform.architecture), ref: .annotations["vnd.docker.reference.type"]}'
           for arch in amd64 arm64; do
             echo "$idx" | jq -e --arg a "$arch" '[.manifests[] | select(.platform.os=="linux" and .platform.architecture==$a)] | length >= 1' > /dev/null \
@@ -148,7 +148,7 @@ jobs:
           sbom=0; prov=0
           for d in $att; do
             m="$(curl -fsS -H "Authorization: Bearer ${token}" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
-              "https://ghcr.io/v2/vaam-apps/openbilling-rs/manifests/${d}")"
+              "https://ghcr.io/v2/vaam-apps/adam-treasury/manifests/${d}")"
             echo "$m" | jq -e '[.layers[].annotations["in-toto.io/predicate-type"]] | any(. != null and test("spdx|cyclonedx"; "i"))' > /dev/null && sbom=$((sbom+1)) || true
             echo "$m" | jq -e '[.layers[].annotations["in-toto.io/predicate-type"]] | any(. != null and test("slsa.dev/provenance"))' > /dev/null && prov=$((prov+1)) || true
           done
@@ -177,7 +177,7 @@ jobs:
         run: |
           set -euo pipefail
           kubectl create namespace billing
-          kubectl -n billing create secret generic openbilling-database \
+          kubectl -n billing create secret generic adam-treasury-database \
             --from-literal=uri='postgres://postgres:check@postgres.billing.svc:5432/postgres'
           kubectl -n billing apply -f - <<EOF
           apiVersion: apps/v1
@@ -220,7 +220,7 @@ jobs:
           helm pull "oci://${CHART}" --version "$VERSION" --destination "${RUNNER_TEMP}/pulled" 2>&1 | tee "${RUNNER_TEMP}/pull.log"
           pulled="$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' "${RUNNER_TEMP}/pull.log" | head -1)"
           [[ "$pulled" == "$CHART_DIGEST" ]] || { echo "::error::helm pulled ${pulled:-no digest}, cosign verified ${CHART_DIGEST}"; exit 1; }
-          helm install billing "${RUNNER_TEMP}/pulled/openbilling-${VERSION}.tgz" --namespace billing --wait --timeout 5m
+          helm install billing "${RUNNER_TEMP}/pulled/adam-treasury-${VERSION}.tgz" --namespace billing --wait --timeout 5m
           helm -n billing list
           img="$(kubectl -n billing get deploy -l app.kubernetes.io/instance=billing -o jsonpath='{.items[0].spec.template.spec.containers[0].image}')"
           echo "the chart runs ${img}"

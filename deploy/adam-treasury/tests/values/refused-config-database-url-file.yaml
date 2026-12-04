@@ -1,0 +1,5 @@
+# expect: treasury.config.database.url_file: not a key
+treasury:
+  config:
+    database:
+      url_file: /etc/elsewhere

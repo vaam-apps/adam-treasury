@@ -5,7 +5,7 @@ binaries and no container runtime:
 
 ```mermaid
 flowchart LR
-  S[openbilling serve] -- OTLP/HTTP --> C[OpenTelemetry Collector contrib]
+  S[adam-treasury serve] -- OTLP/HTTP --> C[OpenTelemetry Collector contrib]
   C -- prometheus exporter :8889 --> P[Prometheus]
   P -- rules from deploy/alerts --> P
   P -- alerts --> A[Alertmanager]
@@ -24,7 +24,7 @@ Two legs, chosen by `OBS_LEG` (default `scrape`), run the same test:
 
 ```mermaid
 flowchart LR
-  S2[openbilling serve] -- OTLP/HTTP --> C2[Collector contrib]
+  S2[adam-treasury serve] -- OTLP/HTTP --> C2[Collector contrib]
   C2 -- "otlphttp exporter, /api/v1/otlp/v1/metrics" --> P2["Prometheus --web.enable-otlp-receiver"]
   P2 --> G2[Grafana]
 ```
@@ -36,12 +36,12 @@ flowchart LR
 Needs `python3`, `curl`, `tar`, `cargo` and a PostgreSQL 19 whose user may create databases:
 
 ```sh
-export OPENBILLING_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
+export TREASURY_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
 sh tools/observability/run.sh
 ```
 
 The first run fetches about 700 MB (Grafana's tarball is 485 MB) into `OBS_CACHE` (default
-`~/.cache/openbilling-observability`); later runs reuse it, after re-hashing: each extracted binary against the digest
+`~/.cache/adam-treasury-observability`); later runs reuse it, after re-hashing: each extracted binary against the digest
 recorded beside it (`<file>.sha256`), the Grafana tarball against its pin, and the extracted Grafana against a stamp
 of that tarball's digest (a mismatch fetches or extracts again; a cache hit reads no registry). The script refuses to
 start when something already answers on one of its ports, fails at once when a server dies, and builds the test
@@ -72,7 +72,7 @@ refused clearly otherwise. Move a pin by reading the new digest from the registr
 |---|---|
 | `run.sh` | Fetch, start in order (Collector, Prometheus, Grafana) with readiness polls, run the test, stop everything and print logs on failure |
 | `otelcol.yaml` | Scrape leg: OTLP/HTTP in, the `prometheus` exporter out (`add_metric_suffixes: true`); traces and logs to `debug` |
-| `prometheus.yaml` | Scrape leg: scrape the exporter every 2 s with `honor_labels: true`, load `deploy/alerts/openbilling.rules.yaml` |
+| `prometheus.yaml` | Scrape leg: scrape the exporter every 2 s with `honor_labels: true`, load `deploy/alerts/treasury.rules.yaml` |
 | `otelcol-otlp.yaml` | OTLP leg: OTLP/HTTP in, the `otlphttp` exporter out to Prometheus's `/api/v1/otlp/v1/metrics` (`metrics_endpoint`, `encoding: proto`) |
 | `prometheus-otlp.yaml` | OTLP leg: no scrape job; `otlp.translation_strategy: UnderscoreEscapingWithSuffixes`; run.sh starts it with `--web.enable-otlp-receiver` |
 | `alertmanager.yml` | One webhook receiver (`send_resolved`) to the test's sink, `group_wait` 1 s, `group_interval` 2 s, `repeat_interval` 1 m: test values |
@@ -101,7 +101,7 @@ The test serves the sink itself, before any traffic (a `std::net::TcpListener` t
 file handoff; it reads `Content-Length` and chunked bodies and fails the test on a request it cannot read or a body that
 is not JSON). Phase B of the scenario already drives conflicts, so before the proof it waits until the alert is no longer
 firing in Prometheus or active in Alertmanager and the sink's last word on it is `resolved`, for longer than the 10 s
-window, and takes a marker. It then drives 409 conflicts until `OpenbillingHttp4xxCritical` is delivered `firing` after
+window, and takes a marker. It then drives 409 conflicts until `TreasuryHttp4xxCritical` is delivered `firing` after
 the marker, checks the proof alert's labels and that none of the identities or amounts the test sent reached the
 webhook (parsed or raw), stops, and waits (at most 90 s) for a `resolved` after a second marker and for Prometheus to
 stop listing it. The shipped rule of the same name stays `pending` for its 10 minutes, so only `firing` is read.

@@ -1,0 +1,5 @@
+# expect: treasury.labels: id 1 appears twice
+treasury:
+  labels:
+    - {id: 1, name: main}
+    - {id: 1, name: promo}

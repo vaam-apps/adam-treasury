@@ -1,0 +1,6 @@
+# expect: treasury.auth.roleMap: each value maps to operator or producer
+treasury:
+  auth:
+    issuer: https://idp.example/realms/billing
+    audience: billing
+    roleMap: {admin: owner}

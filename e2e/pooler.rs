@@ -1,11 +1,11 @@
-//! Scenario: the service behind a pooler (ADR 0010). `openbilling serve` reaches its database through a PgBouncer in
+//! Scenario: the service behind a pooler (ADR 0010). `adam-treasury serve` reaches its database through a PgBouncer in
 //! transaction mode with the pooled URL, and the database itself with the direct one (the migrations, the retention
 //! job's session advisory lock, `LISTEN`), with a pool and a statement timeout from the configuration file. Usage is
 //! taken in, the drain decides it (woken by `LISTEN` or by its poll) and the books balance.
 //!
-//! **Gated**: needs `OPENBILLING_TEST_POOLER_URL` (PgBouncer 1.21 or later, `pool_mode = transaction`,
-//! `max_prepared_statements > 0`, in front of the server `OPENBILLING_TEST_DATABASE_URL` names); skips without it, and
-//! fails instead under `OPENBILLING_TEST_REQUIRE_POOLER=1` (CI sets it).
+//! **Gated**: needs `TREASURY_TEST_POOLER_URL` (PgBouncer 1.21 or later, `pool_mode = transaction`,
+//! `max_prepared_statements > 0`, in front of the server `TREASURY_TEST_DATABASE_URL` names); skips without it, and
+//! fails instead under `TREASURY_TEST_REQUIRE_POOLER=1` (CI sets it).
 
 use std::time::Duration;
 

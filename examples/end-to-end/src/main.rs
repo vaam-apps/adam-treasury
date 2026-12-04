@@ -1,8 +1,8 @@
 //! The stand-ins of the end-to-end example, in one process: an identity provider that issues JWTs, a payment provider
 //! that speaks vpay's API, and a control API that plays the payer and the tokens' requester.
 //!
-//! Both doubles are the ones the repository's own tests use (`openbilling_jwt::test_issuer`,
-//! `openbilling_vpay::stand_in`), unchanged but for the address they listen on. **Test code**: it signs with keys that
+//! Both doubles are the ones the repository's own tests use (`adam_treasury_jwt::test_issuer`,
+//! `adam_treasury_vpay::stand_in`), unchanged but for the address they listen on. **Test code**: it signs with keys that
 //! are public, and no shipping binary links it.
 //!
 //! Three listeners:
@@ -23,6 +23,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use adam_treasury_core::Timestamp;
+use adam_treasury_jwt::test_issuer::TestIssuer;
+use adam_treasury_vpay::stand_in::{self, Intent, RefundRow, SECRET, Shared};
 use anyhow::{Context, Result};
 use axum::Json;
 use axum::Router;
@@ -31,9 +34,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use clap::Parser;
-use openbilling_core::Timestamp;
-use openbilling_jwt::test_issuer::TestIssuer;
-use openbilling_vpay::stand_in::{self, Intent, RefundRow, SECRET, Shared};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -317,7 +317,7 @@ mod tests {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/files");
         let token = std::fs::read_to_string(format!("{dir}/vpay-token")).unwrap();
         let secrets = std::fs::read_to_string(format!("{dir}/vpay-webhook-secrets")).unwrap();
-        assert_eq!(token.trim(), openbilling_vpay::stand_in::TOKEN);
-        assert_eq!(secrets.trim(), openbilling_vpay::stand_in::SECRET);
+        assert_eq!(token.trim(), adam_treasury_vpay::stand_in::TOKEN);
+        assert_eq!(secrets.trim(), adam_treasury_vpay::stand_in::SECRET);
     }
 }

@@ -1,0 +1,4 @@
+# expect: treasury.auth.issuerInternal: needs treasury.auth.issuer and treasury.auth.audience
+treasury:
+  auth:
+    issuerInternal: http://another-idp.identity.svc:8080

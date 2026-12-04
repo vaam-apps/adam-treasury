@@ -1,0 +1,3 @@
+# expect: treasury.currencies: a list of {id, code, exponent}; at least one
+treasury:
+  currencies: []

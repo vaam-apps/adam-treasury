@@ -102,13 +102,13 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     env:
-      OPENBILLING_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+      TREASURY_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
       # The database tests fail instead of skipping, so a missing database cannot pass CI.
-      OPENBILLING_TEST_REQUIRE_DB: "1"
+      TREASURY_TEST_REQUIRE_DB: "1"
       # PgBouncer in transaction mode in front of that PostgreSQL (the step below): the store's pooler tests and the
       # end-to-end pooler scenario (ADR 0010) fail instead of skipping.
-      OPENBILLING_TEST_POOLER_URL: postgres://postgres@127.0.0.1:6432/postgres
-      OPENBILLING_TEST_REQUIRE_POOLER: "1"
+      TREASURY_TEST_POOLER_URL: postgres://postgres@127.0.0.1:6432/postgres
+      TREASURY_TEST_REQUIRE_POOLER: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,17 +151,17 @@ jobs:
           pgbouncer -d "$dir/pgbouncer.ini"
           for _ in $(seq 1 30); do pg_isready -h 127.0.0.1 -p 6432 && break; sleep 1; done
           pg_isready -h 127.0.0.1 -p 6432
-      - run: cargo test --workspace --locked --exclude openbilling
-      # The service binary's tests apart, so the end-to-end suite (`e2e/`, the `openbilling` package's `e2e`
-      # target) is a step of its own in the log: the real `openbilling serve` as a process against this job's
+      - run: cargo test --workspace --locked --exclude adam-treasury
+      # The service binary's tests apart, so the end-to-end suite (`e2e/`, the `adam-treasury` package's `e2e`
+      # target) is a step of its own in the log: the real `adam-treasury serve` as a process against this job's
       # PostgreSQL 19, driven only through its HTTP API and webhook. Like every step, it gates the merge.
       - name: The service binary's tests and the end-to-end suite
-        run: cargo test -p openbilling --locked -- --skip the_api_answers_every_route_in_under_a_second
+        run: cargo test -p adam-treasury --locked -- --skip the_api_answers_every_route_in_under_a_second
       # The speed requirement (ADR 0009) on its own, so its table of p50, p95 and p99 per route is in the log (and in
       # the job's summary): every `/v1` route and the webhook, called at once on a seeded database, must have a p99
       # under one second. Like every step, it gates the merge.
       - name: Every route answers in under a second (p99)
-        run: cargo test -p openbilling --locked --test e2e the_api_answers_every_route_in_under_a_second -- --nocapture
+        run: cargo test -p adam-treasury --locked --test e2e the_api_answers_every_route_in_under_a_second -- --nocapture
 
   api-contract:
     name: API contract (CrateStack)
@@ -172,7 +172,7 @@ jobs:
     env:
       # The CLI must be the release the crates are pinned to (Cargo.toml, `cratestack`).
       CRATESTACK_REQUIRE_VERSION: "0.21.1"
-      SCHEMA: crates/openbilling-http/schema/openbilling.cstack
+      SCHEMA: crates/adam-treasury-http/schema/treasury.cstack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,15 +181,15 @@ jobs:
       - name: The SDK's licence files are the root's
         run: |
           for f in LICENSE NOTICE; do
-            cmp "$f" "crates/openbilling-sdk/$f" \
-              || { echo "::error::crates/openbilling-sdk/$f differs from the root's: cp $f crates/openbilling-sdk/ and commit"; exit 1; }
+            cmp "$f" "crates/adam-treasury-sdk/$f" \
+              || { echo "::error::crates/adam-treasury-sdk/$f differs from the root's: cp $f crates/adam-treasury-sdk/ and commit"; exit 1; }
           done
       - name: Install the CrateStack CLI
         run: npm install --global @cratestack/cli@0.21.1
       - name: The schema checks
         run: cratestack check --schema "$SCHEMA"
       - name: The contract is a locked generation
-        run: cratestack contract check --schema "$SCHEMA" --lock crates/openbilling-http/schema/openbilling.contracts.lock
+        run: cratestack contract check --schema "$SCHEMA" --lock crates/adam-treasury-http/schema/treasury.contracts.lock
       - name: docs/api/ops.json is what the schema says
         run: |
           cratestack contract ops --schema "$SCHEMA" --json > /tmp/ops.json
@@ -207,8 +207,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The JSON in deploy/dashboards/ and deploy/openbilling/dashboards/, the rules in deploy/alerts/ and
-      # deploy/openbilling/alerts/ and their unit tests in tools/dashboards/tests/ are written by tools/dashboards/
+      # The JSON in deploy/dashboards/ and deploy/adam-treasury/dashboards/, the rules in deploy/alerts/ and
+      # deploy/adam-treasury/alerts/ and their unit tests in tools/dashboards/tests/ are written by tools/dashboards/
       # (Python, standard library only). Regenerate, then fail on any change or any file the scripts made that is not
       # committed.
       - name: Regenerate
@@ -231,7 +231,7 @@ jobs:
           python3 -I tools/observability/fetch.py image "$PROMETHEUS_REPO" "$PROMETHEUS_DIGEST" "${RUNNER_TEMP}/prometheus" bin/promtool
           echo "${RUNNER_TEMP}/prometheus" >> "$GITHUB_PATH"
       - name: The rules are valid
-        run: promtool check rules deploy/alerts/openbilling.rules.yaml
+        run: promtool check rules deploy/alerts/treasury.rules.yaml
       - name: The rules fire at their thresholds
         run: promtool test rules tools/dashboards/tests/alerts.test.yaml
 
@@ -251,12 +251,12 @@ jobs:
       # server's, byte for byte, and CrateStack's CLI accepts it.
       - name: The SDK's schema is the server's
         run: |
-          cmp crates/openbilling-http/schema/openbilling.cstack crates/openbilling-sdk/schema/openbilling.cstack \
-            || { echo "::error::crates/openbilling-sdk/schema/openbilling.cstack differs from the server's: cp crates/openbilling-http/schema/openbilling.cstack crates/openbilling-sdk/schema/ and commit"; exit 1; }
+          cmp crates/adam-treasury-http/schema/treasury.cstack crates/adam-treasury-sdk/schema/treasury.cstack \
+            || { echo "::error::crates/adam-treasury-sdk/schema/treasury.cstack differs from the server's: cp crates/adam-treasury-http/schema/treasury.cstack crates/adam-treasury-sdk/schema/ and commit"; exit 1; }
       - name: Install the CrateStack CLI
         run: npm install --global @cratestack/cli@0.21.1
       - name: The copy passes the schema checks
-        run: cratestack check --schema crates/openbilling-sdk/schema/openbilling.cstack
+        run: cratestack check --schema crates/adam-treasury-sdk/schema/treasury.cstack
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -264,7 +264,7 @@ jobs:
       # Packages the crate, builds the package on its own (no path into the repository may be needed) and stops short of
       # uploading. It needs no credential.
       - name: cargo publish --dry-run
-        run: cargo publish --dry-run -p openbilling-sdk --locked
+        run: cargo publish --dry-run -p adam-treasury-sdk --locked
 
   docs:
     name: Docs (budget, prose, links)
@@ -388,23 +388,23 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/openbilling/Dockerfile
+          file: docker/adam-treasury/Dockerfile
           target: smoke
           platforms: ${{ matrix.docker }}
           push: false
-          cache-from: type=gha,scope=openbilling-${{ matrix.arch }}
+          cache-from: type=gha,scope=adam-treasury-${{ matrix.arch }}
       # The runtime stage, loaded into the runner's Docker so the next step can run it.
       - name: The runtime stage builds
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/openbilling/Dockerfile
+          file: docker/adam-treasury/Dockerfile
           target: runtime
           platforms: ${{ matrix.docker }}
           load: true
-          tags: openbilling:ci
+          tags: adam-treasury:ci
           push: false
-          cache-from: type=gha,scope=openbilling-${{ matrix.arch }}
+          cache-from: type=gha,scope=adam-treasury-${{ matrix.arch }}
       # `--version` and `--help` never touch the network or a database. This runs `serve` itself from the static image:
       # it connects, applies the migrations, listens, and answers its health routes, on this runner's architecture
       # (the musl binary is otherwise never run against a database: the end-to-end suite runs the glibc host build).
@@ -418,18 +418,18 @@ jobs:
           docker run -d --name pg --network host -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE"
           for _ in $(seq 1 60); do docker exec pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
           # The whole configuration is one file, and the database URL a file of its own (ADR 0014): no variable is read.
-          conf="${RUNNER_TEMP}/openbilling"
+          conf="${RUNNER_TEMP}/adam-treasury"
           mkdir -p "$conf"
           printf '%s' 'postgres://postgres@127.0.0.1:5432/postgres' > "$conf/database-url"
           cat > "$conf/config.yaml" <<'YAML'
           listen: 127.0.0.1:8080
-          database: {url_file: /etc/openbilling/database-url}
+          database: {url_file: /etc/adam-treasury/database-url}
           currencies: [{id: 1, code: EUR, exponent: 2}]
           labels: [{id: 1, name: main}]
           YAML
           chmod -R a+rX "$conf"
-          docker run -d --name ob --network host -v "$conf:/etc/openbilling:ro" \
-            openbilling:ci serve --config /etc/openbilling/config.yaml
+          docker run -d --name ob --network host -v "$conf:/etc/adam-treasury:ro" \
+            treasury:ci serve --config /etc/adam-treasury/config.yaml
           ok=0
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/readyz > /dev/null 2>&1; then ok=1; break; fi
@@ -470,4 +470,4 @@ jobs:
           echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
       # Lint, the values matrix, render-check.sh and kubeconform on each render, the refused values, and the
       # versions of Cargo.toml and Chart.yaml in agreement.
-      - run: sh deploy/openbilling/tests/check.sh
+      - run: sh deploy/adam-treasury/tests/check.sh

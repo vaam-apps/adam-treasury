@@ -106,7 +106,7 @@ async fn a_trusted_service_forwards_the_person_and_needs_no_token() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_micros();
-        openbilling_core::Timestamp::from_unix_micros(i64::try_from(micros).unwrap())
+        adam_treasury_core::Timestamp::from_unix_micros(i64::try_from(micros).unwrap())
             .unwrap()
             .to_rfc3339_micros()
     };

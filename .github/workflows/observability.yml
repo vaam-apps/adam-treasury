@@ -1,6 +1,6 @@
 name: Observability
 
-# Runs the whole stack on the runner and the gated end-to-end test against it: the real `openbilling serve`, an
+# Runs the whole stack on the runner and the gated end-to-end test against it: the real `adam-treasury serve`, an
 # OpenTelemetry Collector, Prometheus and Grafana, with the dashboards and alert rules of deploy/ provisioned as they
 # are (ADR 0007). It is the same script a developer runs: `sh tools/observability/run.sh`. It gates nothing (the
 # binaries are fetched from Docker Hub and dl.grafana.com, and a registry outage must not block a merge).
@@ -56,8 +56,8 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     env:
-      OPENBILLING_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
-      OPENBILLING_TEST_REQUIRE_DB: "1"
+      TREASURY_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+      TREASURY_TEST_REQUIRE_DB: "1"
       OBS_CACHE: ${{ github.workspace }}/.obs-cache
       OBS_LEG: ${{ matrix.leg }}
     steps:

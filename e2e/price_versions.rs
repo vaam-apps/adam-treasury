@@ -18,7 +18,7 @@ fn list(effective_from: &str, price: i64) -> String {
     )
 }
 
-fn compute(id: &str, seconds: i64, at: openbilling_core::Timestamp) -> serde_json::Value {
+fn compute(id: &str, seconds: i64, at: adam_treasury_core::Timestamp) -> serde_json::Value {
     raw(
         id,
         OWNER,

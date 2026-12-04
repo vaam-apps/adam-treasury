@@ -1,5 +1,5 @@
 # Prometheus of the `otlp` leg (OBS_LEG=otlp): no scrape job; the Collector pushes to the OTLP receiver that run.sh
-# enables with --web.enable-otlp-receiver. run.sh replaces @RULES@ with deploy/alerts/openbilling.rules.yaml,
+# enables with --web.enable-otlp-receiver. run.sh replaces @RULES@ with deploy/alerts/treasury.rules.yaml,
 # @TEST_RULES@ with the test-only rules of test-thresholds.toml, and @AM_PORT@ with Alertmanager's port.
 global:
   evaluation_interval: 2s

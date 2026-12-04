@@ -1,5 +1,5 @@
 # The stand-ins of the end-to-end example (an identity provider and a vpay, in one process): a static musl binary on
-# distroless/static, non-root, built as the service's image is (docker/openbilling/Dockerfile, ADR 0006).
+# distroless/static, non-root, built as the service's image is (docker/adam-treasury/Dockerfile, ADR 0006).
 #
 # Built from the repository root (the context is `.`), which `compose.yaml` does:
 #
@@ -22,7 +22,7 @@ RUN case "${TARGETARCH}" in \
     esac > /rust-target \
     && rustup target add "$(cat /rust-target)"
 COPY . .
-RUN cargo build --release --locked --target "$(cat /rust-target)" --package openbilling-example --bin stand-ins \
+RUN cargo build --release --locked --target "$(cat /rust-target)" --package adam-treasury-example --bin stand-ins \
     && install -D -m 0755 "target/$(cat /rust-target)/release/stand-ins" /out/stand-ins
 
 FROM ${RUNTIME_IMAGE} AS runtime

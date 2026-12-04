@@ -1,0 +1,5 @@
+# expect: treasury.config.payments.unrecorded: refuse or credit
+treasury:
+  config:
+    payments:
+      unrecorded: maybe

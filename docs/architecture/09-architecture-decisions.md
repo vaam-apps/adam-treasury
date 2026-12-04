@@ -1,6 +1,6 @@
 # 9. Architecture decisions
 
-The architecture decision records (ADRs) of openbilling-rs are kept in the maintainers' private context repository.
+The architecture decision records (ADRs) of adam-treasury are kept in the maintainers' private context repository.
 This page lists their titles and states. A code comment or a page that cites "ADR NNNN" means the row with that number.
 
 | ADR | Decision | Status |

@@ -1,4 +1,4 @@
-//! Scenario: telemetry. The real `openbilling serve`, with `OTEL_EXPORTER_OTLP_ENDPOINT` set to a collector in the
+//! Scenario: telemetry. The real `adam-treasury serve`, with `OTEL_EXPORTER_OTLP_ENDPOINT` set to a collector in the
 //! test process, takes usage in and drains it; the collector receives the spans of the requests and of the drain
 //! loop, the metrics the dashboards read (the queue and pool gauges among them, read by the sampler the service
 //! runs), and not a byte that names a token, an owner, a member, an event or an amount. Another deployment of the
@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use openbilling_telemetry::testkit::TestCollector;
+use adam_treasury_telemetry::testkit::TestCollector;
 use serde_json::Value;
 
 use crate::support::{Deployment, Extra, now, priced};
@@ -27,7 +27,7 @@ async fn a_service_with_an_endpoint_exports_its_spans_and_metrics_and_names_no_o
     let collector = TestCollector::start().await;
     let extra = Extra {
         yaml: format!(
-            "telemetry:\n  endpoint: '{}'\n  service_name: openbilling-e2e\n  bsp_schedule_delay_ms: 100\n  \
+            "telemetry:\n  endpoint: '{}'\n  service_name: adam-treasury-e2e\n  bsp_schedule_delay_ms: 100\n  \
              metric_export_interval_ms: 200\n",
             collector.endpoint()
         ),
@@ -56,11 +56,11 @@ async fn a_service_with_an_endpoint_exports_its_spans_and_metrics_and_names_no_o
             spans.iter().any(|s| s["name"] == "drain.cycle")
                 && spans.iter().any(|s| s["name"] == "http.server.request")
                 && [
-                    "openbilling.drain.events",
-                    "openbilling.intake.events",
-                    "openbilling.queue.backlog",
+                    "treasury.drain.events",
+                    "treasury.intake.events",
+                    "treasury.queue.backlog",
                     "db.client.connection.count",
-                    "openbilling.drain.lag",
+                    "treasury.drain.lag",
                 ]
                 .iter()
                 .all(|want| names.iter().any(|n| n == want))
@@ -84,7 +84,9 @@ async fn a_service_with_an_endpoint_exports_its_spans_and_metrics_and_names_no_o
         .iter()
         .map(Value::to_string)
         .collect::<String>();
-    assert!(resources.contains("openbilling-e2e") && resources.contains(env!("CARGO_PKG_VERSION")));
+    assert!(
+        resources.contains("adam-treasury-e2e") && resources.contains(env!("CARGO_PKG_VERSION"))
+    );
     // The drain pass that took the events has its counts as attributes.
     let pass = collector
         .spans()
@@ -93,7 +95,7 @@ async fn a_service_with_an_endpoint_exports_its_spans_and_metrics_and_names_no_o
             s["name"] == "drain.cycle"
                 && s["attributes"]
                     .as_array()
-                    .is_some_and(|a| a.iter().any(|a| a["key"] == "openbilling.events.applied"))
+                    .is_some_and(|a| a.iter().any(|a| a["key"] == "treasury.events.applied"))
         })
         .expect("a drain pass that decided events");
     assert_eq!(pass["kind"], 1);

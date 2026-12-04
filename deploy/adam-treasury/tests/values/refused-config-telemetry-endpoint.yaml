@@ -1,0 +1,5 @@
+# expect: treasury.config.telemetry.endpoint: set treasury.otel.endpoint instead
+treasury:
+  config:
+    telemetry:
+      endpoint: http://collector:4318

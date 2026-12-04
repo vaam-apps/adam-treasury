@@ -1,0 +1,7 @@
+# expect: treasury.config.database.pool.minConnections: from 0 to maxConnections
+treasury:
+  config:
+    database:
+      pool:
+        maxConnections: 3
+        minConnections: 4

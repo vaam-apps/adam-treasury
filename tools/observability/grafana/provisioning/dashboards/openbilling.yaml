@@ -1,8 +1,0 @@
-apiVersion: 1
-providers:
-  - name: openbilling
-    type: file
-    disableDeletion: true
-    options:
-      # run.sh replaces @DASHBOARDS@ with the absolute path of deploy/dashboards, unmodified.
-      path: "@DASHBOARDS@"

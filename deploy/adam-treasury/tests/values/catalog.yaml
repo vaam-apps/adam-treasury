@@ -1,0 +1,17 @@
+# The configuration file's catalog section (ADR 0015): the chart accepts it, and the binary accepts it (check.sh hands the
+# rendered file to it).
+treasury:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+  config:
+    catalog:
+      baseUrl: https://billing.example.test
+      apis:
+        - anchor: /v1
+          title: Treasury API v1
+          serviceDoc:
+            - href: https://docs.example.test/billing
+              type: text/html
+          status:
+            - href: /readyz

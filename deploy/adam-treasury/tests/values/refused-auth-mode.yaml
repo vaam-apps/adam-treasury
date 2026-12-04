@@ -1,0 +1,4 @@
+# expect: treasury.auth.mode: token or headers
+treasury:
+  auth:
+    mode: trust

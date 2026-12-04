@@ -1,4 +1,0 @@
-# expect: openbilling.auth.ownerHeader: needs openbilling.auth.mode headers
-openbilling:
-  auth:
-    ownerHeader: x-tenant-id

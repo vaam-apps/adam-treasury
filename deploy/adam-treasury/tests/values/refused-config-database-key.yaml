@@ -1,0 +1,5 @@
+# expect: treasury.config.database.url: not a key
+treasury:
+  config:
+    database:
+      url: postgres://example
