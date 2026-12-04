@@ -56,7 +56,7 @@ fn sent_identities() -> Vec<String> {
 /// Panels whose query is a ratio or a rate over a counter that this workload never records, so that Prometheus has
 /// no series for them and the panel shows "No data" by design (a series that has never counted does not exist,
 /// ADR 0007). Every other panel must answer with a value.
-const EXPECTED_EMPTY: [&str; 9] = [
+const EXPECTED_EMPTY: [&str; 10] = [
     "5xx ratio",
     "Drain error ratio",
     "Telemetry dropped",
@@ -67,6 +67,8 @@ const EXPECTED_EMPTY: [&str; 9] = [
     "Top-ups reconciled by outcome",
     "Expired top-ups (1 h)",
     "Expired top-ups over time",
+    // The price book file loads cleanly, so the refused and unreadable outcomes never count.
+    "Price book file not loaded (1 h)",
 ];
 
 /// Metrics the dashboards query that have no series after this workload, for the same reason.
