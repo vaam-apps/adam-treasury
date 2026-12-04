@@ -30,5 +30,5 @@ request headers. `ops.json` lists the token mode's rules, and every caller passe
 
 Typed clients come from the same schema. **Rust:** [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md),
 which generates its client from a copy of the schema with `include_client_schema!`. A release publishes it to crates.io
-([ADR 0008](../architecture/09-architecture-decisions.md); not yet published). **Other languages:** `cratestack
-generate-typescript` and `generate-dart` on the same schema; this repository generates none.
+([ADR 0008](../architecture/09-architecture-decisions.md); not yet published). **Other languages:**
+`cratestack generate-typescript` and `generate-dart` on the same schema; this repository generates none.

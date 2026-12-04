@@ -76,8 +76,8 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   `settle_top_up`, `claim_expiring_top_ups`, `expire_top_up`, `resolve_top_up`, `expire_stale_top_ups` and
   `claim_pending_top_ups` each call one function of `…top_ups.sql`. `treasury.topups.resolved` counts `resolve_top_up`
   by `outcome` and `result`; its log line holds the resolution, the field and `replayed` only. `expire_stale_top_ups` is
-  the backstop, `ob_expire_pending_top_ups($stop_after, $batch, $last_read_for)`. It expires top-ups at `stop_after +
-  last_read_for`, and only when `last_read_at >= created_at + stop_after`, a last read attempted.
+  the backstop, `ob_expire_pending_top_ups($stop_after, $batch, $last_read_for)`. It expires top-ups at
+  `stop_after + last_read_for`, and only when `last_read_at >= created_at + stop_after`, a last read attempted.
   `LedgerSettings::unrecorded_top_ups` (default `Refuse`, the deployer's `payments.unrecorded`) goes to
   `ob_settle_top_up` as an argument. `PgLedger` counts a mismatch once, here, only when the call marked it (`o_marked`),
   in `treasury.payments.mismatches` (the field is the label). It logs the mismatch as a warning with the field and the

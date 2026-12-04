@@ -42,8 +42,8 @@ and `refresh_skew` (30 s, at most 600 s). Last come `retries` (2, at most 10) an
 most 5 s). A bad value is a `ConfigError` at `VpayProvider::new`. `VpayConfig` holds `base_url`, `credential`,
 `webhook_secrets` (any one verifies; two during a rotation) and `webhook_tolerance_secs`
 (`webhook::DEFAULT_TOLERANCE_SECS`, 300). It also holds `currencies` (`CurrencyUnit { currency, exponent }`),
-`payment_method_types` (vpay rail codes or method types; at least one) and `timeout`. `webhook::signature_header(body,
-at, secrets)` builds the header vpay sends, for tests and stand-ins.
+`payment_method_types` (vpay rail codes or method types; at least one) and `timeout`.
+`webhook::signature_header(body, at, secrets)` builds the header vpay sends, for tests and stand-ins.
 
 The feature **`stand-in`** adds `stand_in`. It holds a stand-in for the parts of vpay's `/v1` the adapter calls, served
 in process on a loopback port. It also holds a `ProviderFixture` for `adam-treasury-testkit`'s payment suite. Its

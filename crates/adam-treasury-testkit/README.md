@@ -117,11 +117,11 @@ cases build the provider's answer themselves, as a `PaymentView`.
 
 ## The payment provider suite
 
-`payments` is the conformance suite of `PaymentProvider` ([ADR
-0003](../../docs/architecture/09-architecture-decisions.md)): `payment_conformance!(factory)`. `factory` is an `async
-fn() -> F` making a fresh `ProviderFixture`. The fixture holds the adapter under test and a stand-in for its provider.
-The stand-in can settle, cancel and refund a payment and sign webhooks as the provider does. `adam-treasury-vpay`'s
-stand-in is the first.
+`payments` is the conformance suite of `PaymentProvider`
+([ADR 0003](../../docs/architecture/09-architecture-decisions.md)): `payment_conformance!(factory)`. `factory` is an
+`async fn() -> F` making a fresh `ProviderFixture`. The fixture holds the adapter under test and a stand-in for its
+provider. The stand-in can settle, cancel and refund a payment and sign webhooks as the provider does.
+`adam-treasury-vpay`'s stand-in is the first.
 
 | Case | Holds |
 |---|---|

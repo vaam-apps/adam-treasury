@@ -52,10 +52,10 @@ From a clone (development), build the dependency first: `helm dependency build d
 | ServiceMonitor | Off, and of no use: adam-treasury serves no `/metrics`, it pushes OTLP (above). Needs the Prometheus Operator's CRDs |
 
 There is no migration Job: the binary has no command that only migrates, and `serve` does it safely at start with any
-number of replicas. Without `treasury.auth` every `/v1` call answers `401` ([ADR
-0003](../../docs/architecture/09-architecture-decisions.md)). With an issuer and an audience, `/v1` takes the bearer
-JWTs that issuer signs for that audience. With `treasury.auth.mode: headers` ([ADR
-0016](../../docs/architecture/09-architecture-decisions.md)), `/v1` verifies no token. It trusts every caller that
+number of replicas. Without `treasury.auth` every `/v1` call answers `401`
+([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). With an issuer and an audience, `/v1` takes the
+bearer JWTs that issuer signs for that audience. With `treasury.auth.mode: headers`
+([ADR 0016](../../docs/architecture/09-architecture-decisions.md)), `/v1` verifies no token. It trusts every caller that
 reaches the pod, and the person a call is for comes from two request headers. Turn the NetworkPolicy on, or run mTLS,
 before you choose it. `/healthz`, `/readyz` and the payment provider's webhook answer either way.
 
