@@ -56,7 +56,7 @@ hex = "0.4.3"
 # `rust_crypto` backend brings `rsa` 0.9, under RUSTSEC-2023-0071 (patched only in 0.10; *verified 2026-11-27*,
 # rustsec/advisory-db `crates/rsa/RUSTSEC-2023-0071.md`), which `cargo deny` refuses. authkestra-resource 0.15.3
 # depends on exactly that backend, so it is not used.
-jsonwebtoken = { version = "11.1.0", default-features = false }
+jsonwebtoken = { version = "12.0.0", default-features = false }
 # hmac 0.13 and sha2 0.11: the digest 0.11 line, which the lockfile already holds.
 hmac = "0.13.0"
 # reqwest 0.13 as CrateStack's client builds it: rustls with no provider of its own, so rustls uses the one the
