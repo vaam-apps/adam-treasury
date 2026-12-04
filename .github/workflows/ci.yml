@@ -429,7 +429,7 @@ jobs:
           YAML
           chmod -R a+rX "$conf"
           docker run -d --name ob --network host -v "$conf:/etc/adam-treasury:ro" \
-            treasury:ci serve --config /etc/adam-treasury/config.yaml
+            adam-treasury:ci serve --config /etc/adam-treasury/config.yaml
           ok=0
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/readyz > /dev/null 2>&1; then ok=1; break; fi

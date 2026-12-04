@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "adam-treasury"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-cell",
  "adam-treasury-core",
@@ -33,21 +33,21 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-cell"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "adam-treasury-core"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "adam-treasury-example"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-core",
  "adam-treasury-jwt",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-http"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-core",
  "adam-treasury-metrics",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-jwt"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-cell",
  "adam-treasury-core",
@@ -106,14 +106,14 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-metrics"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-cell",
 ]
 
 [[package]]
 name = "adam-treasury-pg"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-cell",
  "adam-treasury-core",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-sdk"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "async-trait",
  "cratestack-client",
@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-telemetry"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-cell",
  "adam-treasury-core",
@@ -169,7 +169,7 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-testkit"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-core",
  "tokio",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "adam-treasury-vpay"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "adam-treasury-cell",
  "adam-treasury-core",
