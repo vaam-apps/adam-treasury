@@ -46,9 +46,9 @@ provider retries.
 
 This crate does not serve the catalogue. `GET` and `HEAD /.well-known/api-catalog` (RFC 9727) come from
 `cratestack::catalog` (`cratestack-catalog`, the `catalog` feature of the `cratestack` dependency). The `adam-treasury`
-binary builds it from the `catalog:` block of its file and merges it beside `router`, outside the bearer check ([ADR
-0015](../../docs/architecture/09-architecture-decisions.md)). The shape is in [the
-reference](../../docs/api-catalog.md). `tests/catalog.rs` mounts it beside `router` to prove the route needs no
+binary builds it from the `catalog:` block of its file and merges it beside `router`, outside the bearer check
+([ADR 0015](../../docs/architecture/09-architecture-decisions.md)). The shape is in
+[the reference](../../docs/api-catalog.md). `tests/catalog.rs` mounts it beside `router` to prove the route needs no
 credential while `/v1` answers `401`.
 
 ## Currencies and labels by name

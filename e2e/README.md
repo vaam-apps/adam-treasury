@@ -19,9 +19,9 @@ docker compose -f e2e/compose.yaml down
 ```
 
 Without `TREASURY_TEST_DATABASE_URL` every scenario skips; under `TREASURY_TEST_REQUIRE_DB=1` it fails instead (agent
-guide, rule 10). CI's Test job runs these against the job's PostgreSQL 19 service. First it runs `cargo test --workspace
---exclude adam-treasury`. Then it runs `cargo test -p adam-treasury` without the latency scenario, as a step of its own.
-Last it runs the latency scenario as a step of its own, with its table printed.
+guide, rule 10). CI's Test job runs these against the job's PostgreSQL 19 service. First it runs
+`cargo test --workspace --exclude adam-treasury`. Then it runs `cargo test -p adam-treasury` without the latency
+scenario, as a step of its own. Last it runs the latency scenario as a step of its own, with its table printed.
 
 ## The scenarios
 
