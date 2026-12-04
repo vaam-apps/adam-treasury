@@ -1,8 +1,9 @@
 # adam-treasury-telemetry
 
-OpenTelemetry for adam-treasury: **traces, metrics and logs through the OpenTelemetry SDK over OTLP/HTTP with JSON bodies, off unless an endpoint
-is set.** [ADR 0007](../../docs/architecture/09-architecture-decisions.md) says why it is built
-this way. The dashboards that read what it exports are in [`deploy/dashboards`](../../deploy/dashboards/README.md).
+OpenTelemetry for adam-treasury: **traces, metrics and logs through the OpenTelemetry SDK over OTLP/HTTP with JSON
+bodies, off unless you set an endpoint.** [ADR 0007](../../docs/architecture/09-architecture-decisions.md) says why the
+crate has this design. The dashboards that read what it exports are in
+[`deploy/dashboards`](../../deploy/dashboards/README.md).
 
 ## What CrateStack gives, and what it does not
 
@@ -66,19 +67,25 @@ A variable the YAML file has no key for cannot be set at all.
 
 ## What leaves the process
 
-**An attribute is exported only if its field name is in the allowlist** (`filter::FIELDS`: the CrateStack fields above,
-`http.request.method`, `http.route`, `http.response.status_code`, `db.system`, `db.operation`, and four counts and a
-class on the loop spans). `tracing-opentelemetry` records every field of a span, so **each finished span is cleaned at the exporter** (`filter::clean`, in the exporter that wraps the OTLP one): every other field is dropped, whatever its value; span events and links never leave (CrateStack's `cratestack_error` event becomes the span's `error.type` and error status); the span's status carries no message. A text value is also
-held to a plain alphabet and 64 bytes (`filter::plain`). Logs are filtered where they are made (`layer::LogLayer`) and `Debug` values are never read. Only spans and events whose
-target starts with `adam-treasury` or `cratestack`, at `INFO` or above, are looked at (a per-layer filter, so the `TRACE` callsites of sqlx, hyper and rustls are never dispatched); a log is an `INFO`-or-above event of `adam-treasury*`
-whose message is **held to words of letters only** (`filter::plain_message`: `drain failed (unavailable).` passes; `account acct-42 refused` or anything over 128 bytes is exported as `redacted`), so an id with a digit in it cannot leave through a log. A message of letters alone is the code's own to keep static.
+**This crate exports an attribute only if its field name is in the allowlist.** The allowlist is `filter::FIELDS`: the
+CrateStack fields above, `http.request.method`, `http.route`, `http.response.status_code`, `db.system`, `db.operation`,
+and four counts and a class on the loop spans. `tracing-opentelemetry` records every field of a span, so **the exporter
+cleans each finished span** (`filter::clean`, in the exporter that wraps the OTLP one). It drops every other field,
+whatever its value. Span events and links never leave; CrateStack's `cratestack_error` event becomes the span's
+`error.type` and error status. The span's status carries no message. `filter::plain` also holds a text value to a plain
+alphabet and 64 bytes. `layer::LogLayer` filters logs at their source and never reads `Debug` values. The layers look
+only at spans and events whose target starts with `adam-treasury` or `cratestack`, at `INFO` or above. This is a
+per-layer filter, so tracing never dispatches the `TRACE` callsites of sqlx, hyper and rustls. A log is an
+`INFO`-or-above event of `adam-treasury*` whose message **holds words of letters only** (`filter::plain_message`).
+`drain failed (unavailable).` passes; `account acct-42 refused` or anything over 128 bytes goes out as `redacted`. So an
+id with a digit in it cannot leave through a log. A message of letters alone is the code's own to keep static.
 
 **Metrics cannot carry an identity or an amount**: a counter adds a count, a histogram records a duration, a gauge
 holds a count or an age, and a label is a pair of `&'static str` taken from a closed enum or a literal.
 
-So **no secret, token, owner, account, member, event id, credit id, idempotency key or amount is an attribute**, and
-the route is a fixed name (`/v1/$procs/{name}`, never a path with an id). `adam-treasury-http/tests/otel.rs` runs a
-flow with sentinel values and scans every byte the collector received for each of them.
+So **no secret, token, owner, account, member, event id, credit id, idempotency key or amount is an attribute**. The
+route is a fixed name (`/v1/$procs/{name}`, never a path with an id). `adam-treasury-http/tests/otel.rs` runs a flow
+with sentinel values and scans every byte the collector received for each of them.
 
 ### Spans
 
@@ -145,20 +152,32 @@ the trace of the span they happened in. The same lines still go to stderr, as be
 ## Dependencies
 
 *Verified 2026-11-27 (crates.io and each crate's `Cargo.toml`).* `opentelemetry` 0.33.1, `opentelemetry_sdk` 0.33.1,
-`opentelemetry-otlp` 0.33.1 (features `http-json` and `reqwest-blocking-client`: message types and a blocking client,
-no `tonic`) and `tracing-opentelemetry` 0.34.0, which move together. The HTTP client is the workspace's `reqwest` 0.13 on
-rustls with ring, supplied by this crate (the SDK's own client builder is not used), so the static binary stays free of
-OpenSSL, `aws-lc-rs`, `tonic` and any new `-sys` crate. `cargo tree` on both musl targets, before and after: the new
-packages are the four crates, `opentelemetry-http`, `opentelemetry-proto`, `prost`, `rand` 0.9 and its parts,
-`getrandom` 0.3, `futures-executor`, `const-hex`, `itertools`, `zerocopy` and `ppv-lite86`
-([ADR 0007](../../docs/architecture/09-architecture-decisions.md), after ADR 0006).
-`adam-treasury-metrics` depends on none of them: it offers a `Recorder` seam that this crate attaches.
+`opentelemetry-otlp` 0.33.1 (features `http-json` and `reqwest-blocking-client`: message types and a blocking client, no
+`tonic`) and `tracing-opentelemetry` 0.34.0, which move together. The HTTP client is the workspace's `reqwest` 0.13 on
+rustls with ring. This crate supplies it and does not use the SDK's own client builder. So the static binary stays free
+of OpenSSL, `aws-lc-rs`, `tonic` and any new `-sys` crate. `cargo tree` on both musl targets, before and after, shows
+the new packages ([ADR 0007](../../docs/architecture/09-architecture-decisions.md), after ADR 0006). They are the four
+crates, `opentelemetry-http`, `opentelemetry-proto`, `prost`, `rand` 0.9 and its parts, `getrandom` 0.3,
+`futures-executor`, `const-hex`, `itertools`, `zerocopy` and `ppv-lite86`. `adam-treasury-metrics` depends on none of
+them: it offers a `Recorder` seam that this crate attaches.
 
 ## Tests
 
-`cargo test -p adam-treasury-telemetry`: settings and their refusals (the unsupported variables, the sampler, the CA, one signal alone), the metrics registry and its `Recorder` seam, the pipeline against in-memory exporters (`src/pipeline_tests.rs`: the allowlist,
-parents, a failure marking its span, sampling, the database histogram, a full queue dropping and counting), the exporter against a collector in the process
-(`tests/export.rs`: what arrives, the headers, the resource, the exporter's own metrics, and no byte of a sentinel), a collector that never answers (`tests/hang.rs`: recording is instant and `shutdown` ends by its deadline), a full queue (a unit test), and the dashboards against the service (`tests/dashboards.rs`: every metric and label a panel
-queries exists, every panel is described, the chart's copy equals the files), and the alert rules likewise (`tests/alerts.rs`:
-every metric and label an expression queries exists, every alert has a severity, a `for` and a description, each warning has its critical pair, every alert is in `deploy/alerts/README.md`, the chart's copy equals the file; the PromQL reader is `tests/common/promql.rs`). The flow test with a database is
-`adam-treasury-http/tests/otel.rs`. Against a real Collector, Prometheus and Grafana: `e2e/observability_stack.rs`, run by `tools/observability/run.sh` (gated; *verified locally 2026-11-28*).
+`cargo test -p adam-treasury-telemetry` runs these tests:
+
+- Settings and their refusals: the unsupported variables, the sampler, the CA, one signal alone.
+- The metrics registry and its `Recorder` seam.
+- The pipeline against in-memory exporters (`src/pipeline_tests.rs`): the allowlist, parents, a failure marking its
+  span, sampling, the database histogram, a full queue dropping and counting.
+- The exporter against a collector in the process (`tests/export.rs`): what arrives, the headers, the resource, the
+  exporter's own metrics, and no byte of a sentinel.
+- A collector that never answers (`tests/hang.rs`): recording is instant and `shutdown` ends by its deadline.
+- A full queue, in a unit test.
+- The dashboards against the service (`tests/dashboards.rs`): every metric and label a panel queries exists, every panel
+  has a description, the chart's copy equals the files.
+- The alert rules likewise (`tests/alerts.rs`): every metric and label an expression queries exists. Every alert has a
+  severity, a `for` and a description, and each warning has its critical pair. Every alert is in
+  `deploy/alerts/README.md`, and the chart's copy equals the file. The PromQL reader is `tests/common/promql.rs`.
+
+The flow test with a database is `adam-treasury-http/tests/otel.rs`. Against a real Collector, Prometheus and Grafana:
+`e2e/observability_stack.rs`, run by `tools/observability/run.sh` (gated; *verified locally 2026-11-28*).

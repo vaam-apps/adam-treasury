@@ -34,23 +34,25 @@ with the vpay revision and file it was read in, in ADR 0003's *Agent notes* and 
 ## API
 
 `VpayProvider::new(VpayConfig)` checks the configuration (`ConfigError`) and implements
-`adam_treasury_core::PaymentProvider`. `ClientCredentials::new(client_id, KeySource::File(path))` carries the minting settings, each with a documented
-default: `key_id` (none), `token_url` (`{base_url}/v1/oauth/token`), `assertion_audience` (the token URL; set it when
-vpay is reached by a URL other than the one it publishes as its own), `audience` (`vpay:v1`), `scope` (none: vpay
-grants the client's registered scopes), `refresh_skew` (30 s, at most 600 s), `retries` (2, at most 10),
-`retry_backoff` (200 ms, doubling, at most 5 s). A bad value is a `ConfigError` at `VpayProvider::new`.
-`VpayConfig`: `base_url`, `credential`, `webhook_secrets` (any one verifies;
-two during a rotation), `webhook_tolerance_secs` (`webhook::DEFAULT_TOLERANCE_SECS`, 300), `currencies`
-(`CurrencyUnit { currency, exponent }`), `payment_method_types` (vpay rail codes or method types; at least one),
-`timeout`. `webhook::signature_header(body, at, secrets)` builds the header vpay sends, for tests and stand-ins.
+`adam_treasury_core::PaymentProvider`. `ClientCredentials::new(client_id, KeySource::File(path))` carries the minting
+settings, each with a documented default. They are `key_id` (none), `token_url` (`{base_url}/v1/oauth/token`) and
+`assertion_audience` (the token URL). Set `assertion_audience` when the service reaches vpay by a URL other than the one
+vpay publishes as its own. Then come `audience` (`vpay:v1`), `scope` (none: vpay grants the client's registered scopes)
+and `refresh_skew` (30 s, at most 600 s). Last come `retries` (2, at most 10) and `retry_backoff` (200 ms, doubling, at
+most 5 s). A bad value is a `ConfigError` at `VpayProvider::new`. `VpayConfig` holds `base_url`, `credential`,
+`webhook_secrets` (any one verifies; two during a rotation) and `webhook_tolerance_secs`
+(`webhook::DEFAULT_TOLERANCE_SECS`, 300). It also holds `currencies` (`CurrencyUnit { currency, exponent }`),
+`payment_method_types` (vpay rail codes or method types; at least one) and `timeout`. `webhook::signature_header(body,
+at, secrets)` builds the header vpay sends, for tests and stand-ins.
 
-The feature **`stand-in`** adds `stand_in`: a stand-in for the parts of vpay's `/v1` the adapter calls, served in
-process on a loopback port, and a `ProviderFixture` for `adam-treasury-testkit`'s payment suite. Its `/v1/oauth/token`
-verifies a client assertion as vpay's OP does (RS256 under the registered key, `iss`, `sub`, `aud`, `exp` at most 300 s
-ahead and at most 60 s past, a `jti` spent once, a form content type, `audience`, `scope`; `stand_in::assertion` signs a
-forged one for a test), issues tokens that expire, can be told to fail (`token_fail`) or to be slow, and
-its `/v1` calls need a token it issued (or the static `TOKEN`). The registered key is a checked-in test key
-(`tests/vectors/test-client-key.pem`). It is test code; no shipping binary enables it.
+The feature **`stand-in`** adds `stand_in`. It holds a stand-in for the parts of vpay's `/v1` the adapter calls, served
+in process on a loopback port. It also holds a `ProviderFixture` for `adam-treasury-testkit`'s payment suite. Its
+`/v1/oauth/token` verifies a client assertion as vpay's OP does. It checks RS256 under the registered key, `iss`, `sub`,
+`aud`, and `exp` at most 300 s ahead and at most 60 s past. It also checks a `jti` spent once, a form content type,
+`audience` and `scope`. `stand_in::assertion` signs a forged one for a test. The token endpoint issues tokens that
+expire, and a test can tell it to fail (`token_fail`) or to be slow. The stand-in's `/v1` calls need a token it issued
+(or the static `TOKEN`). The registered key is a checked-in test key (`tests/vectors/test-client-key.pem`). It is test
+code; no shipping binary enables it.
 
 ## Tests
 

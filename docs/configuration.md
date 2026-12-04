@@ -18,13 +18,16 @@ configured currency can be paid. An amount that is not a whole number of minor u
 The first start after the upgrade that introduced this converts the rows the old `configure` call left. The migration reads
 the file's numbers. A code it does not number stops the start, naming it, and changes nothing.
 
-`retention.margin` is how long a day's usage partition outlives the intake window before `serve` detaches and drops it
-(the owner's decision of 2026-11-28, ADR 0001, amended, G1 to G5: "drop after W plus a margin, default 90 days,
-configurable"); it is written as digits and a `d`, and anything else, `0d`, `3651d`, `90` or `1.5d` included, stops
-`serve` at start (no leading zero: `010d` is refused). `timeout` is the `lock_timeout` and `statement_timeout` of the job's connection, because a detach waits for every transaction on the table; a run that times out is logged and retried at the next hour. The job has no interval of its own: it runs in the background, at once and then hourly (so the service never waits for it to listen), with the job that makes
-partitions ahead, and two instances take turns through an advisory lock. It logs how many partitions it dropped, never
-their names, and counts them in `treasury.partitions.dropped`. A failure of the job is logged by class and counted
-in `treasury.errors` (`source=retention`); it does not stop the service.
+`retention.margin` is how long a day's usage partition outlives the intake window before `serve` detaches and drops it.
+The owner decided it on 2026-11-28 (ADR 0001, amended, G1 to G5): "drop after W plus a margin, default 90 days,
+configurable". You write it as digits and a `d`. Anything else, `0d`, `3651d`, `90` or `1.5d` included, stops `serve` at
+start (no leading zero: `serve` refuses `010d`). `timeout` is the `lock_timeout` and `statement_timeout` of the job's
+connection, because a detach waits for every transaction on the table. A run that times out ends in a log line and runs
+again at the next hour. The job has no interval of its own. It runs in the background with the job that makes partitions
+ahead, at once and then hourly, so the service never waits for it to listen. Two instances take turns through an
+advisory lock. The job logs how many partitions it dropped, never their names, and counts them in
+`treasury.partitions.dropped`. A failure of the job is a log line by class and a count in `treasury.errors`
+(`source=retention`); it does not stop the service.
 
 **The pool and a pooler** ([ADR 0010](architecture/09-architecture-decisions.md)). Each `database` key left out is what the service always did. That is 10 connections, none kept idle, a 5 s wait, 10 minutes idle, 30 minutes of life and no statement timeout. A bad value stops `serve` at start, naming the key and never the value. A
 `minConnections` above `maxConnections` (10 when left out) is refused.
@@ -38,13 +41,14 @@ of at most four connections. Everything else uses the pooled URL. Without it, on
 The store sends no startup option, not even `extra_float_digits`, which PgBouncer refuses. A statement timeout is `SET LOCAL`
 in the transaction each statement runs in. While it is on, that costs a `BEGIN` and a `COMMIT` around each statement.
 
-`payments.unrecorded` decides what happens to a succeeded payment that no top-up was recorded for (ADR 0003, amended
-2026-11-28): one started before top-ups were recorded, or one adam-treasury never asked for. **`refuse` is the default**
-(fail closed: nothing is credited, and the payment is kept as a `mismatched` top-up of the field `unrecorded`, with the
-values read back, so an operator can list it; it is counted once in `treasury.payments.mismatches` with
-`field=unrecorded`, however often it is read again. Read values that could not be stored, such as an id outside its
-alphabet, are refused and counted on every read); `credit` books it from what the provider reports, as before, for a
-deployment with top-ups in flight from an earlier version. A payment with no owner reference is not ours either way.
+`payments.unrecorded` decides what happens to a succeeded payment with no recorded top-up (ADR 0003, amended
+2026-11-28). Such a payment started before adam-treasury recorded top-ups, or adam-treasury never asked for it.
+**`refuse` is the default** (fail closed). It credits nothing. It keeps the payment as a `mismatched` top-up of the
+field `unrecorded`, with the values read back, so an operator can list it. `treasury.payments.mismatches` counts it once
+with `field=unrecorded`, however often the service reads it again. The service refuses read values it could not store,
+such as an id outside its alphabet, and counts them on every read. `credit` books the payment from what the provider
+reports, as before, for a deployment with top-ups in flight from an earlier version. A payment with no owner reference
+is not ours either way.
 
 **Upgrading a deployment that has top-ups in flight:** top-ups started before this version have no record. Set
 `payments.unrecorded: credit` for the upgrade, keep it until every top-up started before it has finished (at most
@@ -53,16 +57,28 @@ mismatched that an operator has checked at the provider and finds right is recov
 adjustment credit of the recorded amount to the recorded account; a procedure that closes a mismatched top-up and credits
 its recorded terms is a follow-up.
 
-`reconcile` is the timer that finds a paid top-up whose webhook never came (ADR 0003, amended 2026-11-28). It runs only when
-a payment provider is configured, first after one `every`, and reads back the pending top-ups that are at least
-`pending_after` old and less than `stop_after` old, not read in the last `read_again_after`, at most `batch` a pass.
-Several instances share the work (a claim takes each top-up for one of them), and a webhook racing a pass books once. A top-up
-that reaches `stop_after` is read back one last time: paid, it is credited; canceled or different, it is closed; only one still pending at the provider becomes `expired` (counted in `treasury.topups.expired`, and as the outcome `expired` of `treasury.topups.reconciled`) and is not read again; a webhook or the operator's `reconcilePayment` still settles it. A last read that fails in any way (the provider unavailable or failing, a ledger error) leaves the top-up pending and is tried again after `read_again_after`; only the provider's explicit "no such payment" expires it unread. The backstop at `stop_after + last_read_for` expires a top-up only when at least one last read was attempted (`last_read_at >= created_at + stop_after`), and the last reads are claimed before it, so a paid top-up is never expired unread because a read failed; `last_read_for` must be at least `read_again_after`. A pass reads at most twice `batch` payments, the last reads first; the due ones least recently read first. Stopping the service cancels a running pass. Every
-value has the default shown; a value outside its range, or a `stop_after` not longer than `pending_after`, stops `serve`
-at start. It logs counts only (credited, differed, failed) and counts the outcomes in `treasury.topups.reconciled` (`credited`, `replayed` for one found credited already, `pending`, `expired` for a last read that found it still pending, `not_ours`, `canceled`, `mismatch`, `error`, which a pass that panicked also counts; the next pass runs); a
-failed pass is logged by class and counted in `treasury.errors` (`source=reconcile`). A payment that differs from its top-up in
-any field is never credited and stays refused: the webhook acknowledges it, `reconcilePayment` answers `409`, and it is
-counted in `treasury.payments.mismatches` and logged as a warning that names the field. An operator resolves it with `resolveTopUp` (credit the recorded terms, or dismiss); a mismatch no top-up was recorded for can only be dismissed.
+`reconcile` is the timer that finds a paid top-up whose webhook never came (ADR 0003, amended 2026-11-28). It runs only
+with a payment provider configured, first after one `every`. Each pass reads back at most `batch` pending top-ups that
+are at least `pending_after` old and less than `stop_after` old. It skips those read in the last `read_again_after`.
+Several instances share the work (a claim takes each top-up for one of them), and a webhook racing a pass books once. A
+top-up that reaches `stop_after` gets one last read. If the provider reports it paid, the pass credits it; canceled or
+different, the pass closes it. Only one still pending at the provider becomes `expired`, and the pass does not read it
+again. `treasury.topups.expired` counts it, and so does `treasury.topups.reconciled`, as the outcome `expired`. A
+webhook or the operator's `reconcilePayment` still settles it. A last read that fails in any way (the provider
+unavailable or failing, a ledger error) leaves the top-up pending. The next try comes after `read_again_after`. Only the
+provider's explicit "no such payment" expires it unread. The backstop at `stop_after + last_read_for` expires a top-up
+only after at least one attempted last read (`last_read_at >= created_at + stop_after`). A claim takes the last reads
+before it, so a paid top-up never expires unread because a read failed. `last_read_for` must be at least
+`read_again_after`. A pass reads at most twice `batch` payments, the last reads first; the due ones least recently read
+first. Stopping the service cancels a running pass. Every value has the default shown; a value outside its range, or a
+`stop_after` not longer than `pending_after`, stops `serve` at start. It logs counts only (credited, differed, failed).
+It counts the outcomes in `treasury.topups.reconciled`: `credited`, `replayed`, `pending`, `expired`, `not_ours`,
+`canceled`, `mismatch` and `error`. `replayed` is for one found credited already, and `expired` for a last read that
+found it still pending. A pass that panicked also counts `error`, and the next pass runs. A failed pass is a log line by
+class and a count in `treasury.errors` (`source=reconcile`). The service never credits a payment that differs from its
+top-up in any field, and the payment stays refused. The webhook acknowledges it and `reconcilePayment` answers `409`.
+`treasury.payments.mismatches` counts it, and a warning in the log names the field. An operator resolves it with
+`resolveTopUp` (credit the recorded terms, or dismiss). An operator can only dismiss a mismatch with no recorded top-up.
 
 Each `allowed` key may be left out (`at_or_above`). Every comparison is plain, so under `at_or_above` a limit or cap of
 zero refuses even with nothing used. `serve` prints the policy it runs with.

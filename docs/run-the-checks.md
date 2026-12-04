@@ -41,6 +41,6 @@ what a reader of the release sees.
 ### Releases
 
 Never edit a version line, tag by hand or push `latest`. Merging release-please's pull request tags `vX.Y.Z`;
-`release.yml` refuses a tag whose `Cargo.toml` or `Chart.yaml` version differs. A change to the image or the chart
-runs `sh deploy/adam-treasury/tests/check.sh` and, where a daemon exists, the smoke build. A new base image or chart
-dependency is pinned by version and digest. Read the digest from its registry and mark it *verified* with the date.
+`release.yml` refuses a tag whose `Cargo.toml` or `Chart.yaml` version differs. A change to the image or the chart runs
+`sh deploy/adam-treasury/tests/check.sh` and, where a daemon exists, the smoke build. Pin a new base image or chart
+dependency by version and digest. Read the digest from its registry and mark it *verified* with the date.

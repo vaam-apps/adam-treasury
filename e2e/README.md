@@ -1,13 +1,13 @@
 # The end-to-end suite
 
-The real `adam-treasury serve`, started as a process against a fresh PostgreSQL 19 database, and driven only through
-its public HTTP API (`/v1`) and its payment webhook (`POST /webhooks/payments`). Callers carry bearer tokens that a
-test issuer on a loopback port signs (`adam-treasury-jwt`, feature `test-issuer`) and that the service verifies
+The real `adam-treasury serve`, started as a process against a fresh PostgreSQL 19 database. The tests drive it only
+through its public HTTP API (`/v1`) and its payment webhook (`POST /webhooks/payments`). Callers carry bearer tokens
+that a test issuer on a loopback port signs (`adam-treasury-jwt`, feature `test-issuer`). The service verifies them
 against the issuer's JWKS, as it would a real identity provider's. The payment provider is the vpay stand-in
 (`adam-treasury-vpay`, feature `stand-in`), which the service reaches over HTTP as it reaches vpay.
 
-It is the `e2e` test target of the `adam-treasury` package (`bin/adam-treasury/Cargo.toml`), because only a package's own
-tests are handed the path of its built binary (`CARGO_BIN_EXE_adam-treasury`). The files live here.
+It is the `e2e` test target of the `adam-treasury` package (`bin/adam-treasury/Cargo.toml`). It has to be, because Cargo
+gives the path of a built binary (`CARGO_BIN_EXE_adam-treasury`) only to its package's own tests. The files live here.
 
 ## Run it
 
@@ -18,9 +18,10 @@ cargo test -p adam-treasury --test e2e                     # about 10 seconds on
 docker compose -f e2e/compose.yaml down
 ```
 
-Without `TREASURY_TEST_DATABASE_URL` every scenario skips; under `TREASURY_TEST_REQUIRE_DB=1` it fails instead
-(agent guide, rule 10). CI's Test job runs `cargo test --workspace --exclude adam-treasury`, then `cargo test -p adam-treasury` without the latency scenario as a step of its
-own, then the latency scenario as a step of its own with its table printed, against the job's PostgreSQL 19 service.
+Without `TREASURY_TEST_DATABASE_URL` every scenario skips; under `TREASURY_TEST_REQUIRE_DB=1` it fails instead (agent
+guide, rule 10). CI's Test job runs these against the job's PostgreSQL 19 service. First it runs `cargo test --workspace
+--exclude adam-treasury`. Then it runs `cargo test -p adam-treasury` without the latency scenario, as a step of its own.
+Last it runs the latency scenario as a step of its own, with its table printed.
 
 ## The scenarios
 
@@ -54,7 +55,7 @@ usage transaction per event, revenue per day, and the refusal of a reused id (wh
 within the 5-minute skew the window allows, so no scenario waits for a version to come into force. The database and
 the test share one clock in these runs.
 
-**Stopping.** A service is killed when its scenario ends, never asked to stop: a clean stop on `SIGTERM` is what
+**Stopping.** Each scenario kills its service when it ends and never asks it to stop. A clean stop on `SIGTERM` is what
 `bin/adam-treasury/tests/cli.rs` tests, not these scenarios.
 
 **Connections.** At most four services run at once (the concurrency scenario takes three slots), so the suite stays

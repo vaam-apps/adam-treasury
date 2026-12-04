@@ -1,8 +1,8 @@
 # Try a published release in k3d
 
-`run.sh` installs a **published** adam-treasury release (the image and the Helm chart from ghcr.io, not your checkout) in
-a throwaway [k3d](https://k3d.io) cluster on your Linux machine and checks that it answers. It is the same check as
-`release-check.yml`, which runs in kind on GitHub's runners, made runnable by you.
+`run.sh` installs a **published** adam-treasury release in a throwaway [k3d](https://k3d.io) cluster on your Linux
+machine, and checks that it answers. The release is the image and the Helm chart from ghcr.io, not your checkout. It is
+the same check as `release-check.yml`, which runs in kind on GitHub's runners, made runnable by you.
 
 ```sh
 sh tools/k3d/run.sh                 # the version in .release-please-manifest.json
@@ -49,13 +49,13 @@ It prints `PASS`, `FAIL` or `SKIP` per step and `RESULT: PASS` or `RESULT: FAIL`
 ## Not done: `--with-auth`
 
 There is no `--with-auth`. A token written to an authenticated `/v1` call needs an issuer whose address the pod can
-reach and whose keys the service trusts, and the repository has none that runs on its own: `adam-treasury-jwt`'s
-`test-issuer` is a library inside the test binaries (feature `test-issuer`, loopback only, no `main` and no example),
-and a service configured with `http://127.0.0.1:…` would look inside its own pod. What is missing is a small binary
-(or example) that serves the discovery document, the JWKS and a token on a port, plus an in-cluster Deployment for it
-and the chart's `treasury.auth.issuer` and `audience` values pointed at its Service (the chart accepts `http` only
-to a loopback address, so that needs `jwksUrl` or an `https` issuer too). That is new code, so it is left out rather
-than faked. The authenticated path is proven by `cargo test -p adam-treasury --test e2e`.
+reach and whose keys the service trusts. The repository has none that runs on its own. `adam-treasury-jwt`'s
+`test-issuer` is a library inside the test binaries (feature `test-issuer`, loopback only, no `main` and no example). A
+service configured with `http://127.0.0.1:…` would look inside its own pod. What is missing is a small binary (or
+example) that serves the discovery document, the JWKS and a token on a port. Also missing are an in-cluster Deployment
+for it and the chart's `treasury.auth.issuer` and `audience` values pointed at its Service. The chart accepts `http`
+only to a loopback address, so that needs `jwksUrl` or an `https` issuer too. That is new code, so this tool leaves it
+out rather than fake it. `cargo test -p adam-treasury --test e2e` proves the authenticated path.
 
 ## Status
 
