@@ -7,5 +7,9 @@ thing values cannot say is a refusal: _validate.tpl, run first.
 {{- if not (dig "directKey" "" (dig "database" dict (.Values.treasury | default dict))) -}}
   {{- $_ := unset .Values.persistence "database-direct" -}}
 {{- end -}}
+{{- /* The price book file is optional: with no ConfigMap named, nothing is mounted. */ -}}
+{{- if not (dig "configMap" "" (dig "priceBook" dict (.Values.treasury | default dict))) -}}
+  {{- $_ := unset .Values.persistence "price-book" -}}
+{{- end -}}
 {{- include "bjw-s.common.loader.init" . }}
 {{- include "bjw-s.common.loader.generate" . }}

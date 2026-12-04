@@ -11,5 +11,8 @@ gauge holds a count or an age, and a label is a pair of `&'static str` (a litera
 `global()` is the process-wide registry; `Metrics::new()` is for tests. `exposed_names()` is the list of names a
 Prometheus-compatible store has them under, which the dashboards' and the alert rules' tests hold every panel and every expression to. That a real Collector and Prometheus give exactly these names was *verified locally 2026-11-28* by `tools/observability/run.sh` (ADR 0007).
 
+`Counter::PriceBookLoads` (`treasury.price_book.loads`, label `outcome`) counts the tries of `serve` to load the price
+book from its file.
+
 `cargo test -p adam-treasury-metrics`: counters and histograms, the drain's lag, the closed database operations, the
 exposed names, and a recorder that sees each increment once.

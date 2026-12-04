@@ -1,0 +1,10 @@
+# The price book from a ConfigMap of the deployer's: mounted read-only as a directory (never a subPath, so a change
+# reaches the pod), and named in the configuration file with the interval. check.sh hands the file to the binary.
+treasury:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+  priceBook:
+    configMap: billing-price-book
+    key: list.yaml
+    every: 1m

@@ -10,7 +10,7 @@ Mimir, VictoriaMetrics, and so on).
 | File | Dashboard | For |
 |---|---|---|
 | [`adam-treasury-service.json`](adam-treasury-service.json) | adam-treasury: service | The API: traffic, errors, latency, `getAllowed` verdicts |
-| [`adam-treasury-queue.json`](adam-treasury-queue.json) | adam-treasury: queue, drain and database | The usage queue, the drain that decides it, PostgreSQL |
+| [`adam-treasury-queue.json`](adam-treasury-queue.json) | adam-treasury: queue, drain and database | The usage queue, the drain that decides it, PostgreSQL, payments and the price book file |
 
 ## Importing
 
@@ -76,6 +76,8 @@ service's own list, and every panel to this page. **Verified 2026-11-28** by `to
 | `Top-ups reconciled by outcome` | Pending top-ups the reconciler read back per second, by outcome (`credited`, `replayed`, `pending`, `not_ours`, `canceled`, `mismatch`, `expired`, `error`) | Mostly `pending` and `credited` in a healthy service. A steady `error` is the payment provider or its token; `mismatch` also counts on the mismatch panels |
 | `Expired top-ups (1 h)` | Pending top-ups moved to `expired` in the last hour because they outlived the reconciler's `stop_after` | Orange from 5, red at 50: the same thresholds as `TreasuryTopUpsExpired*`. Customers who never paid expire too; many at once suggest webhooks are lost. A late webhook or `reconcilePayment` still settles an expired top-up. No data until the first expiry is counted |
 | `Expired top-ups over time` | The increase per interval of the panel (one bar width, set by the dashboard's range and the panel's width) | Tells a burst (an outage of the webhook path) from a steady trickle |
+| `Price book file not loaded (1 h)` | Tries to load the price book from its file (`price_book.file`) that were `refused` or `unreadable` in the last hour | Orange from 1, red at 10: the same thresholds as `TreasuryPriceBookNotLoaded*`. The version in force stays. The service's log names the rule or why the file could not be read. No data without `price_book` |
+| `Price book loads by outcome` | The increase per interval of the tries, by outcome: `loaded`, `replayed`, `refused`, `unreadable`, `failed` | A change of the file shows as one `loaded`, and as one `replayed` on each other replica. `failed` is the database: the next read tries again |
 
 ## What to alert on
 

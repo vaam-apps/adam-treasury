@@ -1,0 +1,4 @@
+# expect: treasury.priceBook.every: needs treasury.priceBook.configMap
+treasury:
+  priceBook:
+    every: 30s

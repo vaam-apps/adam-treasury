@@ -1,0 +1,5 @@
+# expect: treasury.priceBook.every: a span from 5s to 1h written like 30s, 5m or 1h
+treasury:
+  priceBook:
+    configMap: billing-price-book
+    every: 4s

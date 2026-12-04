@@ -73,6 +73,15 @@ warning = 5
 critical = 50
 for = "1m"
 
+# The price book file (`price_book` in the service's configuration), counted over the last hour like the payments: the
+# tries its loads refused or that could not read the file. A refused list is counted once, when it is tried; an
+# unreadable file is counted at every read (every 30 s by default). So one refused list is a warning, and a file
+# missing for about five minutes is critical.
+[signals.price_book_not_loaded]
+warning = 1
+critical = 10
+for = "1m"
+
 # The service stopped reporting: `absent_over_time(treasury_drain_lag_seconds[window])` is true, so the alerts above,
 # which need a series, cannot fire. Critical only. `window` is how long the metric must be missing from the query's
 # range (it must exceed the scrape and export interval); `for` is how long that must hold.

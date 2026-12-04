@@ -52,6 +52,11 @@ pub enum Counter {
     /// Mismatched top-ups an operator resolved (ADR 0003, amended 2026-11-28): `outcome` is `credit_recorded` or
     /// `dismiss`, `result` is `resolved` (this call took the decision) or `replayed` (it was already taken).
     TopUpsResolved,
+    /// Tries to load the price book from the file `serve` watches (`price_book.file`), one per content it has not
+    /// tried yet and one per tick it cannot read the file: `outcome` is `loaded` (a new version), `replayed` (the
+    /// version was already loaded), `refused` (a rule refused the list; not tried again until the file changes),
+    /// `unreadable` (missing, too large, not UTF-8) or `failed` (the store could not answer; tried again next tick).
+    PriceBookLoads,
     /// Errors by class: `class` is `invalid`, `conflict`, `unavailable` or `internal`; `source` is where.
     Errors,
     /// Spans or logs dropped because the queue to the exporter was full: `signal` is `traces` or `logs`.
@@ -61,7 +66,7 @@ pub enum Counter {
 }
 
 impl Counter {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::IntakeEvents,
         Self::DrainEvents,
         Self::DrainRuns,
@@ -72,6 +77,7 @@ impl Counter {
         Self::TopUpsReconciled,
         Self::TopUpsExpired,
         Self::TopUpsResolved,
+        Self::PriceBookLoads,
         Self::Errors,
         Self::TelemetryDropped,
         Self::TelemetryExports,
@@ -91,6 +97,7 @@ impl Counter {
             Self::TopUpsReconciled => "treasury.topups.reconciled",
             Self::TopUpsExpired => "treasury.topups.expired",
             Self::TopUpsResolved => "treasury.topups.resolved",
+            Self::PriceBookLoads => "treasury.price_book.loads",
             Self::Errors => "treasury.errors",
             Self::TelemetryDropped => "treasury.telemetry.dropped",
             Self::TelemetryExports => "treasury.telemetry.exports",
@@ -117,6 +124,7 @@ impl Counter {
             Self::TopUpsResolved => {
                 "Mismatched top-ups an operator resolved, by outcome and whether the call took the decision"
             }
+            Self::PriceBookLoads => "Tries to load the price book from its file, by outcome",
             Self::Errors => "Errors by class and where they happened",
             Self::TelemetryDropped => {
                 "Spans and logs dropped because the exporter's queue was full"
@@ -134,6 +142,7 @@ impl Counter {
             Self::PartitionsDropped => "{partition}",
             Self::PaymentMismatches => "{payment}",
             Self::TopUpsReconciled | Self::TopUpsExpired | Self::TopUpsResolved => "{top-up}",
+            Self::PriceBookLoads => "{load}",
             Self::Errors => "{error}",
             Self::TelemetryDropped => "{item}",
             Self::TelemetryExports => "{request}",
@@ -521,7 +530,7 @@ pub fn exposed_names() -> Vec<String> {
 }
 
 #[doc(hidden)]
-pub const fn all_counters() -> [Counter; 13] {
+pub const fn all_counters() -> [Counter; 14] {
     Counter::ALL
 }
 #[doc(hidden)]
@@ -613,6 +622,7 @@ mod tests {
             "treasury_queue_oldest_age_seconds",
             "db_client_connection_count",
             "treasury_drain_lag_seconds",
+            "treasury_price_book_loads_total",
         ] {
             assert!(names.iter().any(|n| n == want), "{want}");
         }

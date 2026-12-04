@@ -1,0 +1,5 @@
+# expect: treasury.priceBook.key: the key of the ConfigMap that holds the price list
+treasury:
+  priceBook:
+    configMap: billing-price-book
+    key: ""

@@ -79,6 +79,7 @@ auth-internal|$here/values/auth-internal.yaml|
 auth-headers|$here/values/auth-headers.yaml|
 pooler|$here/values/pooler.yaml|
 accounts|$here/values/accounts.yaml|
+price-book|$here/values/price-book.yaml|
 vpay|$here/values/vpay.yaml|"
 
 printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
@@ -223,7 +224,7 @@ expected_pooler='database:
 config_of "$work/vpay.yaml" | grep -Fq '  base_url: https://vpay.example' || die "vpay.yaml does not render vpay.base_url"
 config_of "$work/vpay.yaml" | grep -Fq '  headers_file: /etc/adam-treasury/secrets/otel/headers' || die "vpay.yaml does not render telemetry.headers_file"
 # The pod has no variable of the service, and starts it on the file the ConfigMap holds (ADR 0014).
-for name in defaults full edge-with-digest payments accounts vpay; do
+for name in defaults full edge-with-digest payments accounts vpay price-book; do
     awk '
         /^[[:space:]]+-[[:space:]]+--config[[:space:]]*$/ {
             if ((getline line) > 0 && line ~ /^[[:space:]]+-[[:space:]]+\/etc\/adam-treasury\/config\.yaml[[:space:]]*$/) arg = 1
@@ -236,7 +237,7 @@ for name in defaults full edge-with-digest payments accounts vpay; do
     ! grep -Eq -- '-[[:space:]]+name:[[:space:]]+(OPENBILLING|OTEL)_' "$work/$name.yaml" || die "$name sets a variable of the service"
 done
 if [ -n "${TREASURY_BIN:-}" ]; then
-    for name in defaults full edge-with-digest pooler accounts; do
+    for name in defaults full edge-with-digest pooler accounts price-book; do
         # A database on a closed port: the file is read first, then the connection fails. The URL is a file the render
         # names under /etc; it is put where the binary can read it.
         printf 'postgres://nobody@127.0.0.1:1/none' > "$work/$name.url"
@@ -254,6 +255,31 @@ if [ -n "${TREASURY_BIN:-}" ]; then
     done
     printf 'adam-treasury serve accepts the configuration file of every render\n'
 fi
+
+step "the price book file"
+# Optional: with treasury.priceBook.configMap, the ConfigMap's key is mounted read-only as a directory (never a subPath,
+# so a change reaches the pod) and the configuration file names it, with its interval. Without it, neither.
+for name in defaults full; do
+    grep -q 'price-book' "$work/$name.yaml" && die "$name mounts a price book without treasury.priceBook.configMap"
+    config_of "$work/$name.yaml" | grep -q '^price_book:' && die "$name names a price book file without treasury.priceBook.configMap"
+done
+expected_book='price_book:
+  every: 1m
+  file: /etc/adam-treasury/price-book/price-book.yaml'
+[ "$(config_of "$work/price-book.yaml" | awk '/^price_book:/{f=1} /^[a-z]/&&!/^price_book:/{f=0} f')" = "$expected_book" ] || {
+    config_of "$work/price-book.yaml" >&2
+    die "price-book.yaml's configuration file does not name the mounted price book"
+}
+awk '
+    /^[[:space:]]+- configMap:[[:space:]]*$/ { v = 1; next }
+    v && /^[[:space:]]+- key:[[:space:]]+list\.yaml[[:space:]]*$/ { key = 1 }
+    v && /^[[:space:]]+path:[[:space:]]+price-book\.yaml[[:space:]]*$/ { path = 1 }
+    v && /^[[:space:]]+name:[[:space:]]+billing-price-book[[:space:]]*$/ { name = 1 }
+    /^[[:space:]]+- mountPath:[[:space:]]+\/etc\/adam-treasury\/price-book[[:space:]]*$/ { m = 1; getline n; getline r; if (r ~ /readOnly: true/) ro = 1 }
+    END { exit (key && path && name && m && ro) ? 0 : 1 }
+' "$work/price-book.yaml" || die "price-book.yaml does not mount key list.yaml of billing-price-book read-only at /etc/adam-treasury/price-book"
+grep -A3 'mountPath: /etc/adam-treasury/price-book' "$work/price-book.yaml" | grep -q subPath && die "the price book is mounted with a subPath, which a ConfigMap change never reaches"
+printf 'the price book file is mounted and named only when treasury.priceBook.configMap names a ConfigMap\n'
 
 step "the direct database URL"
 # Optional (ADR 0010): mounted and named only when a key is named, from the Secret of the pooled URL unless another is

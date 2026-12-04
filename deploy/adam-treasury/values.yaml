@@ -76,6 +76,18 @@ treasury:
     # -- How the issuer's role values map to adam-treasury's two roles: `{admin: operator, meter: producer}`; empty is
     # each value as itself. `auth.role_map`.
     roleMap: {}
+  # -- Optional: the price book from a ConfigMap of your own. The service loads it at start and again whenever the
+  # file's content changes (`price_book` in the configuration file). Off while `configMap` is empty: the price book is
+  # then loaded through the API's `loadPriceList` alone, which works either way. The chart never makes the ConfigMap.
+  priceBook:
+    # -- The existing ConfigMap that holds the YAML price list (the form `loadPriceList` takes, at most 1 MiB). Its
+    # key is mounted read-only as /etc/adam-treasury/price-book/price-book.yaml (`price_book.file`). The directory is
+    # mounted, never a subPath, so the kubelet brings a change of the ConfigMap into the pod with no restart.
+    configMap: ""
+    # -- The key of that ConfigMap that holds the list.
+    key: price-book.yaml
+    # -- How often the service reads the file: `5s` to `1h`, like `30s` or `5m`. Empty: 30s. `price_book.every`.
+    every: ""
   # -- The rest of the service's configuration file: the deployer's policy, and the keys the chart has no value for
   # (`vpay`, `telemetry`'s other keys). Never a secret: a `*_file` key names a file that holds one. With what the chart
   # owns (above) it is rendered as YAML into the ConfigMap `config`, mounted read-only at /etc/adam-treasury/config.yaml
@@ -251,6 +263,17 @@ persistence:
         path: url
     globalMounts:
       - path: /etc/adam-treasury/secrets/database
+        readOnly: true
+  # Only with `treasury.priceBook.configMap` (templates/common.yaml drops it otherwise): `price_book.file`. The
+  # directory, never a subPath, so a change of the ConfigMap reaches the pod.
+  price-book:
+    type: configMap
+    name: "{{ .Values.treasury.priceBook.configMap }}"
+    items:
+      - key: "{{ .Values.treasury.priceBook.key }}"
+        path: price-book.yaml
+    globalMounts:
+      - path: /etc/adam-treasury/price-book
         readOnly: true
   # Only with `treasury.database.directKey` (templates/common.yaml drops it otherwise): `database.direct_url_file`.
   database-direct:

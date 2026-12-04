@@ -196,6 +196,9 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- fail "treasury.config: a map; it holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile`, `telemetry` and `catalog`" -}}
   {{- end -}}
   {{- range $key, $_ := $config -}}
+    {{- if eq $key "price_book" -}}
+      {{- fail "treasury.config.price_book: set treasury.priceBook instead; the chart mounts the file and names it" -}}
+    {{- end -}}
     {{- if not (has $key (list "allowed" "database" "retention" "vpay" "payments" "reconcile" "telemetry" "catalog")) -}}
       {{- fail (printf "treasury.config.%s: not a key the chart leaves to config, which holds `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile`, `telemetry` and `catalog`; the listen address, the database URLs, the currencies, the labels, the lots and the token verifier are the chart's own values" $key) -}}
     {{- end -}}
@@ -407,6 +410,40 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- end -}}
     {{- if not $open -}}
       {{- fail (printf "treasury.otel.endpoint: the NetworkPolicy is on and networkpolicies.main.rules.egress allows no port %s, the collector's; add a rule for it" $port) -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- /* The price book file: an existing ConfigMap and its key, read every 5s to 1h (as the binary refuses it). */ -}}
+  {{- $priceBook := dig "priceBook" dict (.Values.treasury | default dict) -}}
+  {{- if not (kindIs "map" $priceBook) -}}
+    {{- fail "treasury.priceBook: a map of configMap, key and every" -}}
+  {{- end -}}
+  {{- range $key, $_ := $priceBook -}}
+    {{- if not (has $key (list "configMap" "key" "every")) -}}
+      {{- fail (printf "treasury.priceBook.%s: not a key; the keys are configMap, key and every" $key) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $bookMap := trim (toString (dig "configMap" "" $priceBook)) -}}
+  {{- $bookKey := trim (toString (dig "key" "" $priceBook)) -}}
+  {{- $bookEvery := trim (toString (dig "every" "" $priceBook)) -}}
+  {{- if $bookMap -}}
+    {{- if or (gt (len $bookMap) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" $bookMap)) -}}
+      {{- fail "treasury.priceBook.configMap: the name of an existing ConfigMap (lower-case letters, digits, - and .)" -}}
+    {{- end -}}
+    {{- if or (not $bookKey) (gt (len $bookKey) 253) (not (regexMatch "^[-._a-zA-Z0-9]+$" $bookKey)) -}}
+      {{- fail "treasury.priceBook.key: the key of the ConfigMap that holds the price list (letters, digits, -, _ and .)" -}}
+    {{- end -}}
+  {{- else if $bookEvery -}}
+    {{- fail "treasury.priceBook.every: needs treasury.priceBook.configMap" -}}
+  {{- end -}}
+  {{- if $bookEvery -}}
+    {{- if not (regexMatch "^[1-9][0-9]{0,5}[smhd]$" $bookEvery) -}}
+      {{- fail "treasury.priceBook.every: a span from 5s to 1h written like 30s, 5m or 1h" -}}
+    {{- end -}}
+    {{- $unit := regexFind "[smhd]$" $bookEvery -}}
+    {{- $secs := mul (int (trimSuffix $unit $bookEvery)) (get (dict "s" 1 "m" 60 "h" 3600 "d" 86400) $unit) -}}
+    {{- if or (lt $secs 5) (gt $secs 3600) -}}
+      {{- fail "treasury.priceBook.every: a span from 5s to 1h written like 30s, 5m or 1h" -}}
     {{- end -}}
   {{- end -}}
 

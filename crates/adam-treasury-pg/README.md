@@ -95,7 +95,8 @@ carry a password.
 
 **Not built:** an external read API for the price book (it will be
 CrateStack's, in `adam-treasury-http`, which today only loads one: `loadPriceList`). The worker loop is
-`adam-treasury serve` (`bin/adam-treasury`), which drains on `LISTEN/NOTIFY` and prepares partitions.
+`adam-treasury serve` (`bin/adam-treasury`), which drains on `LISTEN/NOTIFY`, prepares partitions and, with
+`price_book`, loads the price book from a file through `load_price_list`.
 
 ## sqlx version
 

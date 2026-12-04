@@ -116,6 +116,17 @@ SIGNALS = {
         "meaning": "At least {value} pending top-ups were older than the reconciler's stop_after over the last hour and are no longer read back: webhooks may be lost. A late webhook or reconcilePayment still settles them.",
         "unit": "top-ups",
     },
+    "price_book_not_loaded": {
+        "alert": "TreasuryPriceBookNotLoaded",
+        "kind": "increase",
+        "metric": "treasury_price_book_loads_total",
+        # Only these outcomes; a unit test feeds the first one.
+        "matcher": 'outcome=~"refused|unreadable"',
+        "test_labels": 'outcome="refused"',
+        "summary": "the price book file was refused or unreadable {} or more times in the last hour",
+        "meaning": "Over the last hour, loading the price book from its file (price_book.file) failed at least {value} times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file.",
+        "unit": "loads",
+    },
     "pool_used_ratio": {
         "alert": "TreasuryPoolSaturated",
         "kind": "pool",
@@ -152,7 +163,7 @@ def expression(signal, window):
     if spec["kind"] == "increase":
         # A counter has no series until its first add, so `increase` alone reads a series that starts at N as 0. The
         # left branch is the series with no sample an hour ago (a new one): its value is what it has counted so far.
-        m = spec["metric"]
+        m = spec["metric"] + (f"{{{spec['matcher']}}}" if "matcher" in spec else "")
         return f"sum by (job) (({m} unless {m} offset {INCREASE_WINDOW}) or increase({m}[{INCREASE_WINDOW}]))"
     return 'sum by (job) (db_client_connection_count{state="used"}) / sum by (job) (db_client_connection_max)'
 
@@ -267,7 +278,7 @@ def series(spec, ratio):
         return [(f"{spec['metric']}{{{job('')}}}", f"{number(ratio)}x40")]
     if spec["kind"] == "increase":
         # A real counter never exports a 0 sample: it appears, at its first add, with a value (here after 5 minutes).
-        return [(f"{spec['metric']}{{{job('')}}}", f"_x5 {number(ratio)}x35")]
+        return [(f"{spec['metric']}{{{job(spec.get('test_labels', ''))}}}", f"_x5 {number(ratio)}x35")]
     if spec["kind"] == "latency":
         # A histogram whose 99th percentile is `ratio` seconds: 98 of every 100 requests are at or under `ratio / 2`
         # and the other two are at or under `ratio * 1.5`; the 99th is halfway through the second bucket, which is
@@ -376,11 +387,12 @@ def render_tests(config):
             # The first event of a counter that did not exist before: it must read as its value, not as 0.
             first = {"payment_mismatches": 1, "topups_expired": 7}.get(signal, keys["warning"])
             summary, description = texts(signal, "warning", keys["warning"])
+            first_labels = 'job="first"' + (f",{spec['test_labels']}" if "test_labels" in spec else "")
             lines += [
                 f"  - name: {signal}_first_event",
                 "    interval: 1m",
                 "    input_series:",
-                f"      - series: {json.dumps(spec['metric'] + '{job=\"first\"}')}",
+                f"      - series: {json.dumps(spec['metric'] + '{' + first_labels + '}')}",
                 f"        values: {json.dumps('_x10 ' + str(first) + 'x30')}",
                 "    alert_rule_test:",
                 f"      - eval_time: 20m",
