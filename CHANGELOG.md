@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/vaam-apps/adam-treasury/compare/v0.13.0...v0.13.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **build:** sync Cargo.lock with 0.13.0 and smoke-test the built image ([#87](https://github.com/vaam-apps/adam-treasury/issues/87)) ([c00b328](https://github.com/vaam-apps/adam-treasury/commit/c00b3289d7755e1cdee8fde2675da3b4b795cea7))
+
 ## [0.13.0](https://github.com/vaam-apps/adam-treasury/compare/v0.12.1...v0.13.0) (2026-12-04)
 
 
