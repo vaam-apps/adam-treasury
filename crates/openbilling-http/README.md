@@ -1,9 +1,9 @@
 # openbilling-http
 
-The external API of openbilling-rs ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)): a
-CrateStack 0.21.2 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack), served by the router CrateStack
-generates from it, under `/v1`, over REST and JSON. Beside it, plain axum routes for the payment provider's webhook
-and the probes.
+The external API of openbilling-rs ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). It is a
+CrateStack 0.21.2 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack). The router CrateStack generates from
+it serves the API under `/v1`, over REST and JSON. Beside it, plain axum routes serve the payment provider's webhook and
+the probes.
 
 ## Routes
 

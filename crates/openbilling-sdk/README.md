@@ -63,7 +63,7 @@ Which role a call needs (`operator`, `producer`, or the owner's own token) is in
 
 ## Where the code comes from
 
-`schema/openbilling.cstack` is a copy of the server's schema, and the typed client is generated from it when the crate
+`schema/openbilling.cstack` is a copy of the server's schema. The crate generates the typed client from it when it
 builds (`include_client_schema!` of CrateStack 0.21.2; its CLI has no Rust generator). A test and CI fail when the copy
 differs from `crates/openbilling-http/schema/openbilling.cstack`. The crate has no server dependency: no axum, no
 sqlx. Its version is the workspace's, and a release publishes it ([ADR 0008](https://github.com/vaam-apps/openbilling-rs/blob/main/docs/architecture/09-architecture-decisions.md)).
