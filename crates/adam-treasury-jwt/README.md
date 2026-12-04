@@ -65,8 +65,8 @@ example key, plus one `ES256` key it does not publish. The end-to-end suite (`e2
 issuer. The unit tests cover the role map, the claim path, the configuration, the JWKS filter, the URLs and discovery.
 Each refusal has a control that the verifier accepts. The verifier accepts the three algorithms. It refuses `none`,
 HS256 keyed with the RSA modulus, an algorithm that is not its key's, and RS512, PS256 and ES384. The tests also cover a
-wrong or missing `aud` and `iss`, and an expired token, one within the leeway, a missing `exp` and an `nbf` to come.
-They cover an unknown `kid`, refetched at most once per interval and accepted once published. They cover a tampered
-payload, a bad or missing `sub`, `crit` and junk, and roles through a nested claim and a map. They cover an issuer that
-is down: `unavailable`, then stale keys serving, then refused once too stale. Last, they check the provider against the
-examples of RFC 7515 A.2 (RS256) and RFC 8037 A.4 (EdDSA).
+wrong or missing `aud` and `iss`. They cover an expired token, one within the leeway, a missing `exp` and an `nbf` to
+come. They cover an unknown `kid`, refetched at most once per interval and accepted once published. They cover a
+tampered payload, a bad or missing `sub`, `crit` and junk, and roles through a nested claim and a map. They cover an
+issuer that is down: `unavailable`, then stale keys serving, then refused once too stale. Last, they check the provider
+against the examples of RFC 7515 A.2 (RS256) and RFC 8037 A.4 (EdDSA).

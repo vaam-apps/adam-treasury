@@ -24,7 +24,7 @@ configurable". You write it as digits and a `d`. Anything else, `0d`, `3651d`, `
 start (no leading zero: `serve` refuses `010d`). `timeout` is the `lock_timeout` and `statement_timeout` of the job's
 connection, because a detach waits for every transaction on the table. A run that times out ends in a log line and runs
 again at the next hour. The job has no interval of its own. It runs in the background with the job that makes partitions
-ahead, at once and then hourly, so the service never waits for it to listen. Two instances take turns through an
+ahead, at once and then hourly. So the service never waits for it to listen. Two instances take turns through an
 advisory lock. The job logs how many partitions it dropped, never their names, and counts them in
 `treasury.partitions.dropped`. A failure of the job is a log line by class and a count in `treasury.errors`
 (`source=retention`); it does not stop the service.
