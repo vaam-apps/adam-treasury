@@ -1,9 +1,9 @@
 # adam-treasury-jwt
 
 A JWT bearer verifier for the API of adam-treasury: `JwtVerifier`, an implementation of `adam-treasury-http`'s
-`TokenVerifier` port against one issuer's keys
-([ADR 0003](../../docs/architecture/09-architecture-decisions.md), amended 2026-11-27). The service uses it when
-an issuer and an audience are configured; without them it keeps `RefuseAll`.
+`TokenVerifier` port against one issuer's keys ([ADR 0003](../../docs/architecture/09-architecture-decisions.md),
+amended 2026-11-27). The service uses it when you configure an issuer and an audience; without them it keeps
+`RefuseAll`.
 
 ## What it accepts
 
@@ -61,11 +61,12 @@ example key, plus one `ES256` key it does not publish. The end-to-end suite (`e2
 
 ## Tests
 
-`cargo test -p adam-treasury-jwt`, no database: the unit tests (the role map, the claim path, the configuration, the
-JWKS filter, the URLs, discovery) and `tests/verify.rs` against the test issuer. Each refusal has a control that is
-accepted: the three algorithms accepted; `none`, HS256 keyed with the RSA modulus, an algorithm that is not its key's
-and RS512, PS256, ES384 refused; a wrong or missing `aud` and `iss`; an expired token, one within the leeway, a
-missing `exp`, an `nbf` to come; an unknown `kid`, refetched at most once per interval and accepted once published; a
-tampered payload, a bad or missing `sub`, `crit`, junk; roles through a nested claim and a map; an issuer that is
-down (`unavailable`, then stale keys serving, then refused once too stale); and the provider against the examples of
-RFC 7515 A.2 (RS256) and RFC 8037 A.4 (EdDSA).
+`cargo test -p adam-treasury-jwt` needs no database. It runs the unit tests and `tests/verify.rs` against the test
+issuer. The unit tests cover the role map, the claim path, the configuration, the JWKS filter, the URLs and discovery.
+Each refusal has a control that the verifier accepts. The verifier accepts the three algorithms. It refuses `none`,
+HS256 keyed with the RSA modulus, an algorithm that is not its key's, and RS512, PS256 and ES384. The tests also cover a
+wrong or missing `aud` and `iss`. They cover an expired token, one within the leeway, a missing `exp` and an `nbf` to
+come. They cover an unknown `kid`, refetched at most once per interval and accepted once published. They cover a
+tampered payload, a bad or missing `sub`, `crit` and junk, and roles through a nested claim and a map. They cover an
+issuer that is down: `unavailable`, then stale keys serving, then refused once too stale. Last, they check the provider
+against the examples of RFC 7515 A.2 (RS256) and RFC 8037 A.4 (EdDSA).

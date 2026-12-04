@@ -1,8 +1,8 @@
 # adam-treasury-pg
 
-The PostgreSQL store of adam-treasury, on [sqlx](https://crates.io/crates/sqlx) (features `runtime-tokio`,
-`tls-rustls`, `postgres`, `migrate`; no `macros`, so no query is checked against a database at build time), and the
-price book's YAML parser, [serde-saphyr](https://crates.io/crates/serde-saphyr) (deserializing only).
+The PostgreSQL store of adam-treasury, on [sqlx](https://crates.io/crates/sqlx), and the price book's YAML parser,
+[serde-saphyr](https://crates.io/crates/serde-saphyr) (deserializing only). The sqlx features are `runtime-tokio`,
+`tls-rustls`, `postgres` and `migrate`. Without `macros`, the build checks no query against a database.
 
 **PostgreSQL 19 is the minimum.** The store uses its features rather than workarounds for older versions (ADR 0001,
 amended 2026-11-27): `INSERT … ON CONFLICT … DO SELECT … RETURNING old…` for every once-only write, `uuidv7()` for the
@@ -14,12 +14,14 @@ is a plain parameterized query (the owner's decision of 2026-11-27). It implemen
 
 The migrations, one row each: [How the ledger's rules live in SQL migrations](../../docs/migrations.md).
 
-**Telemetry.** Every `LedgerStore` and `PriceBook` method, `prepare_partitions` and `queue_stats` runs in a
-`db.query` span (`db.operation`, never a parameter), and records into `adam-treasury-telemetry`'s registry: events at
-intake by result and refusal rule, the drain's decisions and a debit posting per applied event, its duration and its
-last success (the drain's lag), and a posting per credit, allowance or reversal that was not a replay.
-`PgLedger::queue_stats` (the backlog, counted up to `QUEUE_BACKLOG_CAP` = 1 000 000 so the query's cost stays bounded: a gauge at the cap means "at least", and an alert threshold above it never fires; and the age of the oldest event) and `sample_metrics` (those and the pool's
-gauges) feed the gauges the dashboards read.
+**Telemetry.** Every `LedgerStore` and `PriceBook` method, `prepare_partitions` and `queue_stats` runs in a `db.query`
+span (`db.operation`, never a parameter). They record into `adam-treasury-telemetry`'s registry: events at intake by
+result and refusal rule, the drain's decisions and a debit posting per applied event. They also record the drain's
+duration and its last success (the drain's lag). Last, they record a posting per credit, allowance or reversal that was
+not a replay. `PgLedger::queue_stats` and `sample_metrics` feed the gauges the dashboards read. `queue_stats` gives the
+backlog and the age of the oldest event; `sample_metrics` gives those and the pool's gauges. The backlog counts up to
+`QUEUE_BACKLOG_CAP` = 1 000 000, so the query's cost stays bounded. A gauge at the cap means "at least", and an alert
+threshold above it never fires.
 
 Each function says why it is `LANGUAGE sql` with a SQL-standard body or `plpgsql`. The functions raise SQLSTATEs of
 class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an error class.
@@ -54,27 +56,41 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   file does not list is sent as `0`, which no row has, so the SQL refuses it by its own rules. The ledger passes the
   configuration to each function that needs it as `p_config jsonb` (`LedgerConfig::to_json`). `verify_config()` returns
   `Error::UnlistedNumbers` when the database holds a currency or label number the file does not list.
-- `PgLedger` implements `adam_treasury_core::PartitionRetention`: `drop_expired_partitions(margin)` drops every partition whose
-  whole day is older than the window plus the margin (ADR 0001, point 10, amended 2026-11-28) and answers the days it dropped;
-  `run_retention()` does so with `LedgerSettings::retention_margin` (default 90 days; the deployer's, from `retention.margin`
-  of the configuration file). It never drops a partition inside the window plus the margin, one holding an event still
-  `received`, or one whose day has an outcome still `pending`. **It runs four steps on one connection**:
-  `ob_retention_try_lock` (a run that does not get it answers `skipped` and does nothing), `ob_expired_partitions` (the plan),
-  for each partition the statement the plan returned (`ALTER TABLE … DETACH PARTITION … CONCURRENTLY`, or `FINALIZE` for a
-  partition a cut-short detach left pending), run as a top-level command because PostgreSQL 19 refuses it in a transaction
-  block, a function or a procedure (*verified 2026-11-28*), then `ob_drop_partition`. A run that stops between the steps is
-  finished by the next; PostgreSQL refuses a second detach while another partition is pending-detach (*verified 2026-11-28*), so pending partitions are listed first as `finalize`; one partition failing does not stop the others (each drop is counted as it happens, the first failure is returned); the connection has `lock_timeout` and `statement_timeout` of `LedgerSettings::retention_timeout` (default 5 minutes), and a timeout is `unavailable`; the connection is closed after each run, so the session lock cannot outlive it. Outcomes are kept for
-  good, so an id applied in a dropped partition is still refused as `id_reused`. It counts `treasury.partitions.dropped`.
-- `PgLedger` implements `adam_treasury_core::TopUpLedger` (ADR 0003, amended 2026-11-28): `record_top_up`, `settle_top_up`, `claim_expiring_top_ups`, `expire_top_up`, `resolve_top_up` (counted in `treasury.topups.resolved` by `outcome` and `result`, logged with the resolution, the field and `replayed` only), `expire_stale_top_ups` (the backstop, `ob_expire_pending_top_ups($stop_after, $batch, $last_read_for)`: at `stop_after + last_read_for` and only when `last_read_at >= created_at + stop_after`, a last read attempted) and `claim_pending_top_ups` each call one function of `…top_ups.sql`. `LedgerSettings::unrecorded_top_ups` (default `Refuse`, the deployer's `payments.unrecorded`) is passed to `ob_settle_top_up` as an argument. A mismatch is counted once, here, only when the call marked it (`o_marked`), in `treasury.payments.mismatches` (the field is the label) and logged as a warning with the field and the class, never a value.
+- `PgLedger` implements `adam_treasury_core::PartitionRetention` (ADR 0001, point 10, amended 2026-11-28).
+  `drop_expired_partitions(margin)` drops every partition whose whole day is older than the window plus the margin, and
+  answers the days it dropped. `run_retention()` does so with `LedgerSettings::retention_margin` (default 90 days; the
+  deployer's, from `retention.margin` of the configuration file). It never drops a partition inside the window plus the
+  margin. Nor does it drop one holding an event still `received`, or one whose day has an outcome still `pending`. **It
+  runs four steps on one connection.** First `ob_retention_try_lock`: a run that does not get it answers `skipped` and
+  does nothing. Then `ob_expired_partitions`, the plan. Then, for each partition, the statement the plan returned:
+  `ALTER TABLE … DETACH PARTITION … CONCURRENTLY`, or `FINALIZE` for a partition a cut-short detach left pending. It
+  runs that as a top-level command, because PostgreSQL 19 refuses it in a transaction block, a function or a procedure
+  (*verified 2026-11-28*). Last, `ob_drop_partition`. The next run finishes a run that stopped between the steps.
+  PostgreSQL refuses a second detach while another partition is pending-detach (*verified 2026-11-28*), so the plan
+  lists pending partitions first, as `finalize`. One partition failing does not stop the others: it counts each drop as
+  it happens and returns the first failure. The connection has the `lock_timeout` and `statement_timeout` of
+  `LedgerSettings::retention_timeout` (default 5 minutes), and a timeout is `unavailable`. It closes the connection
+  after each run, so the session lock cannot outlive it. Outcomes stay for good, so the ledger still refuses an id
+  applied in a dropped partition as `id_reused`. It counts `treasury.partitions.dropped`.
+- `PgLedger` implements `adam_treasury_core::TopUpLedger` (ADR 0003, amended 2026-11-28). `record_top_up`,
+  `settle_top_up`, `claim_expiring_top_ups`, `expire_top_up`, `resolve_top_up`, `expire_stale_top_ups` and
+  `claim_pending_top_ups` each call one function of `…top_ups.sql`. `treasury.topups.resolved` counts `resolve_top_up`
+  by `outcome` and `result`; its log line holds the resolution, the field and `replayed` only. `expire_stale_top_ups` is
+  the backstop, `ob_expire_pending_top_ups($stop_after, $batch, $last_read_for)`. It expires top-ups at
+  `stop_after + last_read_for`, and only when `last_read_at >= created_at + stop_after`, a last read attempted.
+  `LedgerSettings::unrecorded_top_ups` (default `Refuse`, the deployer's `payments.unrecorded`) goes to
+  `ob_settle_top_up` as an argument. `PgLedger` counts a mismatch once, here, only when the call marked it (`o_marked`),
+  in `treasury.payments.mismatches` (the field is the label). It logs the mismatch as a warning with the field and the
+  class, never a value.
 - `PgLedger::wakeup()` returns a `Wakeup` listening on `NOTIFY_CHANNEL`; `wait(poll)` answers `Woken::Notified` or
   `Woken::Polled`. Intake notifies after it commits, at most once per interval; a notification carries no data. The
   listener is a connection of the direct pool: `LISTEN` does not work behind a pooler in transaction mode. The retention run takes
   its session advisory lock on a direct connection too.
 - `sqlstate::{LEDGER_SQLSTATES, RULES_DECIDED_IN_RUST, meaning_of, Meaning, Names}`: the map, and what a DETAIL names (events or a position in a price list).
 
-Errors carry a class (`adam_treasury_core::Classify`): a network failure, a pool timeout or a SQLSTATE of class `08`,
-`53` or `57P01`–`57P03` is `unavailable`, and so are a serialization failure, a deadlock and an event for a day with no
-partition; a refusal has its rule's class; the rest is `internal`. An error's message never holds the URL, which can
+Errors carry a class (`adam_treasury_core::Classify`). A network failure, a pool timeout or a SQLSTATE of class `08`,
+`53` or `57P01`–`57P03` is `unavailable`. So are a serialization failure, a deadlock and an event for a day with no
+partition. A refusal has its rule's class; the rest is `internal`. An error's message never holds the URL, which can
 carry a password.
 
 **Not built:** an external read API for the price book (it will be

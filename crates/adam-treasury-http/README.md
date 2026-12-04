@@ -45,11 +45,11 @@ provider retries.
 ## API catalogue
 
 This crate does not serve the catalogue. `GET` and `HEAD /.well-known/api-catalog` (RFC 9727) come from
-`cratestack::catalog` (`cratestack-catalog`, the `catalog` feature of the `cratestack` dependency), which the
-`adam-treasury` binary builds from the `catalog:` block of its file and merges beside `router`, outside the bearer
-check ([ADR 0015](../../docs/architecture/09-architecture-decisions.md), shape in
-[the reference](../../docs/api-catalog.md)). `tests/catalog.rs` mounts it beside `router` to prove the
-route needs no credential while `/v1` answers `401`.
+`cratestack::catalog` (`cratestack-catalog`, the `catalog` feature of the `cratestack` dependency). The `adam-treasury`
+binary builds it from the `catalog:` block of its file and merges it beside `router`, outside the bearer check
+([ADR 0015](../../docs/architecture/09-architecture-decisions.md)). The shape is in
+[the reference](../../docs/api-catalog.md). `tests/catalog.rs` mounts it beside `router` to prove the route needs no
+credential while `/v1` answers `401`.
 
 ## Currencies and labels by name
 
@@ -69,11 +69,11 @@ There is no `configure` procedure: the configuration is not an API call. A `POST
 
 ## Authentication
 
-`auth::BearerAuth<V: TokenVerifier>` is CrateStack's `AuthProvider`: no bearer token, or one `V` refuses, is a
-`401` before anything runs (a `503` when `V` cannot decide now). A `Principal` is the token's `sub` (an owner) and
-`roles`. The service's verifier is [`adam-treasury-jwt`](../adam-treasury-jwt/README.md)'s `JwtVerifier`, a JWT against
-one issuer's keys, when an issuer and an audience are configured; without them it is `auth::RefuseAll`, which
-refuses every token, so every `/v1` call is a `401`. `auth::StaticTokens` is a fixed table for tests only.
+`auth::BearerAuth<V: TokenVerifier>` is CrateStack's `AuthProvider`: no bearer token, or one `V` refuses, is a `401`
+before anything runs (a `503` when `V` cannot decide now). A `Principal` is the token's `sub` (an owner) and `roles`.
+The service's verifier is [`adam-treasury-jwt`](../adam-treasury-jwt/README.md)'s `JwtVerifier`, a JWT against one
+issuer's keys, when you configure an issuer and an audience. Without them it is `auth::RefuseAll`, which refuses every
+token, so every `/v1` call is a `401`. `auth::StaticTokens` is a fixed table for tests only.
 
 ### The headers mode
 
@@ -97,10 +97,11 @@ behind a NetworkPolicy or mTLS.
 
 ## The ledger's tables are not CrateStack's
 
-The models are `@@map`ped onto tables `adam-treasury-pg`'s migrations create. `cratestack migrate` is never run on
-this schema, no snapshot is kept, and every model is read-only: `@@internal` removes its write routes, and no policy
-allows a write. `prepare(pool)` creates CrateStack's own idempotency table, `cratestack_idempotency`, which is
-CrateStack's bookkeeping. `garbage_collect_idempotency(pool)` deletes the records past `IDEMPOTENCY_TTL` (CrateStack never does; `serve` runs it hourly).
+The models are `@@map`ped onto tables `adam-treasury-pg`'s migrations create. Nothing runs `cratestack migrate` on this
+schema or keeps a snapshot of it. Every model is read-only: `@@internal` removes its write routes, and no policy allows
+a write. `prepare(pool)` creates CrateStack's own idempotency table, `cratestack_idempotency`, which is CrateStack's
+bookkeeping. `garbage_collect_idempotency(pool)` deletes the records past `IDEMPOTENCY_TTL` (CrateStack never does;
+`serve` runs it hourly).
 
 ## API
 
@@ -112,12 +113,12 @@ to the schema by a test. `generated::cratestack_schema` is what CrateStack gener
 
 ## Telemetry
 
-`router` wraps the whole surface in one layer: an `http.server.request` span per request (not for `/healthz` and
-`/readyz`, which are metrics only) and the request duration by method, route, procedure and status class. The route
-and the procedure are fixed names (`/v1/$procs/{name}`, `recordUsage`, never a path with an id). CrateStack's own
-procedure and list spans are its children. `getAllowed` counts its verdict by the check that decided; every error
-the API answers is counted by class. Nothing a caller sent is a label or an attribute. The list is in
-[`adam-treasury-telemetry`](../adam-treasury-telemetry/README.md).
+`router` wraps the whole surface in one layer. It opens an `http.server.request` span per request, except for `/healthz`
+and `/readyz`, which are metrics only. It also records the request duration by method, route, procedure and status
+class. The route and the procedure use fixed names (`/v1/$procs/{name}`, `recordUsage`, never a path with an id).
+CrateStack's own procedure and list spans are children of the request span. `getAllowed` counts its verdict by the check
+that decided. Every error the API answers has a count by class. Nothing a caller sent is a label or an attribute. The
+list is in [`adam-treasury-telemetry`](../adam-treasury-telemetry/README.md).
 
 ## The contract
 

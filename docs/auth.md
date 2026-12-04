@@ -8,8 +8,8 @@ Both live in the external API, [`adam-treasury-http`](../crates/adam-treasury-ht
 
 Every call carries a bearer token from an OpenID Connect issuer.
 
-- The verifier is [`adam-treasury-jwt`](../crates/adam-treasury-jwt/README.md)'s `JwtVerifier`: a JWT against one issuer's
-  keys. The service uses it when `auth.issuer` and `auth.audience` are set.
+- The verifier is [`adam-treasury-jwt`](../crates/adam-treasury-jwt/README.md)'s `JwtVerifier`: a JWT against one
+  issuer's keys. The service uses it when you set `auth.issuer` and `auth.audience`.
 - Without an issuer and an audience, the service keeps `RefuseAll`, so every `/v1` call is a `401`.
 - It fails closed. A token is accepted only when every check holds. A refusal is a `401`, or a `503` when the issuer's
   keys cannot be read. A refusal never holds the token or a claim.

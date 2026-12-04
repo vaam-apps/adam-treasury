@@ -51,7 +51,7 @@ clock, and assume the default window (seven days, five minutes).
 
 A store that implements [`PriceBook`](../adam-treasury-core/README.md) also runs
 `adam_treasury_testkit::price_book_conformance!(support::fresh_ledger);`
-([ADR 0004](../../docs/architecture/09-architecture-decisions.md)). The meters and prices are made up: an example AI
+([ADR 0004](../../docs/architecture/09-architecture-decisions.md)). The meters and prices are fictional: an example AI
 service with `tokens.input`, `tokens.output` and `tokens.cached` per model, and `compute.seconds`. Versions take effect
 a minute or two after the store's clock, and the events rated occur between them, inside the default skew of five
 minutes.
@@ -117,10 +117,11 @@ cases build the provider's answer themselves, as a `PaymentView`.
 
 ## The payment provider suite
 
-`payments` is the conformance suite of `PaymentProvider` ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)):
-`payment_conformance!(factory)`, where `factory` is an `async fn() -> F` making a fresh `ProviderFixture`: the adapter
-under test and a stand-in for its provider that can settle, cancel and refund a payment and sign webhooks as the
-provider does. `adam-treasury-vpay`'s stand-in is the first.
+`payments` is the conformance suite of `PaymentProvider`
+([ADR 0003](../../docs/architecture/09-architecture-decisions.md)): `payment_conformance!(factory)`. `factory` is an
+`async fn() -> F` making a fresh `ProviderFixture`. The fixture holds the adapter under test and a stand-in for its
+provider. The stand-in can settle, cancel and refund a payment and sign webhooks as the provider does.
+`adam-treasury-vpay`'s stand-in is the first.
 
 | Case | Holds |
 |---|---|
@@ -136,8 +137,7 @@ provider does. `adam-treasury-vpay`'s stand-in is the first.
 
 ## Tests
 
-The suites run where an implementation runs them: `adam-treasury-pg`'s `tests/ledger.rs`, `tests/price_book.rs` and
-`tests/retention.rs` and `tests/top_ups.rs`, which need a PostgreSQL 19, and `adam-treasury-vpay`'s `tests/conformance.rs` for the payment suite, which needs
-nothing. The
-crate has no tests of its own; there is no second implementation of the rules to run it against (agent guide,
-rule 12).
+The suites run where an implementation runs them. `adam-treasury-pg` runs `tests/ledger.rs`, `tests/price_book.rs`,
+`tests/retention.rs` and `tests/top_ups.rs`, which need a PostgreSQL 19. `adam-treasury-vpay` runs
+`tests/conformance.rs` for the payment suite, which needs nothing. The crate has no tests of its own; there is no second
+implementation of the rules to run it against (agent guide, rule 12).

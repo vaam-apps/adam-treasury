@@ -34,7 +34,7 @@ The twelve rules every change is checked against, in full. The agent guide carri
     - `LANGUAGE plpgsql` is for control flow or `RAISE` with a SQLSTATE only, and the function's comment says which.
     - Use functions, not procedures, where the caller needs rows back.
     - Atomicity is the caller's transaction, not `BEGIN ATOMIC`.
-    - Custom SQLSTATEs are class `OB`. They are mapped to a refusal or a class in one place,
+    - Custom SQLSTATEs are class `OB`. One place maps them to a refusal or a class:
       `crates/adam-treasury-pg/src/sqlstate.rs`, whose tests hold the table and the migrations to the same codes.
     - Never edit an applied migration: add one.
 13. **Only `tokio::sync`** (ADR 0012, the owner's rule, no exceptions). Use no `std::sync` lock, once-cell or channel

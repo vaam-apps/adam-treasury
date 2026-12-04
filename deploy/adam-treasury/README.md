@@ -20,9 +20,9 @@ helm install billing oci://ghcr.io/vaam-apps/charts/adam-treasury --version X.Y.
   --namespace billing --set treasury.database.existingSecret=billing-db-app
 ```
 
-The chart holds no secret. It needs an existing Secret with the PostgreSQL 19 database URL under a key
-(`postgres://…` or `postgresql://…`), named by `treasury.database.existingSecret` (default `adam-treasury-database`)
-and `treasury.database.key` (default `uri`, the key a CloudNativePG cluster's `<cluster>-app` Secret uses).
+The chart holds no secret. It needs an existing Secret with the PostgreSQL 19 database URL under a key (`postgres://…`
+or `postgresql://…`). `treasury.database.existingSecret` names the Secret (default `adam-treasury-database`).
+`treasury.database.key` names the key (default `uri`, the key a CloudNativePG cluster's `<cluster>-app` Secret uses).
 
 Verify a release's chart and image before trusting them:
 
@@ -55,9 +55,9 @@ There is no migration Job: the binary has no command that only migrates, and `se
 number of replicas. Without `treasury.auth` every `/v1` call answers `401`
 ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). With an issuer and an audience, `/v1` takes the
 bearer JWTs that issuer signs for that audience. With `treasury.auth.mode: headers`
-([ADR 0016](../../docs/architecture/09-architecture-decisions.md)), `/v1` verifies no token. Every caller that
-reaches the pod is trusted, and the person a call is for comes from two request headers. Turn the NetworkPolicy on, or
-run mTLS, before you choose it. `/healthz`, `/readyz` and the payment provider's webhook answer either way.
+([ADR 0016](../../docs/architecture/09-architecture-decisions.md)), `/v1` verifies no token. It trusts every caller that
+reaches the pod, and the person a call is for comes from two request headers. Turn the NetworkPolicy on, or run mTLS,
+before you choose it. `/healthz`, `/readyz` and the payment provider's webhook answer either way.
 
 ## Values
 
@@ -90,19 +90,19 @@ see [values.yaml](values.yaml)), plus:
 | `controllers.main.containers.main.image.digest` | empty in git; the release's digest in a published chart | `sha256:…` |
 
 The vpay adapter's settings are keys of the configuration file: `treasury.config.vpay` holds `base_url`, `token_file` or
-`client`, `webhook_secrets_file` and `payment_method_types` (see `bin/adam-treasury/README.md`). Each `*_file` names a file you
-mount from a Secret of your own with `persistence`; `tests/values/vpay.yaml` shows one. The files are the webhook secrets
-and either the token file or, for a token the service mints, the client's private key. Every configured currency may be
-paid, with its exponent. The chart checks the keys it knows. It leaves the rest to the binary, which refuses what it does
-not understand at start.
+`client`, `webhook_secrets_file` and `payment_method_types` (see `bin/adam-treasury/README.md`). Each `*_file` names a
+file you mount from a Secret of your own with `persistence`; `tests/values/vpay.yaml` shows one. The files are the
+webhook secrets and either the token file or, for a token the service mints, the client's private key. The service takes
+payments in every configured currency, with its exponent. The chart checks the keys it knows. It leaves the rest to the
+binary, which refuses what it does not understand at start.
 
 **Upgrading from a release that took `configure` and environment variables.** Set `treasury.currencies` and
 `treasury.labels` to the codes and names the deployment already uses, with the numbers you choose. The migration at start
 converts the rows through them. When a code has no number, it stops and names the code.
 
 Move every `TREASURY_*` setting you set under `controllers.main.containers.main.env` into the file, through
-`treasury.auth`, `treasury.otel` and `treasury.config`. The service reads none of them now. A deployment that still
-sets one is not refused: the setting is ignored.
+`treasury.auth`, `treasury.otel` and `treasury.config`. The service reads none of them now. It does not refuse a
+deployment that still sets one: it ignores the setting.
 
 Run one replica for the upgrade. The previous release's replica fails on its first call after the migration.
 
@@ -112,18 +112,19 @@ Run one replica for the upgrade. The previous release's replica fails on its fir
 gets it as a header **from a file**. Mount a Secret of your own with `persistence` (`type: secret`) and set
 `treasury.config.telemetry.headers_file`. The chart never holds a credential, and headers in the file itself are not a key.
 
-With the NetworkPolicy on, the collector's port needs a rule of its own in `networkpolicies.main.rules.egress`. The render
-is refused when no rule allows the endpoint's port; `tests/values/otel.yaml` shows one. What is exported, and what never is,
-is in [`adam-treasury-telemetry`](../../crates/adam-treasury-telemetry/README.md).
+With the NetworkPolicy on, the collector's port needs a rule of its own in `networkpolicies.main.rules.egress`. The
+chart refuses to render when no rule allows the endpoint's port; `tests/values/otel.yaml` shows one.
+[`adam-treasury-telemetry`](../../crates/adam-treasury-telemetry/README.md) lists what the service exports, and what it
+never exports.
 
 ## Dashboards
 
-`deploy/dashboards/` is the canonical copy ([its README](../dashboards/README.md) explains each panel); `dashboards/`
-in this chart is a copy a chart can read (Helm cannot read outside the chart). Both are **generated** by
-`tools/dashboards/generate.sh` (Python, standard library only), which writes the two copies identically; CI runs it and
-fails on any difference, and `crates/adam-treasury-telemetry/tests/dashboards.rs` fails when they differ. Edit
-`tools/dashboards/`, never the JSON. The ConfigMap reads them with `.Files.Get`; its first
-render is CI's (*unverified*: no Helm was available when it was written).
+`deploy/dashboards/` is the canonical copy ([its README](../dashboards/README.md) explains each panel). `dashboards/` in
+this chart is a copy a chart can read (Helm cannot read outside the chart). `tools/dashboards/generate.sh` (Python,
+standard library only) **generates** both and writes the two copies identically. CI runs it and fails on any difference,
+and `crates/adam-treasury-telemetry/tests/dashboards.rs` fails when they differ. Edit `tools/dashboards/`, never the
+JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unverified*: no Helm was available at the
+time of writing).
 
 ## Alert rules
 
@@ -137,10 +138,10 @@ render is CI's (*unverified*: no Helm was available when it was written).
   a port that no egress rule allows.
 - `treasury.auth`: a `mode` other than `token` or `headers`. In the headers mode: any issuer key, or the same header
   name twice. A header name that is not a lower-case header name, or that the service reads itself (`authorization`,
-  `idempotency-key`, …). An `ownerHeader` or `subjectHeader` without the headers mode. An `issuer` without an `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or
-  `roleMap` without both. A `roleMap` value that is not `operator` or `producer`. An `issuer` that is not `https` or
-  loopback `http`. An `issuerInternal` that is not `https` or loopback or cluster-local `http`, or that is set with
-  `jwksUrl`.
+  `idempotency-key`, …). An `ownerHeader` or `subjectHeader` without the headers mode. An `issuer` without an
+  `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or `roleMap` without both. A `roleMap` value
+  that is not `operator` or `producer`. An `issuer` that is not `https` or loopback `http`. An `issuerInternal` that is
+  not `https` or loopback or cluster-local `http`, or one together with a `jwksUrl`.
 - `currencies`, `labels` and `lots`: a number, a code or a name twice. A number outside 1 to 32767. An exponent past 6. An empty list. A lot order that does not name each kind once.
 - `treasury.config`: a key other than `allowed`, `database`, `retention`, `vpay`, `payments`, `reconcile`, `telemetry` and
   `catalog`. A `database` key other than `pool` and `statementTimeoutMs`, since the URLs are files of the Secrets
