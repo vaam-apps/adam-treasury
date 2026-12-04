@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.12.0...v0.12.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** move to CrateStack 0.21.2 ([#83](https://github.com/vaam-apps/openbilling-rs/issues/83)) ([8bdd7c1](https://github.com/vaam-apps/openbilling-rs/commit/8bdd7c111dfb2ac73f9458b61ea8cae0bbf5856d))
+
+
+### Documentation
+
+* add a public roadmap of what is not proven yet ([#82](https://github.com/vaam-apps/openbilling-rs/issues/82)) ([230000e](https://github.com/vaam-apps/openbilling-rs/commit/230000eb3b9423d9ac6a5e3fcce1f577c3f1cc5a))
+* revamp the docs to a public minimum with a small arc42 ([#80](https://github.com/vaam-apps/openbilling-rs/issues/80)) ([6c5064f](https://github.com/vaam-apps/openbilling-rs/commit/6c5064fdfe12eb2346222341dc14aac9032aa09b))
+
 ## [0.12.0](https://github.com/vaam-apps/openbilling-rs/compare/v0.11.0...v0.12.0) (2026-12-02)
 
 
