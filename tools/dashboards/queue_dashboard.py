@@ -154,6 +154,22 @@ PANELS = [
         ['sum(increase(treasury_topups_expired_total{job=~"$job"}[$__interval]))'],
         unit='short', fill=10, stacking='none',
     ),
+    row('The price book file', y=65),
+    stat(
+        'Price book file not loaded (1 h)',
+        'Tries to load the price book from its file that a rule refused or that could not read the file, over the last hour. Colours are the alert thresholds.',
+        (0, 66, 6, 8),
+        ['sum((treasury_price_book_loads_total{job=~"$job",outcome=~"refused|unreadable"} unless treasury_price_book_loads_total{job=~"$job",outcome=~"refused|unreadable"} offset 1h) or increase(treasury_price_book_loads_total{job=~"$job",outcome=~"refused|unreadable"}[1h]))'],
+        unit='short', decimals=0,
+        steps=thresholds.steps('price_book_not_loaded'), minimum=0,
+    ),
+    timeseries(
+        'Price book loads by outcome',
+        'Increase of tries to load the price book from its file, by outcome: loaded, replayed, refused, unreadable or failed.',
+        (6, 66, 18, 8),
+        ['sum by (outcome) (increase(treasury_price_book_loads_total{job=~"$job"}[$__interval]))'],
+        unit='short', fill=40, stacking='normal',
+    ),
 ]
 
 if __name__ == "__main__":

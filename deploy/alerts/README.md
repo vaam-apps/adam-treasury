@@ -10,7 +10,7 @@ generated too).
 
 Each signal has two alerts over the same query as its panel, per `job` (the service; the latency ones also per `route` and `procedure`): the **warning** one fires from
 the `warning` threshold up to the `critical` one (inclusive at the bottom), the **critical** one from `critical` up.
-Both wait for the signal to hold for `for` before they fire. Rates are taken over a 5 minute window; the payment alerts count an `increase` over the last hour, because such events are rare. A ratio over a
+Both wait for the signal to hold for `for` before they fire. Rates are taken over a 5 minute window; the payment and price book alerts count an `increase` over the last hour, because such events are rare. A ratio over a
 counter that has never counted has no series, so its alert cannot fire until the first event (ADR 0007, *Still
 open*). That gap is closed by one more alert, `TreasuryNotReportingCritical`, which fires when the service has
 reported no `treasury_drain_lag_seconds` sample for the `absence.window` of the thresholds file (10 minutes by
@@ -54,8 +54,9 @@ file's path in the message. `--out` writes the rules file alone, and not the tes
 | `TreasuryPoolSaturatedWarning`, `TreasuryPoolSaturatedCritical` | At least 70% or 90% of the connection pool is in use for 10 minutes | Requests wait for a connection: slow queries, a lock, or a pool smaller than the load |
 | `TreasuryPaymentMismatchesWarning`, `TreasuryPaymentMismatchesCritical` | At least 1 or 10 payments read back differ from their top-up over the last hour, for 1 minute | Read the `field` label on `Payment mismatches by field`, then settle the payment by hand. The first mismatch counts: a counter's new series is read at its value (see below) |
 | `TreasuryTopUpsExpiredWarning`, `TreasuryTopUpsExpiredCritical` | At least 5 or 50 pending top-ups expired over the last hour, for 1 minute | Webhooks may be lost: check the webhook route's traffic and the provider's delivery log; a late webhook or `reconcilePayment` still settles an expired top-up |
+| `TreasuryPriceBookNotLoadedWarning`, `TreasuryPriceBookNotLoadedCritical` | Loading the price book from its file (`price_book.file`) was `refused` or `unreadable` at least 1 or 10 times over the last hour, for 1 minute. A refused list counts once; a file that cannot be read counts at every read, so about five minutes of a missing file is critical | The version in force stays and the service keeps serving. The service's log names the rule (such as `back_dated`) and the line, or why the file could not be read. Fix the file or its ConfigMap |
 
-The two payment counters are read as `sum by (job) ((m unless m offset 1h) or increase(m[1h]))`: a counter has no
+The payment counters and the price book counter are read as `sum by (job) ((m unless m offset 1h) or increase(m[1h]))`: a counter has no
 series until its first add, so `increase` alone reads a series that starts at 1 as 0, and the left branch takes a series
 with no sample an hour ago at its value. Residual risk: a scrape gap exactly at t-1h makes an old series look new for
 that evaluation, and it then reports its all-time value (a false warning or critical until the next evaluation).

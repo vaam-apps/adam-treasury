@@ -84,6 +84,8 @@ see [values.yaml](values.yaml)), plus:
 | `treasury.auth.roleMap` | empty | `{admin: operator, meter: producer}`: the issuer's role values for adam-treasury's two roles |
 | `treasury.config` | `allowed:` with `debt_limit`, `balance` and `member_cap` all `at_or_above`, and `retention:` with `margin: 90d` and `timeout: 5m` | The rest of the configuration file: the policy, the pool, the reconciler, `vpay` and `telemetry`'s other keys. A `*_file` key names a file you mount from a Secret of your own; never a secret itself |
 | `treasury.config.database` | unset (the defaults below) | The pool, in the configuration file: `pool.maxConnections` (10; 1 to 1000), `pool.minConnections` (0; at most `maxConnections`), `pool.acquireTimeoutMs` (5000; 1 to 3600000), `pool.idleTimeoutMs` (600000; 0 is never), `pool.maxLifetimeMs` (1800000; 0 is never) and `statementTimeoutMs` (0 is none; at most 86400000), whole numbers; a statement timeout is set `LOCAL` to each statement's transaction. The URLs are never here: they are secrets |
+| `treasury.priceBook.configMap` | empty (off) | An existing ConfigMap holding the price list, mounted read-only in `/etc/adam-treasury/price-book/` (`price_book.file`) and loaded at start and on each change. `loadPriceList` still works |
+| `treasury.priceBook.key`, `.every` | `price-book.yaml`, empty (30s) | Its key; how often it is read, `5s` to `1h` |
 | `treasury.otel.endpoint` | empty (off) | The OTLP/HTTP collector's base URL: `http(s)://host[:port][/path]`, no user or password |
 | `treasury.otel.environment` | empty | `deployment.environment.name` of every signal |
 | `controllers.main.containers.main.image.tag` | `{{ .Chart.AppVersion }}` | A fixed version |
@@ -151,6 +153,7 @@ time of writing).
 - `retention`: a key other than `margin` and `timeout`. A margin that is not days written like `90d`, from `1d` to `3650d` with no leading zero. A timeout outside `1s` to `1h`.
 - `allowed`: a check other than `debt_limit`, `balance` and `member_cap`, or a mode other than `at_or_above`, `above` and
   `never`. The binary refuses the same at start.
+- `treasury.priceBook`: an `every` outside `5s` to `1h` or without a `configMap`; an empty `key`; any `treasury.config.price_book`.
 - The image: a tag of `latest`. A tag that is not a fixed version without a digest; a fixed version is `X.Y.Z`, a pre-release of one, or `sha-<7>`. A digest that is not `sha256:` and 64 hex digits.
 
 ## Checks
@@ -161,10 +164,9 @@ sh deploy/adam-treasury/tests/check.sh    # helm (v4) and kubeconform on PATH; t
 
 | File | What |
 |---|---|
-| `tests/check.sh` | The versions of `Cargo.toml` and `Chart.yaml` agree; the common library's archive is the pinned sha256; `helm lint --strict`; `helm template` of each accepted values file, then `render-check.sh` and kubeconform (strict, Kubernetes 1.35.0) on it; the defaults render no `auth` section (the service refuses every `/v1` call); the configuration file of the defaults is the listen address, the database file, one currency, one label, every check `at_or_above` and a retention margin of `90d` with a timeout of `5m`, and `full.yaml`'s its own (`payments.yaml` and `accounts.yaml` are accepted too, and handed to the binary), each started with `--config` on the file the ConfigMap mounts, with the ConfigMap's checksum on the pod and no variable of the service, and, with `TREASURY_BIN` naming a built binary, accepted by `adam-treasury serve`; each refused file
-refused with its message. CI's `chart` job runs it |
+| `tests/check.sh` | The versions of `Cargo.toml` and `Chart.yaml` agree; the common library's archive has the pinned sha256; `helm lint --strict` and `helm template` of each accepted values file, then `render-check.sh` and kubeconform (strict, Kubernetes 1.35.0). The defaults have no `auth` (every `/v1` call refused) and a known file: the listen address, the database file, one currency, one label, every check `at_or_above`, retention `90d` and `5m`. `full.yaml`'s file is its own. Each render runs `--config` on the mounted file, with the ConfigMap's checksum on the pod and no variable of the service; the price book is mounted only when asked. With `TREASURY_BIN`, a built `adam-treasury serve` accepts each file. Each refused file fails with its message. CI's `chart` job runs it |
 | `tests/render-check.sh` | On a render: no Secret, no credential in a URL, no `TREASURY_` variable, `serve --config`, the database URL a file from a Secret volume, every image a fixed version or a digest, `--require-digest` for a digest on every image |
-| `tests/values/` | `accounts.yaml` (numbered currencies and labels, a lot order and a role map), `vpay.yaml` (the payment provider's keys and a Secret mounted for it), `full.yaml` (everything on, the token verifier and a configuration file that is not the defaults included), `edge-with-digest.yaml`, `otel.yaml` (OpenTelemetry and the dashboards' ConfigMap on), `alerts.yaml` (the PrometheusRule on), and `refused-*.yaml`, each with the message it must be refused with on its `# expect:` line |
+| `tests/values/` | `accounts.yaml` (numbered currencies and labels, a lot order and a role map), `price-book.yaml` (a price book ConfigMap), `vpay.yaml` (the payment provider's keys and a Secret mounted for it), `full.yaml` (everything on, the token verifier and a configuration file that is not the defaults included), `edge-with-digest.yaml`, `otel.yaml` (OpenTelemetry and the dashboards' ConfigMap on), `alerts.yaml` (the PrometheusRule on), and `refused-*.yaml`, each with the message it must be refused with on its `# expect:` line |
 | `tests/schemas/` | The ServiceMonitor and PrometheusRule JSON schemas, vendored from datreeio/CRDs-catalog at `b50f3fb` (ADR 0005, *Agent notes*) |
 
 `Chart.yaml`'s `version` and `appVersion` are written by release-please. Never edit them by hand.

@@ -80,6 +80,16 @@ top-up in any field, and the payment stays refused. The webhook acknowledges it 
 `treasury.payments.mismatches` counts it, and a warning in the log names the field. An operator resolves it with
 `resolveTopUp` (credit the recorded terms, or dismiss). An operator can only dismiss a mismatch with no recorded top-up.
 
+`price_book` loads the price book from a file ([the how-to](load-the-price-book-from-a-file.md)). It is optional.
+Without it, only `loadPriceList` loads the price book, as before. With it, you must set `file`, and `every`
+is `5s` to `1h`, 30 seconds by default. `serve` reads the file at start and then at each `every`. It loads the content
+when it differs from the content it last tried. The load is `loadPriceList`'s own, so the API call keeps working, and
+the database loads each content once across restarts and replicas. A list a rule refuses, such as a back-dated one, is not
+tried again until the file changes. A file that is missing, over 1 MiB or not UTF-8 is read again at the next tick.
+So is a list the database could not take because it did not answer. The service keeps serving in each case.
+`treasury.price_book.loads` counts the outcomes. The log names the version, the time it takes effect, the class and
+the rule, and never a price.
+
 Each `allowed` key may be left out (`at_or_above`). Every comparison is plain, so under `at_or_above` a limit or cap of
 zero refuses even with nothing used. `serve` prints the policy it runs with.
 

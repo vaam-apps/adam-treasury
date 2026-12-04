@@ -324,6 +324,34 @@ tests:
             exp_annotations:
               summary: "critical: 50 or more pending top-ups expired in the last hour"
               description: "At least 50 pending top-ups were older than the reconciler's stop_after over the last hour and are no longer read back: webhooks may be lost. A late webhook or reconcilePayment still settles them. See deploy/alerts/README.md."
+  - name: price_book_not_loaded
+    interval: 1m
+    input_series:
+      - series: "treasury_price_book_loads_total{job=\"low\",outcome=\"refused\"}"
+        values: "_x5 0.5x35"
+      - series: "treasury_price_book_loads_total{job=\"band\",outcome=\"refused\"}"
+        values: "_x5 5.5x35"
+      - series: "treasury_price_book_loads_total{job=\"high\",outcome=\"refused\"}"
+        values: "_x5 15x35"
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: TreasuryPriceBookNotLoadedWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: band
+            exp_annotations:
+              summary: "warning: the price book file was refused or unreadable 1 or more times in the last hour"
+              description: "Over the last hour, loading the price book from its file (price_book.file) failed at least 1 times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file. See deploy/alerts/README.md."
+      - eval_time: 21m
+        alertname: TreasuryPriceBookNotLoadedCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: high
+            exp_annotations:
+              summary: "critical: the price book file was refused or unreadable 10 or more times in the last hour"
+              description: "Over the last hour, loading the price book from its file (price_book.file) failed at least 10 times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file. See deploy/alerts/README.md."
   - name: pool_used_ratio
     interval: 1m
     input_series:
@@ -580,6 +608,48 @@ tests:
             exp_annotations:
               summary: "warning: 5 or more pending top-ups expired in the last hour"
               description: "At least 5 pending top-ups were older than the reconciler's stop_after over the last hour and are no longer read back: webhooks may be lost. A late webhook or reconcilePayment still settles them. See deploy/alerts/README.md."
+  - name: price_book_not_loaded_critical_silent_in_band
+    interval: 1m
+    input_series:
+      - series: "treasury_price_book_loads_total{job=\"band\",outcome=\"refused\"}"
+        values: "_x5 5.5x35"
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: TreasuryPriceBookNotLoadedCritical
+        exp_alerts: []
+  - name: price_book_not_loaded_critical_inclusive
+    interval: 1m
+    input_series:
+      - series: "treasury_price_book_loads_total{job=\"edge\",outcome=\"refused\"}"
+        values: "_x5 10x35"
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: TreasuryPriceBookNotLoadedCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: edge
+            exp_annotations:
+              summary: "critical: the price book file was refused or unreadable 10 or more times in the last hour"
+              description: "Over the last hour, loading the price book from its file (price_book.file) failed at least 10 times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file. See deploy/alerts/README.md."
+      - eval_time: 21m
+        alertname: TreasuryPriceBookNotLoadedWarning
+        exp_alerts: []
+  - name: price_book_not_loaded_first_event
+    interval: 1m
+    input_series:
+      - series: "treasury_price_book_loads_total{job=\"first\",outcome=\"refused\"}"
+        values: "_x10 1x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TreasuryPriceBookNotLoadedWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: first
+            exp_annotations:
+              summary: "warning: the price book file was refused or unreadable 1 or more times in the last hour"
+              description: "Over the last hour, loading the price book from its file (price_book.file) failed at least 1 times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file. See deploy/alerts/README.md."
   - name: pool_used_ratio_critical_silent_in_band
     interval: 1m
     input_series:

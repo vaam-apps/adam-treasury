@@ -164,6 +164,22 @@ groups:
         annotations:
           summary: "critical: 50 or more pending top-ups expired in the last hour"
           description: "At least 50 pending top-ups were older than the reconciler's stop_after over the last hour and are no longer read back: webhooks may be lost. A late webhook or reconcilePayment still settles them. See deploy/alerts/README.md."
+      - alert: TreasuryPriceBookNotLoadedWarning
+        expr: "(sum by (job) ((treasury_price_book_loads_total{outcome=~\"refused|unreadable\"} unless treasury_price_book_loads_total{outcome=~\"refused|unreadable\"} offset 1h) or increase(treasury_price_book_loads_total{outcome=~\"refused|unreadable\"}[1h]))) >= 1 and (sum by (job) ((treasury_price_book_loads_total{outcome=~\"refused|unreadable\"} unless treasury_price_book_loads_total{outcome=~\"refused|unreadable\"} offset 1h) or increase(treasury_price_book_loads_total{outcome=~\"refused|unreadable\"}[1h]))) < 10"
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "warning: the price book file was refused or unreadable 1 or more times in the last hour"
+          description: "Over the last hour, loading the price book from its file (price_book.file) failed at least 1 times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file. See deploy/alerts/README.md."
+      - alert: TreasuryPriceBookNotLoadedCritical
+        expr: "(sum by (job) ((treasury_price_book_loads_total{outcome=~\"refused|unreadable\"} unless treasury_price_book_loads_total{outcome=~\"refused|unreadable\"} offset 1h) or increase(treasury_price_book_loads_total{outcome=~\"refused|unreadable\"}[1h]))) >= 10"
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "critical: the price book file was refused or unreadable 10 or more times in the last hour"
+          description: "Over the last hour, loading the price book from its file (price_book.file) failed at least 10 times: a rule refused the list, or the file was missing, too large or not text. The version in force stays and the service keeps serving. Read the service's log for the rule, then fix the file. See deploy/alerts/README.md."
       - alert: TreasuryPoolSaturatedWarning
         expr: "(sum by (job) (db_client_connection_count{state=\"used\"}) / sum by (job) (db_client_connection_max)) >= 0.7 and (sum by (job) (db_client_connection_count{state=\"used\"}) / sum by (job) (db_client_connection_max)) < 0.9"
         for: 10m

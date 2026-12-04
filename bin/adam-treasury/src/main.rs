@@ -12,6 +12,7 @@ use clap::builder::Styles;
 use clap::{Parser, Subcommand};
 
 mod config;
+mod price_book;
 mod serve;
 
 /// Headers bold, literals in the accent colour, placeholders dimmed.
@@ -66,6 +67,10 @@ A secret is never in the file: it names a file that holds it (a key ending in _f
   retention: {margin: 90d, timeout: 5m}        margin 1d to 3650d; timeout 1s to 1h
   payments: {unrecorded: refuse}               or credit
   reconcile: {pending_after: 15m, read_again_after: 15m, stop_after: 7d, last_read_for: 1d, every: 1m, batch: 100}
+  price_book:                Optional: load the price book from a file at start and when its content changes.
+    file                     The YAML price list loadPriceList takes, at most 1 MiB. Required in the section.
+    every                    How often the file is read: 5s to 1h, default 30s. A refused list stays refused
+                             until the file changes; loadPriceList still works.
   vpay:                      The payment provider. Left out: no provider, and top-ups and webhooks answer 503.
     base_url, webhook_secrets_file, webhook_tolerance_secs (default 300), payment_method_types ([card, ...]),
     and one of token_file (a bearer token something else keeps fresh) or client ({id, key_file, key_id,

@@ -1,8 +1,8 @@
 {{- /*
 The service's configuration file (ADR 0014), the whole of it: `treasury.config` (the policy, the pool, the retention,
 the reconciler, vpay, telemetry) with what the chart owns added to it: where the pod listens, the database URLs (files of
-the Secrets it mounts), the currencies, the labels, the lot order, the token verifier or the headers mode (`treasury.auth`) and the
-collector (`treasury.otel`). The service reads nothing else: no variable, no other file. A key the chart owns that
+the Secrets it mounts), the currencies, the labels, the lot order, the token verifier or the headers mode (`treasury.auth`), the
+collector (`treasury.otel`) and the price book file (`treasury.priceBook`, the file of the ConfigMap it mounts). The service reads nothing else: no variable, no other file. A key the chart owns that
 `treasury.config` also sets is the chart's.
 */ -}}
 {{- define "treasury.configfile" -}}
@@ -58,6 +58,15 @@ collector (`treasury.otel`). The service reads nothing else: no variable, no oth
   {{- end -}}
   {{- if $telemetry -}}
     {{- $_ := set $file "telemetry" $telemetry -}}
+  {{- end -}}
+
+  {{- $priceBook := default dict $o.priceBook -}}
+  {{- if trim (toString (dig "configMap" "" $priceBook)) -}}
+    {{- $book := dict "file" "/etc/adam-treasury/price-book/price-book.yaml" -}}
+    {{- if trim (toString (dig "every" "" $priceBook)) -}}
+      {{- $_ := set $book "every" (trim (toString $priceBook.every)) -}}
+    {{- end -}}
+    {{- $_ := set $file "price_book" $book -}}
   {{- end -}}
 
   {{- toYaml $file -}}

@@ -56,6 +56,9 @@
 //!   last_read_for: 1d
 //!   every: 1m
 //!   batch: 100
+//! price_book:                 # optional: load the price book from this file at start and whenever its content changes
+//!   file: /etc/adam-treasury/price-book/price-book.yaml   # required in the section; at most 1 MiB
+//!   every: 30s                # how often the file is read; 5s to 1h
 //! vpay:                       # the payment provider; leave out for none: top-ups and webhooks then answer 503
 //!   base_url: https://vpay.example
 //!   token_file: /run/secrets/vpay/token       # a bearer token something else keeps fresh; or `client`, not both
@@ -160,6 +163,9 @@ pub struct Settings {
     pub reconcile: ReconcileSettings,
     /// How often a reconciliation pass runs: `reconcile.every`, or a minute.
     pub reconcile_every: Duration,
+    /// The price book file `serve` loads and watches: the file's `price_book`; `None`: the price book is loaded only
+    /// through the API (`loadPriceList`), as before.
+    pub price_book: Option<PriceBookSettings>,
     /// OpenTelemetry, from `telemetry`; `None` unless an endpoint is set.
     pub otel: Option<adam_treasury_telemetry::Settings>,
     /// The public catalogue at `/.well-known/api-catalog`: the file's `catalog`, or one derived from `listen` (ADR 0015).
@@ -168,6 +174,18 @@ pub struct Settings {
 
 /// The largest configuration file read: it holds a few dozen lines.
 pub const MAX_CONFIG_BYTES: u64 = 64 * 1024;
+
+/// The price book file `serve` loads and keeps loading when its content changes (`price_book`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PriceBookSettings {
+    /// The YAML price list, the form `loadPriceList` takes. Read at most every `every`, never written.
+    pub file: PathBuf,
+    /// How often the file is read: `price_book.every`, or 30 seconds.
+    pub every: Duration,
+}
+
+/// How often the price book file is read when the file says nothing: 30 seconds.
+pub const DEFAULT_PRICE_BOOK_EVERY: Duration = Duration::from_secs(30);
 
 /// The configuration file. Every level refuses a key it does not know.
 #[derive(Debug, Default, serde::Deserialize)]
@@ -196,6 +214,34 @@ struct File {
     #[serde(default)]
     telemetry: TelemetryFile,
     catalog: Option<CatalogSection>,
+    price_book: Option<PriceBookFile>,
+}
+
+/// `price_book:`, the price book loaded from a file. `file` is required when the section is there; `every` is optional.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PriceBookFile {
+    file: Option<String>,
+    every: Option<String>,
+}
+
+impl PriceBookFile {
+    /// The file and the interval, each checked. The messages name the key and its range, never the value.
+    fn resolve(&self) -> Result<PriceBookSettings> {
+        let file = set(&self.file).context(
+            "the configuration file: price_book.file is needed in price_book: the path of the price list",
+        )?;
+        let every = match &self.every {
+            None => DEFAULT_PRICE_BOOK_EVERY,
+            Some(text) => parse_span(text, 5, 3600).context(
+                "the configuration file: price_book.every is a span from 5s to 1h written like 30s, 5m or 1h",
+            )?,
+        };
+        Ok(PriceBookSettings {
+            file: PathBuf::from(file),
+            every,
+        })
+    }
 }
 
 /// An entry of `currencies:`.
@@ -793,7 +839,7 @@ fn parse_file(yaml: &str) -> Result<File> {
              subject_header; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
              never), `retention` (margin, a number of days written like 90d, and timeout, like 300s or 5m), `payments` \
              (unrecorded, refuse or credit), `reconcile` (pending_after, read_again_after, stop_after, last_read_for and \
-             every, spans written like 15m, 2h or 7d, and batch), `vpay` (base_url, token_file, client, token, \
+             every, spans written like 15m, 2h or 7d, and batch), `price_book` (file and every, like 30s), `vpay` (base_url, token_file, client, token, \
              webhook_secrets_file, webhook_tolerance_secs and payment_method_types), `telemetry` and `catalog` (baseUrl, \
              apis, catalogs and maxAgeSecs)"
         )
@@ -873,6 +919,11 @@ impl Settings {
             )?,
         };
         let catalog = catalog(file.catalog.as_ref(), listen)?;
+        let price_book = file
+            .price_book
+            .as_ref()
+            .map(PriceBookFile::resolve)
+            .transpose()?;
         let vpay = vpay(&file.vpay, &ledger, read)?;
         // The error names the key and never its value; a headers file is read here and nowhere else.
         let variables = file.telemetry.variables();
@@ -901,6 +952,7 @@ impl Settings {
             unrecorded_top_ups: file.payments.unrecorded.into(),
             reconcile,
             reconcile_every,
+            price_book,
             otel,
             catalog,
         })
@@ -1641,6 +1693,79 @@ mod tests {
             let text = message(with(bad));
             assert!(text.contains("configuration file"), "{bad:?}: {text}");
             assert!(!text.contains("hunter2"), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_price_book_file_is_optional_needs_its_file_and_reads_every_30s_by_default() {
+        assert_eq!(with("").unwrap().price_book, None, "absent: the API alone");
+        assert_eq!(with("price_book: null\n").unwrap().price_book, None);
+        let default = with("price_book: {file: /etc/adam-treasury/price-book/list.yaml}\n")
+            .unwrap()
+            .price_book
+            .unwrap();
+        assert_eq!(
+            default.file,
+            PathBuf::from("/etc/adam-treasury/price-book/list.yaml")
+        );
+        assert_eq!(default.every, DEFAULT_PRICE_BOOK_EVERY);
+        assert_eq!(default.every, Duration::from_secs(30));
+        for (every, secs) in [
+            ("5s", 5),
+            ("90s", 90),
+            ("2m", 120),
+            ("1h", 3600),
+            ("60m", 3600),
+        ] {
+            let set = with(&format!("price_book: {{file: /p.yaml, every: {every}}}\n"))
+                .unwrap()
+                .price_book
+                .unwrap();
+            assert_eq!(set.every, Duration::from_secs(secs), "{every}");
+        }
+        for (bad, key) in [
+            ("price_book: {}\n", "price_book.file"),
+            ("price_book: {every: 30s}\n", "price_book.file"),
+            ("price_book: {file: \"  \"}\n", "price_book.file"),
+            (
+                "price_book: {file: /p.yaml, every: 4s}\n",
+                "price_book.every",
+            ),
+            (
+                "price_book: {file: /p.yaml, every: 61m}\n",
+                "price_book.every",
+            ),
+            (
+                "price_book: {file: /p.yaml, every: 2h}\n",
+                "price_book.every",
+            ),
+            (
+                "price_book: {file: /p.yaml, every: 030s}\n",
+                "price_book.every",
+            ),
+            (
+                "price_book: {file: /p.yaml, every: 30}\n",
+                "price_book.every",
+            ),
+            (
+                "price_book: {file: /p.yaml, every: hunter2}\n",
+                "price_book.every",
+            ),
+        ] {
+            let text = message(with(bad));
+            assert!(text.contains(key), "{bad:?}: {text}");
+            assert!(
+                !text.contains("hunter2") && !text.contains("/p.yaml"),
+                "{text}"
+            );
+        }
+        for bad in [
+            "price_book: {file: /p.yaml, interval: 30s}\n",
+            "price_book: {path: /p.yaml}\n",
+            "price_book: /p.yaml\n",
+        ] {
+            let text = message(with(bad));
+            assert!(text.contains("configuration file"), "{bad:?}: {text}");
         }
     }
 

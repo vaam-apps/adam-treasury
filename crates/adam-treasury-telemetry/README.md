@@ -98,6 +98,7 @@ with sentinel values and scans every byte the collector received for each of the
 | `partitions.run` | `adam-treasury serve`, hourly | none |
 | `retention.run` | `adam-treasury serve`, hourly, after `partitions.run` | none |
 | `reconcile.run` | `adam-treasury serve`, every `reconcile.every`, only with a payment provider | none |
+| `price_book.run` | `adam-treasury serve`, every `price_book.every`, only with `price_book`; its `db.query` child only when the file changed | none |
 
 An inbound `traceparent` is **not** read: this is a public API, and a caller must not choose the trace of its request.
 
@@ -124,7 +125,8 @@ Names below are OTLP names; a Prometheus-compatible store has them as `treasury_
 | `treasury.topups.reconciled` | counter | `outcome` (`credited`, `replayed`, `pending`, `not_ours`, `canceled`, `mismatch`, `expired`, `error`) | Pending top-ups the reconciler read back, by due reads and last reads at `reconcile.stop_after` alike; `expired` is a last read that still found the top-up pending |
 | `treasury.topups.expired` | counter | none | Pending top-ups moved to `expired` after a last read at `reconcile.stop_after` found them still pending (or, unread, because the provider said no such payment or, past `last_read_for`, a failing last read was given up); a webhook or `reconcilePayment` still settles them |
 | `treasury.topups.resolved` | counter | `outcome` (`credit_recorded`, `dismiss`), `result` (`resolved`, `replayed`) | Mismatched top-ups an operator resolved; `replayed` is a call that found the decision already taken. Also an info log with `treasury.resolution`, `treasury.mismatch.field` and `replayed`, and no id, owner, subject or amount |
-| `treasury.errors` | counter | `class` (`invalid`, `conflict`, `unavailable`, `internal`), `source` (`api`, `drain`, `partitions`, `retention`, `reconcile`) | Errors by class |
+| `treasury.price_book.loads` | counter | `outcome` (`loaded`, `replayed`, `refused`, `unreadable`, `failed`) | Tries to load the price book from its file (`price_book`): one per content not tried yet, and one per read that fails. A refused list counts once and is not tried again until the file changes. Also a log with the class, and on stderr the version, the rule or the reason; never a price |
+| `treasury.errors` | counter | `class` (`invalid`, `conflict`, `unavailable`, `internal`), `source` (`api`, `drain`, `partitions`, `retention`, `reconcile`, `price_book`) | Errors by class |
 | `http.server.request.duration` | histogram, s | `method`, `route`, `procedure`, `status` (`2xx` …) | Requests |
 | `db.client.operation.duration` | histogram, s | `operation` (a closed list, else `other`) | Ledger database operations |
 | `db.client.connection.count` | gauge | `state` (`idle`, `used`) | The pool |
@@ -135,7 +137,7 @@ The queue and pool gauges are read every 15 s by `PgLedger::sample_metrics`.
 ### Logs
 
 `INFO` and above from `adam-treasury*` targets: `drain failed`, `preparing partitions failed`, `dropping expired partitions failed`, with the error class, in
-the trace of the span they happened in. The same lines still go to stderr, as before.
+the trace of the span they happened in. The price book file's loads log the same way. The same lines still go to stderr, as before.
 
 ## Layout
 

@@ -1,5 +1,5 @@
-//! `adam-treasury serve`: connect, migrate, then run the API, the drain, the partition job and, with a payment provider,
-//! the top-up reconciler until a signal:
+//! `adam-treasury serve`: connect, migrate, then run the API, the drain, the partition job, with a payment provider
+//! the top-up reconciler and, with `price_book`, the price book file's watch until a signal:
 //! Ctrl-C (`SIGINT`) or `SIGTERM`, the signal a container runtime sends to stop a container.
 
 use std::sync::Arc;
@@ -17,7 +17,8 @@ use adam_treasury_vpay::VpayProvider;
 use anyhow::{Context, Result};
 use tracing::Instrument as _;
 
-use crate::config::Settings;
+use crate::config::{PriceBookSettings, Settings};
+use crate::price_book::{Outcome, Unreadable, Watch};
 use crate::{ACCENT, WARN};
 
 /// How many events one drain takes.
@@ -287,6 +288,87 @@ async fn reconcile_forever(
     }
 }
 
+/// Loads the price book from its file at start and whenever its content changes (`price_book`), every `every`. The
+/// load is `loadPriceList`'s, once-only by content hash in SQL (ADR 0004), so replicas and restarts load each content
+/// once between them. A refused list is not tried again until the file changes, and the version in force stays; a
+/// store that fails is tried again at the next tick. The service keeps serving and stays ready either way. Logs name
+/// a version, a time, a class and a rule; never a price or the file's content.
+async fn price_book_forever(ledger: PgLedger, settings: PriceBookSettings) {
+    let mut watch = Watch::default();
+    // The reason last said for an unreadable file: said once, not at every tick, until it changes or the file reads.
+    let mut said: Option<Unreadable> = None;
+    loop {
+        let file = settings.file.clone();
+        let read = tokio::task::spawn_blocking(move || crate::price_book::read(&file))
+            .await
+            .unwrap_or(Err(Unreadable::Failed));
+        let pass = tracing::info_span!("price_book.run");
+        let outcome = watch.tick(read, &ledger).instrument(pass).await;
+        outcome.count(global());
+        if !matches!(outcome, Outcome::Unreadable(_)) {
+            said = None;
+        }
+        match &outcome {
+            Outcome::Unchanged => {}
+            Outcome::Loaded(loaded) => {
+                tracing::info!("price book loaded from its file");
+                anstream::eprintln!(
+                    "{ACCENT}adam-treasury:{ACCENT:#} price book file loaded as version {}, in force from {}",
+                    loaded.version,
+                    loaded.effective_from
+                );
+            }
+            Outcome::Replayed(loaded) => {
+                tracing::debug!("price book file already loaded");
+                anstream::eprintln!(
+                    "adam-treasury: price book file is version {}, already loaded",
+                    loaded.version
+                );
+            }
+            Outcome::Refused(refused) => {
+                let rule = refused.rule.map_or("none", |rule| rule.as_str());
+                let at = refused
+                    .position
+                    .as_ref()
+                    .map_or_else(String::new, |position| format!(" at {position}"));
+                tracing::warn!(
+                    treasury.error.class = refused.class.as_str(),
+                    "price book file refused; the version in force stays"
+                );
+                anstream::eprintln!(
+                    "{WARN}adam-treasury:{WARN:#} price book file refused ({}, rule {rule}){at}; the version in force \
+                     stays, and the file is tried again when its content changes",
+                    refused.class
+                );
+            }
+            Outcome::Unreadable(why) => {
+                if said != Some(*why) {
+                    tracing::warn!("price book file could not be read");
+                    anstream::eprintln!(
+                        "{WARN}adam-treasury:{WARN:#} price book file {} could not be read: {}; read again every {}s",
+                        settings.file.display(),
+                        why.describe(),
+                        settings.every.as_secs()
+                    );
+                    said = Some(*why);
+                }
+            }
+            Outcome::Failed(class) => {
+                count_error(*class, "price_book");
+                tracing::warn!(
+                    treasury.error.class = class.as_str(),
+                    "loading the price book file failed"
+                );
+                anstream::eprintln!(
+                    "{WARN}adam-treasury:{WARN:#} loading the price book file failed ({class}); tried again in {}s",
+                    settings.every.as_secs()
+                );
+            }
+        }
+        tokio::time::sleep(settings.every).await;
+    }
+}
+
 /// The stop signals, registered before `serve` says it is listening: a signal that arrives after that line must
 /// find its handler installed, or the default action would end the process without a clean stop.
 struct StopSignals {
@@ -455,6 +537,13 @@ async fn run(settings: Settings) -> Result<()> {
         );
         (provider, settings.reconcile, settings.reconcile_every)
     });
+    if let Some(book) = &settings.price_book {
+        anstream::eprintln!(
+            "{ACCENT}adam-treasury:{ACCENT:#} the price book is loaded from {} at start and when its content changes, read every {}s; loadPriceList still works",
+            book.file.display(),
+            book.every.as_secs()
+        );
+    }
     let allowed = settings.allowed;
     anstream::eprintln!(
         "{ACCENT}adam-treasury:{ACCENT:#} usage partitions are dropped {} days after the window",
@@ -525,6 +614,9 @@ async fn run(settings: Settings) -> Result<()> {
             every,
         ))
     });
+    let price_book = settings
+        .price_book
+        .map(|book| tokio::spawn(price_book_forever(ledger.clone(), book)));
     let idempotency_gc = tokio::spawn(idempotency_gc_forever(store.pool().clone()));
     let sampler = tokio::spawn(sample_forever(ledger));
 
@@ -551,12 +643,18 @@ async fn run(settings: Settings) -> Result<()> {
     if let Some(reconcile) = &reconcile {
         reconcile.abort();
     }
+    if let Some(price_book) = &price_book {
+        price_book.abort();
+    }
     let _ = drain.await;
     let _ = partitions.await;
     let _ = sampler.await;
     let _ = idempotency_gc.await;
     if let Some(reconcile) = reconcile {
         let _ = reconcile.await;
+    }
+    if let Some(price_book) = price_book {
+        let _ = price_book.await;
     }
     store.close().await;
     Ok(())
