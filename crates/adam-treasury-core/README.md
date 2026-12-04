@@ -5,10 +5,10 @@ crate shares this vocabulary, taken from [ADR 0001](../../docs/architecture/09-a
 [ADR 0002](../../docs/architecture/09-architecture-decisions.md) and
 [ADR 0004](../../docs/architecture/09-architecture-decisions.md).
 
-**No rule of the ledger is here** (agent guide, rule 12). The draw order, the window, the checks of a batch, the
-once-only keys, the reversal cap, the reads, and the price book's checks, rating and rounding are SQL, in
-`adam-treasury-pg`'s migrations. This crate names what goes
-in and out of them; its constructors only hold what a type is (an id's alphabet, an amount's range).
+**No rule of the ledger is here** (agent guide, rule 12). These are SQL, in `adam-treasury-pg`'s migrations: the draw
+order, the window, the checks of a batch, the once-only keys and the reversal cap. So are the reads and the price book's
+checks, rating and rounding. This crate names what goes in and out of them; its constructors only hold what a type is
+(an id's alphabet, an amount's range).
 
 | Type | What |
 |---|---|
@@ -52,8 +52,9 @@ between them.
 
 ## Tests
 
-`cargo test -p adam-treasury-core`: unit tests next to each module (ids and their alphabets, the price book's names,
-amounts, quantities, dimensions, version ids, the calendar, the default lot order and window, refusal messages,
-positions and classes, the answer types, the comparisons' names and the default policy, idempotency keys, payment refusals and their classes, webhook headers, a
-hidden checkout URL). No database, no environment variable. `settle_*` is tested where both ports have an
-implementation: `adam-treasury-vpay`'s `tests/settle.rs` and `adam-treasury-http`'s `tests/flow.rs`.
+`cargo test -p adam-treasury-core` runs the unit tests next to each module. They cover ids and their alphabets, the
+price book's names, amounts, quantities, dimensions, version ids and the calendar. They also cover the default lot order
+and window, refusal messages, positions and classes, and the answer types. The rest cover the comparisons' names and the
+default policy, idempotency keys, payment refusals and their classes, webhook headers and a hidden checkout URL. No
+database, no environment variable. `settle_*` has its tests where both ports have an implementation:
+`adam-treasury-vpay`'s `tests/settle.rs` and `adam-treasury-http`'s `tests/flow.rs`.

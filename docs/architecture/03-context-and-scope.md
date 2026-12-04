@@ -1,7 +1,7 @@
 # 3. Context and scope
 
 The service is one binary, `adam-treasury serve`, in front of one PostgreSQL database. Everything else reaches it over
-HTTP, or is reached by it.
+HTTP, or the service reaches it over HTTP.
 
 ```mermaid
 flowchart LR

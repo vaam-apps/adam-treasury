@@ -1,8 +1,9 @@
 # The API contract
 
-The external API is a CrateStack schema, [`crates/adam-treasury-http/schema/treasury.cstack`](../../crates/adam-treasury-http/schema/treasury.cstack)
-([ADR 0003](../architecture/09-architecture-decisions.md)). CrateStack 0.21.2 generates no OpenAPI document; what
-it offers instead is checked in:
+The external API is a CrateStack schema,
+[`crates/adam-treasury-http/schema/treasury.cstack`](../../crates/adam-treasury-http/schema/treasury.cstack)
+([ADR 0003](../architecture/09-architecture-decisions.md)). CrateStack 0.21.2 generates no OpenAPI document; this
+repository checks in what it offers instead:
 
 | File | What | Made by |
 |---|---|---|
@@ -27,7 +28,7 @@ never charged zero ([ADR 0017](../architecture/09-architecture-decisions.md)).
 ([ADR 0016](../architecture/09-architecture-decisions.md)) no token is read. The owner and the subject come from two
 request headers. `ops.json` lists the token mode's rules, and every caller passes them in the headers mode.
 
-Typed clients come from the same schema. **Rust:** [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md), which
-generates its client from a copy of the schema with `include_client_schema!` and is published to crates.io on a release
+Typed clients come from the same schema. **Rust:** [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md),
+which generates its client from a copy of the schema with `include_client_schema!`. A release publishes it to crates.io
 ([ADR 0008](../architecture/09-architecture-decisions.md); not yet published). **Other languages:** `cratestack
-generate-typescript` and `generate-dart` on the same schema; none is generated in this repository.
+generate-typescript` and `generate-dart` on the same schema; this repository generates none.
