@@ -83,8 +83,8 @@ CrateStack's, in `adam-treasury-http`, which today only loads one: `loadPriceLis
 
 ## sqlx version
 
-sqlx is pinned `=0.9.0`, not the newer 0.9.1: CrateStack 0.21.1, the stack ADR 0001 names, pins `=0.9.0`, and Cargo
-cannot build two semver-compatible versions of one crate. Move them together.
+This crate pins sqlx `=0.9.0`, not the newer 0.9.1. CrateStack 0.21.2, the stack ADR 0001 names, pins `=0.9.0`. Cargo
+cannot build two semver-compatible versions of one crate, so move them together.
 
 ## Tests
 

@@ -13,9 +13,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked        # CI sets TREASURY_TEST_DATABASE_URL and TREASURY_TEST_REQUIRE_DB=1
 cargo test -p adam-treasury --test e2e   # the end-to-end suite alone (e2e/README.md; a database as below)
 cargo deny check                       # deny.toml: advisories, licences, bans, sources
-cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of Cargo.toml (CrateStack 0.21.1's)
-CRATESTACK_REQUIRE_VERSION=0.21.1 cratestack check --schema crates/adam-treasury-http/schema/treasury.cstack
-CRATESTACK_REQUIRE_VERSION=0.21.1 cratestack contract check --schema crates/adam-treasury-http/schema/treasury.cstack --lock crates/adam-treasury-http/schema/treasury.contracts.lock
+cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of Cargo.toml (CrateStack 0.21.2's)
+CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack check --schema crates/adam-treasury-http/schema/treasury.cstack
+CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack contract check --schema crates/adam-treasury-http/schema/treasury.cstack --lock crates/adam-treasury-http/schema/treasury.contracts.lock
 docker build -f docker/adam-treasury/Dockerfile --target smoke .   # pull requests: the image builds, --version and --help run
 sh examples/end-to-end/run.sh                                   # the end-to-end example: containers if Docker answers, else processes (README there)
 sh deploy/adam-treasury/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)

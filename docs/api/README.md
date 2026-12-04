@@ -1,7 +1,7 @@
 # The API contract
 
 The external API is a CrateStack schema, [`crates/adam-treasury-http/schema/treasury.cstack`](../../crates/adam-treasury-http/schema/treasury.cstack)
-([ADR 0003](../architecture/09-architecture-decisions.md)). CrateStack 0.21.1 generates no OpenAPI document; what
+([ADR 0003](../architecture/09-architecture-decisions.md)). CrateStack 0.21.2 generates no OpenAPI document; what
 it offers instead is checked in:
 
 | File | What | Made by |

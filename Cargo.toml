@@ -16,9 +16,9 @@ members = [
 ]
 
 [workspace.package]
-version = "0.12.0" # x-release-please-version
+version = "0.12.1" # x-release-please-version
 edition = "2024"
-# The MSRV: CrateStack 0.21.1 declares rust-version 1.98.0 (sqlx 0.9 needs 1.94). CI's MSRV job checks it.
+# The MSRV: CrateStack 0.21.2 declares rust-version 1.98.0 (sqlx 0.9 needs 1.94). CI's MSRV job checks it.
 rust-version = "1.98"
 license = "Apache-2.0"
 repository = "https://github.com/vaam-apps/adam-treasury"
@@ -42,9 +42,9 @@ anyhow = "1.0.105"
 # The command line: derive, coloured help (`color`), help wrapped to the terminal (`wrap_help`).
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions", "color", "wrap_help"] }
 # CrateStack, the external API (ADR 0003). Its crates require each other exactly; it pins sqlx `=0.9.0`.
-cratestack = { package = "cratestack-pg", version = "=0.21.1", default-features = false, features = ["postgres", "codec-json", "catalog"] }
+cratestack = { package = "cratestack-pg", version = "=0.21.2", default-features = false, features = ["postgres", "codec-json", "catalog"] }
 # The client-only facade of CrateStack, for `adam-treasury-sdk` (ADR 0008): no axum, no sqlx. Moves with the line above.
-cratestack-client = { version = "=0.21.1" }
+cratestack-client = { version = "=0.21.2" }
 # The trait CrateStack's request authorizer is declared with.
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
@@ -94,7 +94,7 @@ sqlx-postgres = { version = "=0.9.0", default-features = false, features = ["off
 futures-core = { version = "0.3.34", default-features = false, features = ["alloc"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 tokio = { version = "1.54.1", default-features = false }
-# `=0.9.0`, not 0.9.1: CrateStack 0.21.1, the stack ADR 0001 names, pins sqlx `=0.9.0`, and Cargo cannot hold two
+# `=0.9.0`, not 0.9.1: CrateStack 0.21.2, the stack ADR 0001 names, pins sqlx `=0.9.0`, and Cargo cannot hold two
 # semver-compatible versions of one crate. Move both together.
 sqlx = { version = "=0.9.0", default-features = false, features = [
     "runtime-tokio",

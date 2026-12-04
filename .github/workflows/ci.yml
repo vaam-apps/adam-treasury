@@ -171,7 +171,7 @@ jobs:
     timeout-minutes: 10
     env:
       # The CLI must be the release the crates are pinned to (Cargo.toml, `cratestack`).
-      CRATESTACK_REQUIRE_VERSION: "0.21.1"
+      CRATESTACK_REQUIRE_VERSION: "0.21.2"
       SCHEMA: crates/adam-treasury-http/schema/treasury.cstack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -185,7 +185,7 @@ jobs:
               || { echo "::error::crates/adam-treasury-sdk/$f differs from the root's: cp $f crates/adam-treasury-sdk/ and commit"; exit 1; }
           done
       - name: Install the CrateStack CLI
-        run: npm install --global @cratestack/cli@0.21.1
+        run: npm install --global @cratestack/cli@0.21.2
       - name: The schema checks
         run: cratestack check --schema "$SCHEMA"
       - name: The contract is a locked generation
@@ -242,7 +242,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CRATESTACK_REQUIRE_VERSION: "0.21.1"
+      CRATESTACK_REQUIRE_VERSION: "0.21.2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -254,7 +254,7 @@ jobs:
           cmp crates/adam-treasury-http/schema/treasury.cstack crates/adam-treasury-sdk/schema/treasury.cstack \
             || { echo "::error::crates/adam-treasury-sdk/schema/treasury.cstack differs from the server's: cp crates/adam-treasury-http/schema/treasury.cstack crates/adam-treasury-sdk/schema/ and commit"; exit 1; }
       - name: Install the CrateStack CLI
-        run: npm install --global @cratestack/cli@0.21.1
+        run: npm install --global @cratestack/cli@0.21.2
       - name: The copy passes the schema checks
         run: cratestack check --schema crates/adam-treasury-sdk/schema/treasury.cstack
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
