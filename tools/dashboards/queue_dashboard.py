@@ -165,9 +165,10 @@ PANELS = [
     ),
     timeseries(
         'Price book loads by outcome',
-        'Increase of tries to load the price book from its file, by outcome: loaded, replayed, refused, unreadable or failed.',
+        'Tries to load the price book from its file over each rate window, by outcome: loaded, replayed, refused, '
+        'unreadable or failed.',
         (6, 66, 18, 8),
-        ['sum by (outcome) (increase(treasury_price_book_loads_total{job=~"$job"}[$__interval]))'],
+        ['sum by (outcome) (increase(treasury_price_book_loads_total{job=~"$job"}[$__rate_interval]))'],
         unit='short', fill=40, stacking='normal',
     ),
 ]

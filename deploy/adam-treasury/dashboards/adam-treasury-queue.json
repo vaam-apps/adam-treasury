@@ -1248,7 +1248,7 @@
       "id": 26,
       "type": "timeseries",
       "title": "Price book loads by outcome",
-      "description": "Increase of tries to load the price book from its file, by outcome: loaded, replayed, refused, unreadable or failed.",
+      "description": "Tries to load the price book from its file over each rate window, by outcome: loaded, replayed, refused, unreadable or failed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1262,7 +1262,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (increase(treasury_price_book_loads_total{job=~\"$job\"}[$__interval]))",
+          "expr": "sum by (outcome) (increase(treasury_price_book_loads_total{job=~\"$job\"}[$__rate_interval]))",
           "legendFormat": "__auto",
           "datasource": {
             "type": "prometheus",
