@@ -1,9 +1,9 @@
 # openbilling-http
 
-The external API of openbilling-rs ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)): a
-CrateStack 0.21.1 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack), served by the router CrateStack
-generates from it, under `/v1`, over REST and JSON. Beside it, plain axum routes for the payment provider's webhook
-and the probes.
+The external API of openbilling-rs ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). It is a
+CrateStack 0.21.2 schema, [`schema/openbilling.cstack`](schema/openbilling.cstack). The router CrateStack generates from
+it serves the API under `/v1`, over REST and JSON. Beside it, plain axum routes serve the payment provider's webhook and
+the probes.
 
 ## Routes
 
@@ -121,13 +121,13 @@ the API answers is counted by class. Nothing a caller sent is a label or an attr
 
 ## The contract
 
-CrateStack 0.21.1 produces no OpenAPI document. The contract is CrateStack's: `schema/openbilling.contracts.lock`
+CrateStack 0.21.2 produces no OpenAPI document. The contract is CrateStack's: `schema/openbilling.contracts.lock`
 (`cratestack contract lock`) and [`docs/api/ops.json`](../../docs/api/ops.json) (`cratestack contract ops --json`:
 every operation, its rules, the roles they name and whether it needs a caller). CI's `API contract` job checks the
 schema, the lock and that `ops.json` is current, and refuses an operation a caller with no principal could reach.
 
 ```sh
-export CRATESTACK_REQUIRE_VERSION=0.21.1     # npm install --global @cratestack/cli@0.21.1
+export CRATESTACK_REQUIRE_VERSION=0.21.2     # npm install --global @cratestack/cli@0.21.2
 cratestack check --schema crates/openbilling-http/schema/openbilling.cstack
 cratestack contract check --schema crates/openbilling-http/schema/openbilling.cstack \
   --lock crates/openbilling-http/schema/openbilling.contracts.lock
