@@ -1,0 +1,4 @@
+# expect: treasury.auth.ownerHeader: needs treasury.auth.mode headers
+treasury:
+  auth:
+    ownerHeader: x-tenant-id

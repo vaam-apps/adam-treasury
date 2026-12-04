@@ -1,6 +1,0 @@
-# expect: openbilling.auth.issuerInternal: no credentials, query or fragment
-openbilling:
-  auth:
-    issuer: https://id.example.com
-    audience: billing
-    issuerInternal: https://user:pw@idp.example.com

@@ -1,17 +1,17 @@
 # The API contract
 
-The external API is a CrateStack schema, [`crates/openbilling-http/schema/openbilling.cstack`](../../crates/openbilling-http/schema/openbilling.cstack)
+The external API is a CrateStack schema, [`crates/adam-treasury-http/schema/treasury.cstack`](../../crates/adam-treasury-http/schema/treasury.cstack)
 ([ADR 0003](../architecture/09-architecture-decisions.md)). CrateStack 0.21.2 generates no OpenAPI document; what
 it offers instead is checked in:
 
 | File | What | Made by |
 |---|---|---|
 | [`ops.json`](ops.json) | Every operation: its route, kind, `@allow` and `@deny` rules, the roles they name, whether it needs a caller, and its contract digest | `cratestack contract ops --schema … --json` |
-| [`openbilling.contracts.lock`](../../crates/openbilling-http/schema/openbilling.contracts.lock) | The locked contract generations; a change that breaks one fails `cratestack contract check` | `cratestack contract lock` |
+| [`treasury.contracts.lock`](../../crates/adam-treasury-http/schema/treasury.contracts.lock) | The locked contract generations; a change that breaks one fails `cratestack contract check` | `cratestack contract lock` |
 
 CI's `API contract` job runs `cratestack check`, `cratestack contract check`, regenerates `ops.json` and fails on a
 difference, and fails on any operation a caller with no principal could reach. The routes, status codes and
-authentication are in [`crates/openbilling-http/README.md`](../../crates/openbilling-http/README.md).
+authentication are in [`crates/adam-treasury-http/README.md`](../../crates/adam-treasury-http/README.md).
 
 **`getAllowed` reports, the deployer judges.** Its answer carries the numbers the verdict was made from, whatever the
 verdict. They are `balanceMicros` (drawable credit less debt), `availableMicros`, `debtMicros` and `debtLimitMicros`. They are also `pastLimit` (debt above the limit), `memberSpentMicros` (the member's applied usage this UTC month), `memberCapMicros` and `memberRemainingMicros`. `allowed` and `refused` are the verdict of the comparisons the deployment's configuration file
@@ -27,7 +27,7 @@ never charged zero ([ADR 0017](../architecture/09-architecture-decisions.md)).
 ([ADR 0016](../architecture/09-architecture-decisions.md)) no token is read. The owner and the subject come from two
 request headers. `ops.json` lists the token mode's rules, and every caller passes them in the headers mode.
 
-Typed clients come from the same schema. **Rust:** [`openbilling-sdk`](../../crates/openbilling-sdk/README.md), which
+Typed clients come from the same schema. **Rust:** [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md), which
 generates its client from a copy of the schema with `include_client_schema!` and is published to crates.io on a release
 ([ADR 0008](../architecture/09-architecture-decisions.md); not yet published). **Other languages:** `cratestack
 generate-typescript` and `generate-dart` on the same schema; none is generated in this repository.

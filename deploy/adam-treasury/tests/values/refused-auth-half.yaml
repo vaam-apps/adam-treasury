@@ -1,0 +1,4 @@
+# expect: treasury.auth.audience: set it with treasury.auth.issuer, or set neither
+treasury:
+  auth:
+    issuer: https://idp.example/realms/billing

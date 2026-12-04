@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generates deploy/dashboards/openbilling-queue.json (and the chart's copy). Standard library only.
+"""Generates deploy/dashboards/adam-treasury-queue.json (and the chart's copy). Standard library only.
 
 Run `python3 tools/dashboards/queue_dashboard.py`; CI runs `tools/dashboards/generate.sh` and fails on any difference.
-Every metric is the Prometheus name of an instrument of the service (crates/openbilling-metrics); a test
-(crates/openbilling-telemetry/tests/dashboards.rs) holds each query to that list.
+Every metric is the Prometheus name of an instrument of the service (crates/adam-treasury-metrics); a test
+(crates/adam-treasury-telemetry/tests/dashboards.rs) holds each query to that list.
 """
 
 import thresholds
@@ -15,7 +15,7 @@ PANELS = [
         'Backlog',
         'Usage events received and not yet decided. Climbs when the drain is behind or stopped.',
         (0, 1, 6, 5),
-        ['max(openbilling_queue_backlog{job=~"$job"})'],
+        ['max(treasury_queue_backlog{job=~"$job"})'],
         unit='short',
         steps=thresholds.steps('queue_backlog'),
     ),
@@ -23,7 +23,7 @@ PANELS = [
         'Oldest event age',
         'How long the oldest undecided event has waited: what a producer would feel as lag.',
         (6, 1, 6, 5),
-        ['max(openbilling_queue_oldest_age_seconds{job=~"$job"})'],
+        ['max(treasury_queue_oldest_age_seconds{job=~"$job"})'],
         unit='s',
         steps=thresholds.steps('queue_oldest_age_seconds'),
     ),
@@ -31,7 +31,7 @@ PANELS = [
         'Drain lag',
         'Seconds since a drain pass last succeeded. It grows when the drain fails or does not run, even with an empty queue.',
         (12, 1, 6, 5),
-        ['max(openbilling_drain_lag_seconds{job=~"$job"})'],
+        ['max(treasury_drain_lag_seconds{job=~"$job"})'],
         unit='s',
         steps=thresholds.steps('drain_lag_seconds'),
     ),
@@ -39,7 +39,7 @@ PANELS = [
         'Drain error ratio',
         'The share of drain passes that failed, over the range.',
         (18, 1, 6, 5),
-        ['sum(rate(openbilling_drain_runs_total{job=~"$job",result="error"}[$__rate_interval])) / sum(rate(openbilling_drain_runs_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum(rate(treasury_drain_runs_total{job=~"$job",result="error"}[$__rate_interval])) / sum(rate(treasury_drain_runs_total{job=~"$job"}[$__rate_interval]))'],
         unit='percentunit',
         steps=thresholds.steps('drain_error_ratio'),
     ),
@@ -47,14 +47,14 @@ PANELS = [
         'Backlog and oldest age',
         "The queue's size and the age of its oldest event, over time.",
         (0, 6, 12, 8),
-        [('max(openbilling_queue_backlog{job=~"$job"})', 'backlog'), ('max(openbilling_queue_oldest_age_seconds{job=~"$job"})', 'oldest age (s)')],
+        [('max(treasury_queue_backlog{job=~"$job"})', 'backlog'), ('max(treasury_queue_oldest_age_seconds{job=~"$job"})', 'oldest age (s)')],
         unit='short', fill=10, stacking='none',
     ),
     timeseries(
         'Drain lag over time',
         'Seconds since the last successful drain pass.',
         (12, 6, 12, 8),
-        [('max(openbilling_drain_lag_seconds{job=~"$job"})', 'lag')],
+        [('max(treasury_drain_lag_seconds{job=~"$job"})', 'lag')],
         unit='s', fill=10, stacking='none',
     ),
     row('Events', y=14),
@@ -62,28 +62,28 @@ PANELS = [
         'Events at intake by result and reason',
         'Events per second at intake: accepted, replayed, or refused by the rule (too_old, too_far_ahead, unpriced_meter, ...).',
         (0, 15, 12, 8),
-        ['sum by (result, reason) (rate(openbilling_intake_events_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (result, reason) (rate(treasury_intake_events_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=40, stacking='normal',
     ),
     timeseries(
         'Events decided by the drain',
         'Events per second the drain applied or refused (limit, unknown_account, id_reused, no_price).',
         (12, 15, 12, 8),
-        ['sum by (outcome, reason) (rate(openbilling_drain_events_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (outcome, reason) (rate(treasury_drain_events_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=40, stacking='normal',
     ),
     timeseries(
         'Drain duration (p50, p95)',
         'How long one drain pass takes.',
         (0, 23, 12, 8),
-        [('histogram_quantile(0.50, sum by (le) (rate(openbilling_drain_duration_seconds_bucket{job=~"$job"}[$__rate_interval])))', 'p50'), ('histogram_quantile(0.95, sum by (le) (rate(openbilling_drain_duration_seconds_bucket{job=~"$job"}[$__rate_interval])))', 'p95')],
+        [('histogram_quantile(0.50, sum by (le) (rate(treasury_drain_duration_seconds_bucket{job=~"$job"}[$__rate_interval])))', 'p50'), ('histogram_quantile(0.95, sum by (le) (rate(treasury_drain_duration_seconds_bucket{job=~"$job"}[$__rate_interval])))', 'p95')],
         unit='s', fill=10, stacking='none',
     ),
     timeseries(
         'Drain passes by result',
         'Drain passes per second, ok and error.',
         (12, 23, 12, 8),
-        ['sum by (result) (rate(openbilling_drain_runs_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (result) (rate(treasury_drain_runs_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=10, stacking='none',
     ),
     row('PostgreSQL', y=31),
@@ -121,7 +121,7 @@ PANELS = [
         'Payment mismatches (1 h)',
         'Payments read back that differ from the top-up recorded for them, over the last hour. Colours are the alert thresholds.',
         (0, 49, 6, 8),
-        ['sum((openbilling_payments_mismatches_total{job=~"$job"} unless openbilling_payments_mismatches_total{job=~"$job"} offset 1h) or increase(openbilling_payments_mismatches_total{job=~"$job"}[1h]))'],
+        ['sum((treasury_payments_mismatches_total{job=~"$job"} unless treasury_payments_mismatches_total{job=~"$job"} offset 1h) or increase(treasury_payments_mismatches_total{job=~"$job"}[1h]))'],
         unit='short', decimals=0,
         steps=thresholds.steps('payment_mismatches'), minimum=0,
     ),
@@ -129,21 +129,21 @@ PANELS = [
         'Payment mismatches by field',
         'Increase of mismatching payments by the field that differed: owner, label, currency, amount or unrecorded.',
         (6, 49, 18, 8),
-        ['sum by (field) (increase(openbilling_payments_mismatches_total{job=~"$job"}[$__interval]))'],
+        ['sum by (field) (increase(treasury_payments_mismatches_total{job=~"$job"}[$__interval]))'],
         unit='short', fill=40, stacking='normal',
     ),
     timeseries(
         'Top-ups reconciled by outcome',
         'Pending top-ups the reconciler read back per second: credited, replayed, pending, not_ours, canceled, mismatch or error.',
         (0, 57, 12, 8),
-        ['sum by (outcome) (rate(openbilling_topups_reconciled_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (outcome) (rate(treasury_topups_reconciled_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=40, stacking='normal',
     ),
     stat(
         'Expired top-ups (1 h)',
         'Pending top-ups moved to expired in the last hour. Colours are the alert thresholds.',
         (12, 57, 6, 8),
-        ['sum((openbilling_topups_expired_total{job=~"$job"} unless openbilling_topups_expired_total{job=~"$job"} offset 1h) or increase(openbilling_topups_expired_total{job=~"$job"}[1h]))'],
+        ['sum((treasury_topups_expired_total{job=~"$job"} unless treasury_topups_expired_total{job=~"$job"} offset 1h) or increase(treasury_topups_expired_total{job=~"$job"}[1h]))'],
         unit='short', decimals=0,
         steps=thresholds.steps('topups_expired'), minimum=0,
     ),
@@ -151,17 +151,17 @@ PANELS = [
         'Expired top-ups over time',
         'Increase of top-ups the reconciler stopped reading because they were older than its stop_after.',
         (18, 57, 6, 8),
-        ['sum(increase(openbilling_topups_expired_total{job=~"$job"}[$__interval]))'],
+        ['sum(increase(treasury_topups_expired_total{job=~"$job"}[$__interval]))'],
         unit='short', fill=10, stacking='none',
     ),
 ]
 
 if __name__ == "__main__":
     write(
-        "openbilling-queue",
+        "adam-treasury-queue",
         dashboard(
-            uid="openbilling-queue",
-            title="openbilling: queue, drain and database",
+            uid="adam-treasury-queue",
+            title="adam-treasury: queue, drain and database",
             description="The usage queue, the drain that decides it, the ledger postings and PostgreSQL. Panels are described in deploy/dashboards/README.md.",
             panels=PANELS,
         ),

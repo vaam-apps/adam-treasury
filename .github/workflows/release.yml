@@ -1,7 +1,7 @@
 name: release
 
-# Publishes the image `ghcr.io/<owner>/<repository>` (ghcr.io/vaam-apps/openbilling-rs) and, for a release, the
-# Helm chart `oci://ghcr.io/<owner>/charts/openbilling` (ADR 0005). The shape is vaam-apps/vpay's
+# Publishes the image `ghcr.io/<owner>/<repository>` (ghcr.io/vaam-apps/adam-treasury) and, for a release, the
+# Helm chart `oci://ghcr.io/<owner>/charts/adam-treasury` (ADR 0005). The shape is vaam-apps/vpay's
 # (`.github/workflows/release.yml` at master, read 2026-11-27): one build per architecture on a native runner, pushed
 # by digest; one job that assembles the multi-arch index, tags it and signs it; one job that publishes the chart.
 #
@@ -14,7 +14,7 @@ name: release
 #   a push to main                      ->  `sha-<7>`, `edge` (development only; no chart)
 # There is never a `latest`: production runs fixed versions only, and the chart refuses `latest`.
 #
-# On a tag, `publish-sdk` also publishes the `openbilling-sdk` crate to crates.io (ADR 0008), by trusted publishing
+# On a tag, `publish-sdk` also publishes the `adam-treasury-sdk` crate to crates.io (ADR 0008), by trusted publishing
 # (OIDC, no stored secret), and only when the repository variable CRATES_IO_PUBLISH is `true`, the crate already exists
 # on crates.io (the first release is published by hand) and this version is not yet published. It gates nothing.
 #
@@ -68,10 +68,10 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF#refs/tags/v}"
           cargo="$(sed -n 's/^version = "\([^"]*\)" # x-release-please-version$/\1/p' Cargo.toml | head -1)"
-          chart="$(sed -n 's/^version: *\([^ #"]*\) # x-release-please-version$/\1/p' deploy/openbilling/Chart.yaml | head -1)"
-          app="$(sed -n 's/^appVersion: *"\([^"]*\)" # x-release-please-version$/\1/p' deploy/openbilling/Chart.yaml | head -1)"
+          chart="$(sed -n 's/^version: *\([^ #"]*\) # x-release-please-version$/\1/p' deploy/adam-treasury/Chart.yaml | head -1)"
+          app="$(sed -n 's/^appVersion: *"\([^"]*\)" # x-release-please-version$/\1/p' deploy/adam-treasury/Chart.yaml | head -1)"
           echo "tag=${tag} Cargo.toml=${cargo} chart=${chart} appVersion=${app}"
-          [[ "$cargo" == "$tag" ]] || { echo "::error::Cargo.toml's version '${cargo}' is not the tag v${tag}: openbilling --version would lie"; exit 1; }
+          [[ "$cargo" == "$tag" ]] || { echo "::error::Cargo.toml's version '${cargo}' is not the tag v${tag}: adam-treasury --version would lie"; exit 1; }
           [[ "$chart" == "$tag" ]] || { echo "::error::Chart.yaml's version '${chart}' is not the tag v${tag}"; exit 1; }
           [[ "$app" == "$tag" ]] || { echo "::error::Chart.yaml's appVersion '${app}' is not the tag v${tag}: the chart would default to an image this release did not build"; exit 1; }
 
@@ -115,24 +115,24 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=Apache-2.0
-            org.opencontainers.image.title=openbilling
+            org.opencontainers.image.title=adam-treasury
       # The smoke stage first: `--version` and `--help`, run on the runtime base as the runtime user. Nothing is
       # pushed if it fails, and its layers are the ones the image build below reuses.
       - name: Smoke test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/openbilling/Dockerfile
+          file: docker/adam-treasury/Dockerfile
           target: smoke
           platforms: ${{ matrix.platform.docker }}
           push: false
-          cache-from: type=gha,scope=openbilling-${{ matrix.platform.arch }}
+          cache-from: type=gha,scope=adam-treasury-${{ matrix.platform.arch }}
       - id: build
         name: Build and push by digest
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/openbilling/Dockerfile
+          file: docker/adam-treasury/Dockerfile
           target: runtime
           platforms: ${{ matrix.platform.docker }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -142,8 +142,8 @@ jobs:
           # what is inside. Both ride in the index.
           provenance: mode=max
           sbom: true
-          cache-from: type=gha,scope=openbilling-${{ matrix.platform.arch }}
-          cache-to: type=gha,mode=max,scope=openbilling-${{ matrix.platform.arch }}
+          cache-from: type=gha,scope=adam-treasury-${{ matrix.platform.arch }}
+          cache-to: type=gha,mode=max,scope=adam-treasury-${{ matrix.platform.arch }}
       - name: Record the digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -247,7 +247,7 @@ jobs:
       CHARTS: ${{ needs.meta.outputs.charts }}
       IMAGE: ${{ needs.meta.outputs.image }}
       IMAGE_DIGEST: ${{ needs.merge.outputs.digest }}
-      CHART_DIR: deploy/openbilling
+      CHART_DIR: deploy/adam-treasury
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -278,7 +278,7 @@ jobs:
           got="$(sha256sum "${CHART_DIR}/charts/common-5.3.0.tgz" | cut -d' ' -f1)"
           [[ -n "$want" && "$got" == "$want" ]] || { echo "::error::the common library is ${got}, not the pinned ${want}"; exit 1; }
           helm lint --strict "$CHART_DIR"
-          helm template openbilling "$CHART_DIR" > "${RUNNER_TEMP}/render.yaml"
+          helm template adam-treasury "$CHART_DIR" > "${RUNNER_TEMP}/render.yaml"
           sh "${CHART_DIR}/tests/render-check.sh" "${RUNNER_TEMP}/render.yaml" --require-digest
           version="$(sed -n 's/^version: *\([^ #"]*\) # x-release-please-version$/\1/p' "${CHART_DIR}/Chart.yaml" | head -1)"
           grep -qF "image: ${IMAGE}:${version}@${IMAGE_DIGEST}" "${RUNNER_TEMP}/render.yaml" || { echo "::error::the render does not pin ${IMAGE}:${version}@${IMAGE_DIGEST}"; exit 1; }
@@ -305,11 +305,11 @@ jobs:
         name: Is this version already published, and signed?
         run: |
           set -euo pipefail
-          chart="oci://${CHARTS}/openbilling"
+          chart="oci://${CHARTS}/adam-treasury"
           if out="$(helm show chart "$chart" --version "$VERSION" 2>&1)"; then
             digest="$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' <<< "$out" | head -1)"
             [[ -n "$digest" ]] || { echo "::error::${chart}:${VERSION} is published but helm printed no digest for it"; exit 1; }
-            if cosign download signature "${CHARTS}/openbilling@${digest}" > /dev/null 2>&1; then
+            if cosign download signature "${CHARTS}/adam-treasury@${digest}" > /dev/null 2>&1; then
               echo "::error::${chart}:${VERSION} is already published and signed; refusing to overwrite it"
               exit 1
             fi
@@ -330,11 +330,11 @@ jobs:
         run: |
           set -euo pipefail
           helm package "$CHART_DIR" --destination "${RUNNER_TEMP}/chart"
-          helm push "${RUNNER_TEMP}/chart/openbilling-${VERSION}.tgz" "oci://${CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/push.log"
+          helm push "${RUNNER_TEMP}/chart/adam-treasury-${VERSION}.tgz" "oci://${CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/push.log"
           digest="$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' "${RUNNER_TEMP}/push.log" | head -1)"
           [[ -n "$digest" ]] || { echo "::error::helm push printed no digest; there is nothing to sign"; exit 1; }
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "oci://${CHARTS}/openbilling:${VERSION}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+          echo "oci://${CHARTS}/adam-treasury:${VERSION}@${digest}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign the chart (cosign keyless, GitHub OIDC)
         env:
@@ -342,7 +342,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$DIGEST" ]] || { echo "::error::no chart digest to sign"; exit 1; }
-          cosign sign --yes "${CHARTS}/openbilling@${DIGEST}"
+          cosign sign --yes "${CHARTS}/adam-treasury@${DIGEST}"
 
   # The Rust SDK, for a release only, after the image and the chart (ADR 0008). Its own job: a crates.io outage must not
   # fail the image or the chart that were already published, and it needs no GHCR permission.
@@ -367,7 +367,7 @@ jobs:
       publish: ${{ steps.state.outputs.publish }}
       toolchain: ${{ steps.toolchain.outputs.version }}
     env:
-      CRATE: openbilling-sdk
+      CRATE: adam-treasury-sdk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -379,11 +379,11 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF#refs/tags/v}"
-          code="$(curl -s -o /dev/null -w '%{http_code}' -A 'openbilling-ci' "https://crates.io/api/v1/crates/${CRATE}/${version}")"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -A 'adam-treasury-ci' "https://crates.io/api/v1/crates/${CRATE}/${version}")"
           case "$code" in
             200) echo "::notice::${CRATE} ${version} is already on crates.io; nothing to publish"; echo "publish=false" >> "$GITHUB_OUTPUT" ;;
             404)
-              top="$(curl -s -o /dev/null -w '%{http_code}' -A 'openbilling-ci' "https://crates.io/api/v1/crates/${CRATE}")"
+              top="$(curl -s -o /dev/null -w '%{http_code}' -A 'adam-treasury-ci' "https://crates.io/api/v1/crates/${CRATE}")"
               if [[ "$top" == 200 ]]; then
                 echo "publish=true" >> "$GITHUB_OUTPUT"
               else
@@ -418,7 +418,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      CRATE: openbilling-sdk
+      CRATE: adam-treasury-sdk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

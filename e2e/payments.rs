@@ -1,11 +1,11 @@
-//! Scenario 8: a payment round trip through the provider, the vpay stand-in (`openbilling-vpay`, feature
+//! Scenario 8: a payment round trip through the provider, the vpay stand-in (`adam-treasury-vpay`, feature
 //! `stand-in`), which the service reaches over HTTP as it reaches vpay. The owner starts a top-up; the payer pays at
 //! the provider; a webhook signed as vpay signs it credits once, and a replay credits nothing more; a refund that
 //! reads back as succeeded reverses part of it.
 
-use openbilling_core::{Amount, CreditId, RefundStatus};
-use openbilling_testkit::payments::{Alteration, ProviderFixture, SignedWebhook};
-use openbilling_vpay::stand_in;
+use adam_treasury_core::{Amount, CreditId, RefundStatus};
+use adam_treasury_testkit::payments::{Alteration, ProviderFixture, SignedWebhook};
+use adam_treasury_vpay::stand_in;
 use serde_json::json;
 
 use crate::support::{Deployment, Extra, TempDir, Who, micros, now};
@@ -252,8 +252,8 @@ async fn a_paid_top_up_with_no_webhook_is_credited_once_by_the_reconciler_and_an
 /// afterwards is the credit's replay); a payment nobody recorded can only be dismissed. Only the operator may.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_operator_resolves_a_mismatched_top_up_once_and_only_the_operator() {
-    use openbilling_core::PaymentProvider;
-    use openbilling_testkit::payments::request;
+    use adam_treasury_core::PaymentProvider;
+    use adam_treasury_testkit::payments::request;
     if crate::support::database_url().is_none() {
         return;
     }

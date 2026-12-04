@@ -1,6 +1,6 @@
 # How the ledger's rules live in SQL migrations
 
-Every rule of the ledger is SQL in [`crates/openbilling-pg/migrations/`](../crates/openbilling-pg/migrations/). This page lists the migrations and what each holds.
+Every rule of the ledger is SQL in [`crates/adam-treasury-pg/migrations/`](../crates/adam-treasury-pg/migrations/). This page lists the migrations and what each holds.
 
 | Migration | What |
 |---|---|

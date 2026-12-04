@@ -1,6 +1,6 @@
 # How the configuration file works
 
-The service reads one YAML file. The example and the commands are in [the binary's README](../bin/openbilling/README.md); this page explains the keys.
+The service reads one YAML file. The example and the commands are in [the binary's README](../bin/adam-treasury/README.md); this page explains the keys.
 
 **Currencies and labels** (ADR 0013). The database holds a currency and an account label as a small integer, 1 to 32767.
 The file says which number means which ISO 4217 code and which label name. The API keeps speaking codes and names.
@@ -23,8 +23,8 @@ the file's numbers. A code it does not number stops the start, naming it, and ch
 configurable"); it is written as digits and a `d`, and anything else, `0d`, `3651d`, `90` or `1.5d` included, stops
 `serve` at start (no leading zero: `010d` is refused). `timeout` is the `lock_timeout` and `statement_timeout` of the job's connection, because a detach waits for every transaction on the table; a run that times out is logged and retried at the next hour. The job has no interval of its own: it runs in the background, at once and then hourly (so the service never waits for it to listen), with the job that makes
 partitions ahead, and two instances take turns through an advisory lock. It logs how many partitions it dropped, never
-their names, and counts them in `openbilling.partitions.dropped`. A failure of the job is logged by class and counted
-in `openbilling.errors` (`source=retention`); it does not stop the service.
+their names, and counts them in `treasury.partitions.dropped`. A failure of the job is logged by class and counted
+in `treasury.errors` (`source=retention`); it does not stop the service.
 
 **The pool and a pooler** ([ADR 0010](architecture/09-architecture-decisions.md)). Each `database` key left out is what the service always did. That is 10 connections, none kept idle, a 5 s wait, 10 minutes idle, 30 minutes of life and no statement timeout. A bad value stops `serve` at start, naming the key and never the value. A
 `minConnections` above `maxConnections` (10 when left out) is refused.
@@ -39,9 +39,9 @@ The store sends no startup option, not even `extra_float_digits`, which PgBounce
 in the transaction each statement runs in. While it is on, that costs a `BEGIN` and a `COMMIT` around each statement.
 
 `payments.unrecorded` decides what happens to a succeeded payment that no top-up was recorded for (ADR 0003, amended
-2026-11-28): one started before top-ups were recorded, or one openbilling never asked for. **`refuse` is the default**
+2026-11-28): one started before top-ups were recorded, or one adam-treasury never asked for. **`refuse` is the default**
 (fail closed: nothing is credited, and the payment is kept as a `mismatched` top-up of the field `unrecorded`, with the
-values read back, so an operator can list it; it is counted once in `openbilling.payments.mismatches` with
+values read back, so an operator can list it; it is counted once in `treasury.payments.mismatches` with
 `field=unrecorded`, however often it is read again. Read values that could not be stored, such as an id outside its
 alphabet, are refused and counted on every read); `credit` books it from what the provider reports, as before, for a
 deployment with top-ups in flight from an earlier version. A payment with no owner reference is not ours either way.
@@ -57,17 +57,17 @@ its recorded terms is a follow-up.
 a payment provider is configured, first after one `every`, and reads back the pending top-ups that are at least
 `pending_after` old and less than `stop_after` old, not read in the last `read_again_after`, at most `batch` a pass.
 Several instances share the work (a claim takes each top-up for one of them), and a webhook racing a pass books once. A top-up
-that reaches `stop_after` is read back one last time: paid, it is credited; canceled or different, it is closed; only one still pending at the provider becomes `expired` (counted in `openbilling.topups.expired`, and as the outcome `expired` of `openbilling.topups.reconciled`) and is not read again; a webhook or the operator's `reconcilePayment` still settles it. A last read that fails in any way (the provider unavailable or failing, a ledger error) leaves the top-up pending and is tried again after `read_again_after`; only the provider's explicit "no such payment" expires it unread. The backstop at `stop_after + last_read_for` expires a top-up only when at least one last read was attempted (`last_read_at >= created_at + stop_after`), and the last reads are claimed before it, so a paid top-up is never expired unread because a read failed; `last_read_for` must be at least `read_again_after`. A pass reads at most twice `batch` payments, the last reads first; the due ones least recently read first. Stopping the service cancels a running pass. Every
+that reaches `stop_after` is read back one last time: paid, it is credited; canceled or different, it is closed; only one still pending at the provider becomes `expired` (counted in `treasury.topups.expired`, and as the outcome `expired` of `treasury.topups.reconciled`) and is not read again; a webhook or the operator's `reconcilePayment` still settles it. A last read that fails in any way (the provider unavailable or failing, a ledger error) leaves the top-up pending and is tried again after `read_again_after`; only the provider's explicit "no such payment" expires it unread. The backstop at `stop_after + last_read_for` expires a top-up only when at least one last read was attempted (`last_read_at >= created_at + stop_after`), and the last reads are claimed before it, so a paid top-up is never expired unread because a read failed; `last_read_for` must be at least `read_again_after`. A pass reads at most twice `batch` payments, the last reads first; the due ones least recently read first. Stopping the service cancels a running pass. Every
 value has the default shown; a value outside its range, or a `stop_after` not longer than `pending_after`, stops `serve`
-at start. It logs counts only (credited, differed, failed) and counts the outcomes in `openbilling.topups.reconciled` (`credited`, `replayed` for one found credited already, `pending`, `expired` for a last read that found it still pending, `not_ours`, `canceled`, `mismatch`, `error`, which a pass that panicked also counts; the next pass runs); a
-failed pass is logged by class and counted in `openbilling.errors` (`source=reconcile`). A payment that differs from its top-up in
+at start. It logs counts only (credited, differed, failed) and counts the outcomes in `treasury.topups.reconciled` (`credited`, `replayed` for one found credited already, `pending`, `expired` for a last read that found it still pending, `not_ours`, `canceled`, `mismatch`, `error`, which a pass that panicked also counts; the next pass runs); a
+failed pass is logged by class and counted in `treasury.errors` (`source=reconcile`). A payment that differs from its top-up in
 any field is never credited and stays refused: the webhook acknowledges it, `reconcilePayment` answers `409`, and it is
-counted in `openbilling.payments.mismatches` and logged as a warning that names the field. An operator resolves it with `resolveTopUp` (credit the recorded terms, or dismiss); a mismatch no top-up was recorded for can only be dismissed.
+counted in `treasury.payments.mismatches` and logged as a warning that names the field. An operator resolves it with `resolveTopUp` (credit the recorded terms, or dismiss); a mismatch no top-up was recorded for can only be dismissed.
 
 Each `allowed` key may be left out (`at_or_above`). Every comparison is plain, so under `at_or_above` a limit or cap of
 zero refuses even with nothing used. `serve` prints the policy it runs with.
 
-The token verifier is [`openbilling-jwt`](../crates/openbilling-jwt/README.md)'s. `auth.issuer` and `auth.audience` come
+The token verifier is [`adam-treasury-jwt`](../crates/adam-treasury-jwt/README.md)'s. `auth.issuer` and `auth.audience` come
 both or neither, and an empty value is unset. The other `auth` keys need both.
 
 `auth.mode: headers` ([ADR 0016](architecture/09-architecture-decisions.md)) verifies no token. Every caller
@@ -99,7 +99,7 @@ asked for and kept fresh.
 `serve` refuses these at start and prints no value. They are both ways at once, a `client` with half its pair, a `token` with a token file, and any `vpay` key without a `base_url`.
 
 OpenTelemetry is the file's `telemetry`. It is **off unless an endpoint is set**. The
-[crate's README](../crates/openbilling-telemetry/README.md) lists the keys and what is refused.
+[crate's README](../crates/adam-treasury-telemetry/README.md) lists the keys and what is refused.
 
 `serve` starts the exporter first, so the start-up work is traced. It reads the queue and pool gauges every 15 s. It wraps each drain pass and partition run in a span and counts the loops' errors by class. It flushes the exporter for up to 5 s when it stops.
 

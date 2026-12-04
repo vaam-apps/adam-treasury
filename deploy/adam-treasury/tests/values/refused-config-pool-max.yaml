@@ -1,0 +1,6 @@
+# expect: treasury.config.database.pool.maxConnections: a whole number from 1 to 1000
+treasury:
+  config:
+    database:
+      pool:
+        maxConnections: 0

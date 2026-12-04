@@ -1,4 +1,0 @@
-# expect: openbilling.config.listen: not a key the chart leaves to config
-openbilling:
-  config:
-    listen: 0.0.0.0:8080

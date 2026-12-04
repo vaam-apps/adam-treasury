@@ -1,3 +1,0 @@
-# expect: openbilling.currencies: a list of {id, code, exponent}; at least one
-openbilling:
-  currencies: []

@@ -1,4 +1,4 @@
-# The image build's context is the repository root (docker/openbilling/Dockerfile). What it never needs:
+# The image build's context is the repository root (docker/adam-treasury/Dockerfile). What it never needs:
 .git
 target
 .agents

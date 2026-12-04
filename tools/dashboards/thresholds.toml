@@ -22,7 +22,7 @@ for = "10m"
 
 # The 99th percentile of the request duration of each route (and procedure), measured on the server: the owner's
 # requirement of 2026-11-28 is that every route answers in under a second (ADR 0009). Values are seconds; they must be
-# bounds of the duration buckets (crates/openbilling-metrics, `BUCKETS`: 0.005 ... 0.5, 1, 2.5 ... 10) to be read
+# bounds of the duration buckets (crates/adam-treasury-metrics, `BUCKETS`: 0.005 ... 0.5, 1, 2.5 ... 10) to be read
 # exactly, as a quantile inside a bucket is interpolated.
 [signals.http_p99_seconds]
 warning = 0.5
@@ -73,7 +73,7 @@ warning = 5
 critical = 50
 for = "1m"
 
-# The service stopped reporting: `absent_over_time(openbilling_drain_lag_seconds[window])` is true, so the alerts above,
+# The service stopped reporting: `absent_over_time(treasury_drain_lag_seconds[window])` is true, so the alerts above,
 # which need a series, cannot fire. Critical only. `window` is how long the metric must be missing from the query's
 # range (it must exceed the scrape and export interval); `for` is how long that must hold.
 [absence]

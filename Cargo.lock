@@ -3,6 +3,206 @@
 version = 4
 
 [[package]]
+name = "adam-treasury"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-cell",
+ "adam-treasury-core",
+ "adam-treasury-http",
+ "adam-treasury-jwt",
+ "adam-treasury-pg",
+ "adam-treasury-sdk",
+ "adam-treasury-telemetry",
+ "adam-treasury-testkit",
+ "adam-treasury-vpay",
+ "anstream",
+ "anstyle",
+ "anyhow",
+ "clap",
+ "cratestack-pg",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "adam-treasury-cell"
+version = "0.12.1"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
+name = "adam-treasury-core"
+version = "0.12.1"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "adam-treasury-example"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-core",
+ "adam-treasury-jwt",
+ "adam-treasury-testkit",
+ "adam-treasury-vpay",
+ "anyhow",
+ "axum",
+ "clap",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "adam-treasury-http"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-core",
+ "adam-treasury-metrics",
+ "adam-treasury-pg",
+ "adam-treasury-telemetry",
+ "adam-treasury-testkit",
+ "adam-treasury-vpay",
+ "cratestack-pg",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
+name = "adam-treasury-jwt"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-cell",
+ "adam-treasury-core",
+ "adam-treasury-http",
+ "adam-treasury-jwt",
+ "axum",
+ "base64 0.22.1",
+ "jsonwebtoken",
+ "reqwest",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "adam-treasury-metrics"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-cell",
+]
+
+[[package]]
+name = "adam-treasury-pg"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-cell",
+ "adam-treasury-core",
+ "adam-treasury-metrics",
+ "adam-treasury-testkit",
+ "futures-core",
+ "futures-util",
+ "serde",
+ "serde-saphyr",
+ "sqlx",
+ "sqlx-postgres",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "adam-treasury-sdk"
+version = "0.12.1"
+dependencies = [
+ "async-trait",
+ "cratestack-client",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "adam-treasury-telemetry"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-cell",
+ "adam-treasury-core",
+ "adam-treasury-metrics",
+ "adam-treasury-telemetry",
+ "axum",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "reqwest",
+ "rustls",
+ "serde-saphyr",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
+name = "adam-treasury-testkit"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-core",
+ "tokio",
+]
+
+[[package]]
+name = "adam-treasury-vpay"
+version = "0.12.1"
+dependencies = [
+ "adam-treasury-cell",
+ "adam-treasury-core",
+ "adam-treasury-metrics",
+ "adam-treasury-pg",
+ "adam-treasury-testkit",
+ "adam-treasury-vpay",
+ "axum",
+ "base64 0.22.1",
+ "hex",
+ "hmac",
+ "reqwest",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1748,206 +1948,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "openbilling"
-version = "0.12.1"
-dependencies = [
- "anstream",
- "anstyle",
- "anyhow",
- "clap",
- "cratestack-pg",
- "openbilling-cell",
- "openbilling-core",
- "openbilling-http",
- "openbilling-jwt",
- "openbilling-pg",
- "openbilling-sdk",
- "openbilling-telemetry",
- "openbilling-testkit",
- "openbilling-vpay",
- "reqwest",
- "rustls",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sqlx",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "openbilling-cell"
-version = "0.12.1"
-dependencies = [
- "tokio",
-]
-
-[[package]]
-name = "openbilling-core"
-version = "0.12.1"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "openbilling-example"
-version = "0.12.1"
-dependencies = [
- "anyhow",
- "axum",
- "clap",
- "openbilling-core",
- "openbilling-jwt",
- "openbilling-testkit",
- "openbilling-vpay",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "openbilling-http"
-version = "0.12.1"
-dependencies = [
- "cratestack-pg",
- "openbilling-core",
- "openbilling-metrics",
- "openbilling-pg",
- "openbilling-telemetry",
- "openbilling-testkit",
- "openbilling-vpay",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "openbilling-jwt"
-version = "0.12.1"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "jsonwebtoken",
- "openbilling-cell",
- "openbilling-core",
- "openbilling-http",
- "openbilling-jwt",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "openbilling-metrics"
-version = "0.12.1"
-dependencies = [
- "openbilling-cell",
-]
-
-[[package]]
-name = "openbilling-pg"
-version = "0.12.1"
-dependencies = [
- "futures-core",
- "futures-util",
- "openbilling-cell",
- "openbilling-core",
- "openbilling-metrics",
- "openbilling-testkit",
- "serde",
- "serde-saphyr",
- "sqlx",
- "sqlx-postgres",
- "thiserror",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "openbilling-sdk"
-version = "0.12.1"
-dependencies = [
- "async-trait",
- "cratestack-client",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "openbilling-telemetry"
-version = "0.12.1"
-dependencies = [
- "axum",
- "openbilling-cell",
- "openbilling-core",
- "openbilling-metrics",
- "openbilling-telemetry",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "reqwest",
- "rustls",
- "serde-saphyr",
- "serde_json",
- "thiserror",
- "tokio",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "url",
-]
-
-[[package]]
-name = "openbilling-testkit"
-version = "0.12.1"
-dependencies = [
- "openbilling-core",
- "tokio",
-]
-
-[[package]]
-name = "openbilling-vpay"
-version = "0.12.1"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "hex",
- "hmac",
- "openbilling-cell",
- "openbilling-core",
- "openbilling-metrics",
- "openbilling-pg",
- "openbilling-testkit",
- "openbilling-vpay",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "sqlx",
- "subtle",
- "thiserror",
- "tokio",
- "url",
-]
 
 [[package]]
 name = "openssl-probe"

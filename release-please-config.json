@@ -68,7 +68,7 @@
         },
         {
           "type": "generic",
-          "path": "deploy/openbilling/Chart.yaml"
+          "path": "deploy/adam-treasury/Chart.yaml"
         }
       ]
     }

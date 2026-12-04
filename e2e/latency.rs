@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use openbilling_core::{Amount, CreditId, RefundStatus};
-use openbilling_testkit::payments::{Alteration, ProviderFixture};
-use openbilling_vpay::stand_in;
+use adam_treasury_core::{Amount, CreditId, RefundStatus};
+use adam_treasury_testkit::payments::{Alteration, ProviderFixture};
+use adam_treasury_vpay::stand_in;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 

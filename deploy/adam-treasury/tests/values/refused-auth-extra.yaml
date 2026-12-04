@@ -1,0 +1,4 @@
+# expect: treasury.auth.roleMap: needs treasury.auth.issuer and treasury.auth.audience
+treasury:
+  auth:
+    roleMap: {billing-admin: operator}

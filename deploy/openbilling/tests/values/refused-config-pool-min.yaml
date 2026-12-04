@@ -1,7 +1,0 @@
-# expect: openbilling.config.database.pool.minConnections: from 0 to maxConnections
-openbilling:
-  config:
-    database:
-      pool:
-        maxConnections: 3
-        minConnections: 4

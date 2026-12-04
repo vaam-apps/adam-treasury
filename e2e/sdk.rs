@@ -1,9 +1,9 @@
-//! Scenario: the Rust SDK (`openbilling-sdk`, ADR 0008) against the real service. An operator opens an
+//! Scenario: the Rust SDK (`adam-treasury-sdk`, ADR 0008) against the real service. An operator opens an
 //! account and books a credit; a producer sends usage under an `Idempotency-Key`; an owner reads its balance. Every
 //! call is the SDK's, so the generated client, the facade's bearer token and key, and the service agree.
 
-use openbilling_sdk::generated::cratestack_schema::{procedures, types};
-use openbilling_sdk::{Classify, Client, ErrorClass, IdempotencyKey};
+use adam_treasury_sdk::generated::cratestack_schema::{procedures, types};
+use adam_treasury_sdk::{Classify, Client, ErrorClass, IdempotencyKey};
 
 use std::time::{Duration, Instant};
 

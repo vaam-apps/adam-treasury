@@ -1,0 +1,6 @@
+# expect: treasury.auth.issuerInternal: https, or http to a loopback or cluster-local host
+treasury:
+  auth:
+    issuer: https://id.example.com
+    audience: billing
+    issuerInternal: http://idp.example.com:8080

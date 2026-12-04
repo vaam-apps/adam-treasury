@@ -1,0 +1,5 @@
+# expect: treasury.config.allowed.debt_limit: at_or_above, above or never
+treasury:
+  config:
+    allowed:
+      debt_limit: below

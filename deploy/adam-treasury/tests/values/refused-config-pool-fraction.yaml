@@ -1,0 +1,6 @@
+# expect: treasury.config.database.pool.idleTimeoutMs: a whole number
+treasury:
+  config:
+    database:
+      pool:
+        idleTimeoutMs: 1.5

@@ -10,15 +10,15 @@ or `.github/`, runs everything. A docs-only change runs the docs check alone.
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked        # CI sets OPENBILLING_TEST_DATABASE_URL and OPENBILLING_TEST_REQUIRE_DB=1
-cargo test -p openbilling --test e2e   # the end-to-end suite alone (e2e/README.md; a database as below)
+cargo test --workspace --locked        # CI sets TREASURY_TEST_DATABASE_URL and TREASURY_TEST_REQUIRE_DB=1
+cargo test -p adam-treasury --test e2e   # the end-to-end suite alone (e2e/README.md; a database as below)
 cargo deny check                       # deny.toml: advisories, licences, bans, sources
 cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of Cargo.toml (CrateStack 0.21.2's)
-CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack check --schema crates/openbilling-http/schema/openbilling.cstack
-CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack contract check --schema crates/openbilling-http/schema/openbilling.cstack --lock crates/openbilling-http/schema/openbilling.contracts.lock
-docker build -f docker/openbilling/Dockerfile --target smoke .   # pull requests: the image builds, --version and --help run
+CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack check --schema crates/adam-treasury-http/schema/treasury.cstack
+CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack contract check --schema crates/adam-treasury-http/schema/treasury.cstack --lock crates/adam-treasury-http/schema/treasury.contracts.lock
+docker build -f docker/adam-treasury/Dockerfile --target smoke .   # pull requests: the image builds, --version and --help run
 sh examples/end-to-end/run.sh                                   # the end-to-end example: containers if Docker answers, else processes (README there)
-sh deploy/openbilling/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)
+sh deploy/adam-treasury/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)
 actionlint                                                      # not in CI; run it on any workflow change
 sh tools/dashboards/generate.sh && git diff --exit-code -- deploy tools/dashboards/tests   # the dashboards' and alerts' drift check
 sh tools/observability/run.sh          # the real Collector, Prometheus and Grafana against `serve` (a database as below; fetches ~700 MB once); OBS_LEG=otlp for Prometheus's native OTLP receiver
@@ -28,8 +28,8 @@ A database for the tests (PostgreSQL 19; the store refuses an older one). Its us
 databases: each test makes its own.
 
 ```sh
-docker run --rm -d --name openbilling-pg -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19.0
-export OPENBILLING_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
+docker run --rm -d --name adam-treasury-pg -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19.0
+export TREASURY_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres
 ```
 
 ## Commits and releases
@@ -42,5 +42,5 @@ what a reader of the release sees.
 
 Never edit a version line, tag by hand or push `latest`. Merging release-please's pull request tags `vX.Y.Z`;
 `release.yml` refuses a tag whose `Cargo.toml` or `Chart.yaml` version differs. A change to the image or the chart
-runs `sh deploy/openbilling/tests/check.sh` and, where a daemon exists, the smoke build. A new base image or chart
+runs `sh deploy/adam-treasury/tests/check.sh` and, where a daemon exists, the smoke build. A new base image or chart
 dependency is pinned by version and digest. Read the digest from its registry and mark it *verified* with the date.

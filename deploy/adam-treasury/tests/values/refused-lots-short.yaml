@@ -1,0 +1,4 @@
+# expect: treasury.lots: name each of allowance, promotion, adjustment and payment once
+treasury:
+  lots:
+    - {kind: payment, within: oldest_first}

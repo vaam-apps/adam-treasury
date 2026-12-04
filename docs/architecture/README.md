@@ -1,4 +1,4 @@
-# Architecture of openbilling-rs
+# Architecture of adam-treasury
 
 The architecture of the service in the [arc42](https://arc42.org/) template, one file per section. Sections with
 nothing true to say yet are left out.

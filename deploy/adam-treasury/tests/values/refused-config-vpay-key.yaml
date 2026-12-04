@@ -1,0 +1,6 @@
+# expect: treasury.config.vpay.token.retrys: not a key
+treasury:
+  config:
+    vpay:
+      token:
+        retrys: 3

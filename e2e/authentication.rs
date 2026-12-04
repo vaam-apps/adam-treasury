@@ -1,7 +1,7 @@
 //! Before the scenarios: the service verifies its callers. Without a token, or with one the issuer did not sign for
 //! this audience, nothing runs; a service started with no issuer refuses even a good token.
 
-use openbilling_jwt::test_issuer::{Signer, TestIssuer};
+use adam_treasury_jwt::test_issuer::{Signer, TestIssuer};
 use serde_json::json;
 
 use crate::support::{Deployment, Extra, Service, Who};

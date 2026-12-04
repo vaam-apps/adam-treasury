@@ -1,18 +1,18 @@
 #!/bin/sh
-# Tests a PUBLISHED release of openbilling in a k3d cluster on your own machine (see README.md).
+# Tests a PUBLISHED release of adam-treasury in a k3d cluster on your own machine (see README.md).
 # What it does, in order: resolve the image and the chart anonymously, cosign-verify them (when cosign is installed),
-# create the cluster `openbilling-smoke`, run PostgreSQL 19.0 in it, `helm install` the published chart, and ask
+# create the cluster `adam-treasury-smoke`, run PostgreSQL 19.0 in it, `helm install` the published chart, and ask
 # /healthz, /readyz and an unauthenticated /v1 call through a port-forward. It prints PASS or FAIL per step.
 set -eu
 
-CLUSTER=openbilling-smoke
+CLUSTER=adam-treasury-smoke
 CONTEXT="k3d-${CLUSTER}"
 NS=billing
 RELEASE=billing
-IMAGE_REPO=vaam-apps/openbilling-rs
-CHART_REPO=vaam-apps/charts/openbilling
+IMAGE_REPO=vaam-apps/adam-treasury
+CHART_REPO=vaam-apps/charts/adam-treasury
 COSIGN_OIDC_ISSUER=https://token.actions.githubusercontent.com
-COSIGN_IDENTITY_PREFIX=https://github.com/vaam-apps/openbilling-rs/.github/workflows/release.yml@refs/tags/v
+COSIGN_IDENTITY_PREFIX=https://github.com/vaam-apps/adam-treasury/.github/workflows/release.yml@refs/tags/v
 # The same PostgreSQL 19.0 release-check.yml and CI's Test job use, by tag and digest.
 POSTGRES_IMAGE='postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e'
 # k3s v1.37.2 (Kubernetes 1.37, the chart's tested minor): the tag is given to k3d, the index digest is checked after
@@ -103,7 +103,7 @@ cleanup() {
   rm -rf "$WORK"
 }
 finish() {
-  printf '\nSummary for openbilling %s\n%s' "$VERSION" "$RESULTS"
+  printf '\nSummary for adam-treasury %s\n%s' "$VERSION" "$RESULTS"
   if [ "$FAILED" = 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; fi
 }
 trap 'cleanup' EXIT
@@ -184,7 +184,7 @@ do_postgres() {
   if hm -n "$NS" status "$RELEASE" >/dev/null 2>&1; then hm -n "$NS" uninstall "$RELEASE" --wait >/dev/null; fi
   kc delete namespace "$NS" --ignore-not-found --wait >/dev/null
   kc create namespace "$NS" >/dev/null
-  kc -n "$NS" create secret generic openbilling-database \
+  kc -n "$NS" create secret generic adam-treasury-database \
     --from-literal=uri='postgres://postgres:check@postgres.billing.svc:5432/postgres' >/dev/null
   kc -n "$NS" apply -f - >/dev/null <<MANIFEST
 apiVersion: apps/v1
@@ -222,8 +222,8 @@ do_install() {
   hm pull "oci://ghcr.io/${CHART_REPO}" --version "$VERSION" --destination "$WORK" >"$WORK/pull.log" 2>&1 || { cat "$WORK/pull.log" >&2; return 1; }
   pulled=$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' "$WORK/pull.log" | head -1)
   [ "$pulled" = "$CHART_D" ] || { echo "helm pulled '${pulled:-no digest}', the resolved chart is ${CHART_D}" >&2; return 1; }
-  # The chart's own database Secret name and key are its defaults (`openbilling-database`, `uri`).
-  hm install "$RELEASE" "$WORK/openbilling-${VERSION}.tgz" --namespace "$NS" --wait --timeout 5m
+  # The chart's own database Secret name and key are its defaults (`adam-treasury-database`, `uri`).
+  hm install "$RELEASE" "$WORK/adam-treasury-${VERSION}.tgz" --namespace "$NS" --wait --timeout 5m
   img=$(kc -n "$NS" get deploy -l "app.kubernetes.io/instance=${RELEASE}" -o jsonpath='{.items[0].spec.template.spec.containers[0].image}')
   echo "the chart runs ${img}" >&2
   [ "$img" = "ghcr.io/${IMAGE_REPO}:${VERSION}@${IMAGE_D}" ] || { echo "not the resolved image ghcr.io/${IMAGE_REPO}:${VERSION}@${IMAGE_D}" >&2; return 1; }

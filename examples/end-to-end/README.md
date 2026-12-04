@@ -15,12 +15,12 @@ and 2 when it could not start.
 | Part | What it is |
 |---|---|
 | PostgreSQL 19 | The one database. The service refuses an older server |
-| `openbilling serve` | The service, read from `config.yaml`: its currencies (EUR and USD), its label (`main`), its lot order, its token verifier and its payment provider. Nothing else is configured |
+| `adam-treasury serve` | The service, read from `config.yaml`: its currencies (EUR and USD), its label (`main`), its lot order, its token verifier and its payment provider. Nothing else is configured |
 | The identity stand-in | The test issuer the repository's tests use. It serves its keys and, on request, signs a token for an operator, a producer or an owner |
 | The payment stand-in | The vpay stand-in the repository's tests use. The service reaches it over HTTP as it reaches vpay |
 | The control API | A few routes on the stand-ins' process that play the payer and the provider: pay, change an amount, refund. It also sends the signed webhooks |
 
-The stand-ins are the test doubles in `crates/openbilling-jwt` (feature `test-issuer`) and `crates/openbilling-vpay`
+The stand-ins are the test doubles in `crates/adam-treasury-jwt` (feature `test-issuer`) and `crates/adam-treasury-vpay`
 (feature `stand-in`). The example adds no fake of its own. Its Rust code, `src/main.rs`, only starts them on fixed
 ports and adds the control API.
 
@@ -58,7 +58,7 @@ then starts the processes. At the end it stops and removes all of it. These vari
 |---|---|
 | `EXAMPLE_DATABASE_URL` | Use this server, for example `postgres://postgres@127.0.0.1:5432/postgres`. The script creates a database and drops it at the end |
 | `PG_BIN` | The `bin` directory of a PostgreSQL 19, when `pg_config` does not name it. When you are root, the script starts it as the `postgres` user |
-| `OPENBILLING_BIN`, `STAND_INS_BIN` | Paths of binaries you built, to skip `cargo build` |
+| `TREASURY_BIN`, `STAND_INS_BIN` | Paths of binaries you built, to skip `cargo build` |
 
 The script always uses these ports. Stop whatever uses them first.
 

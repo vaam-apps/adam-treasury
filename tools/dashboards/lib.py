@@ -1,15 +1,15 @@
-"""Shared builders for the Grafana dashboards of openbilling-rs. Standard library only.
+"""Shared builders for the Grafana dashboards of adam-treasury. Standard library only.
 
 A dashboard is code: `timeseries` and `stat` take the panel's title, its description, its place on the 24-column
 grid and its queries; the JSON keys Grafana wants are written here once. `write` puts the file in
-`deploy/dashboards/` and the chart's copy in `deploy/openbilling/dashboards/`, byte for byte the same.
+`deploy/dashboards/` and the chart's copy in `deploy/adam-treasury/dashboards/`, byte for byte the same.
 """
 
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUTS = [ROOT / "deploy" / "dashboards", ROOT / "deploy" / "openbilling" / "dashboards"]
+OUTPUTS = [ROOT / "deploy" / "dashboards", ROOT / "deploy" / "adam-treasury" / "dashboards"]
 
 DATASOURCE = {"type": "prometheus", "uid": "${datasource}"}
 
@@ -99,7 +99,7 @@ def dashboard(uid, title, description, panels):
         "uid": uid,
         "title": title,
         "description": description,
-        "tags": ["openbilling"],
+        "tags": ["adam-treasury"],
         "schemaVersion": 39,
         "version": 1,
         "editable": True,
@@ -122,10 +122,10 @@ def dashboard(uid, title, description, panels):
                     "type": "query",
                     "datasource": DATASOURCE,
                     "query": {
-                        "query": "label_values(openbilling_drain_lag_seconds, job)",
+                        "query": "label_values(treasury_drain_lag_seconds, job)",
                         "refId": "job",
                     },
-                    "definition": "label_values(openbilling_drain_lag_seconds, job)",
+                    "definition": "label_values(treasury_drain_lag_seconds, job)",
                     "refresh": 2,
                     "includeAll": True,
                     "multi": True,

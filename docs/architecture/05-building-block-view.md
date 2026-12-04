@@ -4,20 +4,20 @@
 
 | Container | Technology | What it does |
 |---|---|---|
-| `openbilling serve` ([`bin/openbilling`](../../bin/openbilling/README.md)) | Rust, a static musl binary on distroless/static | Serves the API, drains the usage queue, prepares and drops partitions, reads back pending top-ups |
+| `adam-treasury serve` ([`bin/adam-treasury`](../../bin/adam-treasury/README.md)) | Rust, a static musl binary on distroless/static | Serves the API, drains the usage queue, prepares and drops partitions, reads back pending top-ups |
 | PostgreSQL | PostgreSQL 19 or later | Holds the queue, the once-only record, the ledger and every rule, in migrations |
 
 ## Crates of the service
 
 ```mermaid
 flowchart TB
-  bin["bin/openbilling<br/>composes the crates"]
-  http["openbilling-http<br/>external API"]
-  jwt["openbilling-jwt<br/>token verifier"]
-  pg["openbilling-pg<br/>PostgreSQL store"]
-  vpay["openbilling-vpay<br/>payment adapter"]
-  tel["openbilling-telemetry<br/>OpenTelemetry"]
-  core["openbilling-core<br/>types and ports"]
+  bin["bin/adam-treasury<br/>composes the crates"]
+  http["adam-treasury-http<br/>external API"]
+  jwt["adam-treasury-jwt<br/>token verifier"]
+  pg["adam-treasury-pg<br/>PostgreSQL store"]
+  vpay["adam-treasury-vpay<br/>payment adapter"]
+  tel["adam-treasury-telemetry<br/>OpenTelemetry"]
+  core["adam-treasury-core<br/>types and ports"]
   bin --> http
   bin --> jwt
   bin --> pg
@@ -32,16 +32,16 @@ flowchart TB
 
 | Crate | What |
 |---|---|
-| [`openbilling-core`](../../crates/openbilling-core/README.md) | The types and the storage ports, `LedgerStore` and `PriceBook`: ids, micro-unit amounts, quantities, time, credits, priced and raw events, refusals with a class. No I/O, no rule |
-| [`openbilling-pg`](../../crates/openbilling-pg/README.md) | The PostgreSQL store: the migrations, which hold every rule, the YAML price list's parser, and `PgLedger`, which calls them |
-| [`openbilling-testkit`](../../crates/openbilling-testkit/README.md) | The conformance suites of `LedgerStore`, `PriceBook` and `PaymentProvider`, and their fixtures |
-| [`openbilling-vpay`](../../crates/openbilling-vpay/README.md) | The vpay adapter of `PaymentProvider`, and a stand-in for vpay's API for tests |
-| [`openbilling-telemetry`](../../crates/openbilling-telemetry/README.md) | OpenTelemetry: the SDK pipeline over OTLP/HTTP JSON, the allowlist that cleans every span, the log layer, and the bridge from the closed metrics |
-| [`openbilling-http`](../../crates/openbilling-http/README.md) | The external API: a CrateStack schema over the ledger's tables, its procedures, bearer authentication, and the payment provider's webhook |
-| [`openbilling-jwt`](../../crates/openbilling-jwt/README.md) | The API's token verifier: a JWT against an issuer's keys, on ring |
-| [`openbilling-sdk`](../../crates/openbilling-sdk/README.md) | The Rust client, generated from the API's schema, on crates.io |
-| [`openbilling-cell`](../../crates/openbilling-cell/README.md) | State that code with no `await` changes in place, with no lock of `std`'s (ADR 0012) |
-| [`openbilling-metrics`](../../crates/openbilling-metrics/README.md) | The registry every crate records its metrics into, and nothing else |
+| [`adam-treasury-core`](../../crates/adam-treasury-core/README.md) | The types and the storage ports, `LedgerStore` and `PriceBook`: ids, micro-unit amounts, quantities, time, credits, priced and raw events, refusals with a class. No I/O, no rule |
+| [`adam-treasury-pg`](../../crates/adam-treasury-pg/README.md) | The PostgreSQL store: the migrations, which hold every rule, the YAML price list's parser, and `PgLedger`, which calls them |
+| [`adam-treasury-testkit`](../../crates/adam-treasury-testkit/README.md) | The conformance suites of `LedgerStore`, `PriceBook` and `PaymentProvider`, and their fixtures |
+| [`adam-treasury-vpay`](../../crates/adam-treasury-vpay/README.md) | The vpay adapter of `PaymentProvider`, and a stand-in for vpay's API for tests |
+| [`adam-treasury-telemetry`](../../crates/adam-treasury-telemetry/README.md) | OpenTelemetry: the SDK pipeline over OTLP/HTTP JSON, the allowlist that cleans every span, the log layer, and the bridge from the closed metrics |
+| [`adam-treasury-http`](../../crates/adam-treasury-http/README.md) | The external API: a CrateStack schema over the ledger's tables, its procedures, bearer authentication, and the payment provider's webhook |
+| [`adam-treasury-jwt`](../../crates/adam-treasury-jwt/README.md) | The API's token verifier: a JWT against an issuer's keys, on ring |
+| [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md) | The Rust client, generated from the API's schema, on crates.io |
+| [`adam-treasury-cell`](../../crates/adam-treasury-cell/README.md) | State that code with no `await` changes in place, with no lock of `std`'s (ADR 0012) |
+| [`adam-treasury-metrics`](../../crates/adam-treasury-metrics/README.md) | The registry every crate records its metrics into, and nothing else |
 
 The diagram shows the main dependencies only; `Cargo.toml` of each crate is the source.
 
@@ -51,6 +51,6 @@ The diagram shows the main dependencies only; `Cargo.toml` of each crate is the 
 |---|---|
 | [`e2e/`](../../e2e/README.md) | The end-to-end suite: the real service against PostgreSQL, through its API |
 | [`examples/end-to-end/`](../../examples/end-to-end/README.md) | A top-up, a promotion, usage and a refund through the real service, in one command |
-| `docker/openbilling/` | The image: a static musl build, distroless/static, non-root, a smoke stage |
-| [`deploy/openbilling/`](../../deploy/openbilling/README.md) | The Helm chart and its checks |
+| `docker/adam-treasury/` | The image: a static musl build, distroless/static, non-root, a smoke stage |
+| [`deploy/adam-treasury/`](../../deploy/adam-treasury/README.md) | The Helm chart and its checks |
 | [`deploy/dashboards/`](../../deploy/dashboards/README.md), [`deploy/alerts/`](../../deploy/alerts/README.md) | The Grafana dashboards and Prometheus alert rules, generated by `tools/dashboards/` |

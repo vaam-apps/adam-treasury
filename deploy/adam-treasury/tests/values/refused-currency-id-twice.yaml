@@ -1,0 +1,5 @@
+# expect: treasury.currencies: id 1 appears twice
+treasury:
+  currencies:
+    - {id: 1, code: EUR, exponent: 2}
+    - {id: 1, code: USD, exponent: 2}

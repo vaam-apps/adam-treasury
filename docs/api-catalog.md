@@ -91,7 +91,7 @@ catalog:
   baseUrl: https://billing.example.test
   apis:
     - anchor: /v1
-      title: OpenBilling API v1
+      title: Treasury API v1
       serviceDoc:
         - { href: "https://docs.example.test/billing", type: text/html }
       status:
@@ -110,7 +110,7 @@ x-content-type-options: nosniff
 
 {"linkset":[
   {"anchor":"https://billing.example.test/.well-known/api-catalog",
-   "item":[{"href":"https://billing.example.test/v1","title":"OpenBilling API v1"}]},
+   "item":[{"href":"https://billing.example.test/v1","title":"Treasury API v1"}]},
   {"anchor":"https://billing.example.test/v1",
    "service-doc":[{"href":"https://docs.example.test/billing","type":"text/html"}],
    "status":[{"href":"https://billing.example.test/readyz"}]}
@@ -122,9 +122,9 @@ x-content-type-options: nosniff
 | Item | Value |
 |---|---|
 | Listener | The one listener `serve` binds (`listen`). The route is merged beside the CrateStack router, outside its bearer check |
-| Code | `crates/openbilling-http/src/catalog.rs` (`Catalog`, `CatalogSection`); `serve` builds it from the file's `catalog` block |
+| Code | `crates/adam-treasury-http/src/catalog.rs` (`Catalog`, `CatalogSection`); `serve` builds it from the file's `catalog` block |
 | Metrics | The route is outside the request span and the request histogram of the API, so the catalogue adds no series |
-| Tests | `crates/openbilling-http/tests/catalog.rs` (the document, the headers, `HEAD`, `304`, `405`, the refusals, no credential needed) and `bin/openbilling/src/config.rs` (the default and the refusals in the file) |
+| Tests | `crates/adam-treasury-http/tests/catalog.rs` (the document, the headers, `HEAD`, `304`, `405`, the refusals, no credential needed) and `bin/adam-treasury/src/config.rs` (the default and the refusals in the file) |
 
 ## ✅ What was checked
 

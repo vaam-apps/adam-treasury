@@ -1,0 +1,5 @@
+# expect: treasury.auth.issuer: https, or http to a loopback address
+treasury:
+  auth:
+    issuer: http://idp.example/realms/billing
+    audience: billing

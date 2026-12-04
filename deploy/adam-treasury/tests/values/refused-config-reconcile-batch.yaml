@@ -1,0 +1,5 @@
+# expect: treasury.config.reconcile.batch: a whole number from 1 to 1000
+treasury:
+  config:
+    reconcile:
+      batch: 1001

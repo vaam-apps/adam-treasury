@@ -1,5 +1,0 @@
-# expect: openbilling.config.database.statementTimeoutMs: a whole number of milliseconds from 0 (none) to 86400000
-openbilling:
-  config:
-    database:
-      statementTimeoutMs: 86400001

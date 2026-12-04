@@ -1,6 +1,0 @@
-# expect: openbilling.auth.roleMap: each value maps to operator or producer
-openbilling:
-  auth:
-    issuer: https://idp.example/realms/billing
-    audience: billing
-    roleMap: {admin: owner}

@@ -1,5 +1,5 @@
 [package]
-name = "openbilling-example"
+name = "adam-treasury-example"
 description = "The stand-ins of the end-to-end example: an identity provider and a vpay, in one process, with a control API for the payer."
 readme = "README.md"
 version.workspace = true
@@ -17,11 +17,11 @@ path = "src/main.rs"
 anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
-openbilling-core.workspace = true
+adam-treasury-core.workspace = true
 # The two test doubles the repository's own tests use, run here as a process of their own (never in a shipping binary).
-openbilling-jwt = { workspace = true, features = ["test-issuer"] }
-openbilling-testkit.workspace = true
-openbilling-vpay = { workspace = true, features = ["stand-in"] }
+adam-treasury-jwt = { workspace = true, features = ["test-issuer"] }
+adam-treasury-testkit.workspace = true
+adam-treasury-vpay = { workspace = true, features = ["stand-in"] }
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true

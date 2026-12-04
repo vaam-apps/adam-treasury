@@ -1,8 +1,8 @@
 # How the ledger works
 
 The ledger books usage against credit. It is a double-entry ledger in PostgreSQL, and every rule of it is SQL. It sits
-in the store, [`openbilling-pg`](../crates/openbilling-pg/README.md), behind the `LedgerStore` port of
-[`openbilling-core`](../crates/openbilling-core/README.md) (see the [building blocks](architecture/05-building-block-view.md)).
+in the store, [`adam-treasury-pg`](../crates/adam-treasury-pg/README.md), behind the `LedgerStore` port of
+[`adam-treasury-core`](../crates/adam-treasury-core/README.md) (see the [building blocks](architecture/05-building-block-view.md)).
 
 ## Owners, accounts and credit
 
@@ -20,9 +20,9 @@ owner's debt. When a caller leaves the currency out, the ledger chooses it from 
 ```mermaid
 sequenceDiagram
   participant P as Producer
-  participant API as openbilling-http
-  participant PG as PostgreSQL (openbilling-pg)
-  participant W as Drain (openbilling serve)
+  participant API as adam-treasury-http
+  participant PG as PostgreSQL (adam-treasury-pg)
+  participant W as Drain (adam-treasury serve)
   P->>API: recordUsage or recordRawUsage
   API->>PG: ob_intake: once by event id and day
   Note over PG: a raw event is rated at intake by the price book version in force

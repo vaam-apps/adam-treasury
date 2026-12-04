@@ -1,0 +1,5 @@
+# expect: treasury.config.database.statementTimeoutMs: a whole number of milliseconds from 0 (none) to 86400000
+treasury:
+  config:
+    database:
+      statementTimeoutMs: 86400001

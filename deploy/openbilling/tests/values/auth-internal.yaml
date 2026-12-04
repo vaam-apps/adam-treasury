@@ -1,9 +1,0 @@
-# The token verifier reading its keys from the identity provider's in-cluster Service, tokens naming the public issuer.
-openbilling:
-  database:
-    existingSecret: billing-db-app
-    key: uri
-  auth:
-    issuer: https://id.example.com
-    issuerInternal: http://another-idp.identity.svc:8080
-    audience: billing

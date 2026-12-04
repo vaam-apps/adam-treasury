@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generates deploy/dashboards/openbilling-service.json (and the chart's copy). Standard library only.
+"""Generates deploy/dashboards/adam-treasury-service.json (and the chart's copy). Standard library only.
 
 Run `python3 tools/dashboards/service.py`; CI runs `tools/dashboards/generate.sh` and fails on any difference.
-Every metric is the Prometheus name of an instrument of the service (crates/openbilling-metrics); a test
-(crates/openbilling-telemetry/tests/dashboards.rs) holds each query to that list.
+Every metric is the Prometheus name of an instrument of the service (crates/adam-treasury-metrics); a test
+(crates/adam-treasury-telemetry/tests/dashboards.rs) holds each query to that list.
 """
 
 import thresholds
@@ -45,7 +45,7 @@ PANELS = [
         'Errors by class and source',
         'Errors the service answered or hit, by class (invalid, conflict, unavailable, internal) and where.',
         (12, 9, 12, 8),
-        ['sum by (class, source) (rate(openbilling_errors_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (class, source) (rate(treasury_errors_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=10, stacking='none',
     ),
     row('Latency', y=17),
@@ -76,14 +76,14 @@ PANELS = [
         'getAllowed verdicts',
         'getAllowed answers per second by verdict, the deciding check (debt_limit, balance, member_cap) and the mode it ran under: a rise of refusals is usage being stopped.',
         (0, 27, 12, 8),
-        ['sum by (verdict, check, mode) (rate(openbilling_allowed_checks_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (verdict, check, mode) (rate(treasury_allowed_checks_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=40, stacking='normal',
     ),
     stat(
         'Refused share of getAllowed',
         'The share of getAllowed answers that refused, over the range.',
         (12, 27, 6, 8),
-        ['sum(rate(openbilling_allowed_checks_total{job=~"$job",verdict="refused"}[$__rate_interval])) / sum(rate(openbilling_allowed_checks_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum(rate(treasury_allowed_checks_total{job=~"$job",verdict="refused"}[$__rate_interval])) / sum(rate(treasury_allowed_checks_total{job=~"$job"}[$__rate_interval]))'],
         unit='percentunit',
         steps=thresholds.steps('allowed_refused_ratio'),
     ),
@@ -91,7 +91,7 @@ PANELS = [
         'Ledger postings by kind',
         'Transactions booked per second: usage debits, credits, allowances, reversals. Replays are not counted.',
         (18, 27, 6, 8),
-        ['sum by (kind) (rate(openbilling_ledger_postings_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (kind) (rate(treasury_ledger_postings_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=10, stacking='none',
     ),
     row('The exporter', y=35),
@@ -99,24 +99,24 @@ PANELS = [
         'Telemetry dropped',
         "Spans and logs dropped per second because the exporter's queue was full: the collector is slow or down, or the service is busier than the queue.",
         (0, 36, 12, 8),
-        ['sum by (signal) (rate(openbilling_telemetry_dropped_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (signal) (rate(treasury_telemetry_dropped_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=10, stacking='none',
     ),
     timeseries(
         'Telemetry exports',
         "Export requests per second to the collector by signal and result. A rising failed band means this dashboard's own data is incomplete.",
         (12, 36, 12, 8),
-        ['sum by (signal, result) (rate(openbilling_telemetry_exports_total{job=~"$job"}[$__rate_interval]))'],
+        ['sum by (signal, result) (rate(treasury_telemetry_exports_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=10, stacking='none',
     ),
 ]
 
 if __name__ == "__main__":
     write(
-        "openbilling-service",
+        "adam-treasury-service",
         dashboard(
-            uid="openbilling-service",
-            title="openbilling: service",
+            uid="adam-treasury-service",
+            title="adam-treasury: service",
             description="The API: traffic, errors and latency, getAllowed verdicts and errors by class. Panels are described in deploy/dashboards/README.md.",
             panels=PANELS,
         ),

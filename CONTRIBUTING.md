@@ -32,15 +32,15 @@ cargo deny check            # if cargo-deny is installed
 A change to the image or the Helm chart also runs:
 
 ```sh
-docker build -f docker/openbilling/Dockerfile --target smoke .   # if Docker is installed
-sh deploy/openbilling/tests/check.sh                            # needs helm (v4) and kubeconform
+docker build -f docker/adam-treasury/Dockerfile --target smoke .   # if Docker is installed
+sh deploy/adam-treasury/tests/check.sh                            # needs helm (v4) and kubeconform
 ```
 
-The database test skips unless `OPENBILLING_TEST_DATABASE_URL` is set. To run it:
+The database test skips unless `TREASURY_TEST_DATABASE_URL` is set. To run it:
 
 ```sh
-docker run --rm -d --name openbilling-pg -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19.0
-OPENBILLING_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres cargo test --workspace --locked
+docker run --rm -d --name adam-treasury-pg -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19.0
+TREASURY_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres cargo test --workspace --locked
 ```
 
 A change to a crate's public API, environment variables or tests updates that crate's `README.md` in the same pull

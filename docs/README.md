@@ -1,6 +1,6 @@
 # Documentation
 
-Each page explains one part of openbilling-rs. The agent guide is [CLAUDE.md](../CLAUDE.md); `AGENTS.md` is a symlink
+Each page explains one part of adam-treasury. The agent guide is [CLAUDE.md](../CLAUDE.md); `AGENTS.md` is a symlink
 to it. The README at the root is the front door for people. Each crate has its own README.
 
 | You want to | Page |

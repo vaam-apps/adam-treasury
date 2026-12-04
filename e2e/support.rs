@@ -1,4 +1,4 @@
-//! The harness: a fresh PostgreSQL database, the real `openbilling serve` started as a process against it, a test
+//! The harness: a fresh PostgreSQL database, the real `adam-treasury serve` started as a process against it, a test
 //! issuer whose tokens the service verifies, and an HTTP client that speaks only the service's public API and its
 //! webhook route.
 //!
@@ -10,8 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use openbilling_core::Timestamp;
-use openbilling_jwt::test_issuer::{AUDIENCE, TestIssuer};
+use adam_treasury_core::Timestamp;
+use adam_treasury_jwt::test_issuer::{AUDIENCE, TestIssuer};
 use serde_json::{Value, json};
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection, PgPool};
@@ -33,15 +33,15 @@ pub async fn slot() -> SemaphorePermit<'static> {
 
 /// The database server, or `None` to skip: agent guide, rule 10.
 pub fn database_url() -> Option<String> {
-    match std::env::var("OPENBILLING_TEST_DATABASE_URL") {
+    match std::env::var("TREASURY_TEST_DATABASE_URL") {
         Ok(url) if !url.trim().is_empty() => Some(url),
         _ => {
-            let required = std::env::var("OPENBILLING_TEST_REQUIRE_DB").is_ok_and(|v| v == "1");
+            let required = std::env::var("TREASURY_TEST_REQUIRE_DB").is_ok_and(|v| v == "1");
             assert!(
                 !required,
-                "OPENBILLING_TEST_REQUIRE_DB=1 but OPENBILLING_TEST_DATABASE_URL is unset"
+                "TREASURY_TEST_REQUIRE_DB=1 but TREASURY_TEST_DATABASE_URL is unset"
             );
-            eprintln!("skipped: OPENBILLING_TEST_DATABASE_URL is unset");
+            eprintln!("skipped: TREASURY_TEST_DATABASE_URL is unset");
             None
         }
     }
@@ -118,7 +118,7 @@ pub struct Extra {
     pub yaml: String,
 }
 
-/// A running `openbilling serve`.
+/// A running `adam-treasury serve`.
 pub struct Service {
     child: Child,
     pub base: String,
@@ -127,7 +127,7 @@ pub struct Service {
 }
 
 impl Service {
-    /// Starts `openbilling serve` on a free loopback port against `database_url`, trusting `issuer`, and waits until
+    /// Starts `adam-treasury serve` on a free loopback port against `database_url`, trusting `issuer`, and waits until
     /// `/readyz` answers `200`. Panics with the service's log if it does not.
     pub async fn start(database_url: &str, issuer: &TestIssuer, extra: &Extra) -> Self {
         let trust = format!(
@@ -137,13 +137,13 @@ impl Service {
         Self::spawn(database_url, &trust, extra).await
     }
 
-    /// Starts `openbilling serve` in the headers mode (ADR 0016): no token is verified, and the person comes from the
+    /// Starts `adam-treasury serve` in the headers mode (ADR 0016): no token is verified, and the person comes from the
     /// default headers, `x-account-id` and `x-edge-sub`.
     pub async fn start_trusting_headers(database_url: &str, extra: &Extra) -> Self {
         Self::spawn(database_url, "auth:\n  mode: headers\n", extra).await
     }
 
-    /// Starts `openbilling serve` with no issuer configured.
+    /// Starts `adam-treasury serve` with no issuer configured.
     pub async fn start_without_issuer(database_url: &str) -> Self {
         Self::spawn(database_url, "", &Extra::default()).await
     }
@@ -179,7 +179,7 @@ impl Service {
             ),
         )
         .unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_openbilling"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_adam-treasury"));
         command
             .arg("serve")
             .arg("--config")
@@ -198,7 +198,7 @@ impl Service {
         loop {
             if let Some(status) = child.try_wait().unwrap() {
                 panic!(
-                    "openbilling serve exited with {status}:\n{}",
+                    "adam-treasury serve exited with {status}:\n{}",
                     std::fs::read_to_string(&log).unwrap_or_default()
                 );
             }
@@ -213,7 +213,7 @@ impl Service {
             if Instant::now() > deadline {
                 let _ = child.kill();
                 panic!(
-                    "openbilling serve was not ready in 60 s:\n{}",
+                    "adam-treasury serve was not ready in 60 s:\n{}",
                     std::fs::read_to_string(&log).unwrap_or_default()
                 );
             }
@@ -325,22 +325,22 @@ impl Deployment {
         })
     }
 
-    /// A fresh database and one service that reaches it through the PgBouncer `OPENBILLING_TEST_POOLER_URL` names (in
+    /// A fresh database and one service that reaches it through the PgBouncer `TREASURY_TEST_POOLER_URL` names (in
     /// transaction mode, in front of the same server): the pooled URL for requests, the database's own for the
     /// migrations, the advisory lock and `LISTEN`, and a pool and a statement timeout set in the configuration file
     /// (ADR 0010). `None` to skip.
     pub async fn start_behind_pooler() -> Option<Self> {
         let admin = database_url()?;
-        let pooler = match std::env::var("OPENBILLING_TEST_POOLER_URL") {
+        let pooler = match std::env::var("TREASURY_TEST_POOLER_URL") {
             Ok(url) if !url.trim().is_empty() => url,
             _ => {
                 let required =
-                    std::env::var("OPENBILLING_TEST_REQUIRE_POOLER").is_ok_and(|v| v == "1");
+                    std::env::var("TREASURY_TEST_REQUIRE_POOLER").is_ok_and(|v| v == "1");
                 assert!(
                     !required,
-                    "OPENBILLING_TEST_REQUIRE_POOLER=1 but OPENBILLING_TEST_POOLER_URL is unset"
+                    "TREASURY_TEST_REQUIRE_POOLER=1 but TREASURY_TEST_POOLER_URL is unset"
                 );
-                eprintln!("skipped: OPENBILLING_TEST_POOLER_URL is unset");
+                eprintln!("skipped: TREASURY_TEST_POOLER_URL is unset");
                 return None;
             }
         };

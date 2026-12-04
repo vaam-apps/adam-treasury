@@ -1,0 +1,5 @@
+# expect: treasury.config.retention.timeout: from 1s to 1h written like 300s or 5m
+treasury:
+  config:
+    retention:
+      timeout: 300

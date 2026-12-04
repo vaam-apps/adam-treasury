@@ -1,6 +1,6 @@
 # 3. Context and scope
 
-The service is one binary, `openbilling serve`, in front of one PostgreSQL database. Everything else reaches it over
+The service is one binary, `adam-treasury serve`, in front of one PostgreSQL database. Everything else reaches it over
 HTTP, or is reached by it.
 
 ```mermaid
@@ -8,7 +8,7 @@ flowchart LR
   producer["Producer service<br/>[System]<br/>Records usage, asks getAllowed"]
   operator["Operator<br/>[Person]<br/>Accounts, price lists, credit"]
   owner["Owner's app<br/>[System]<br/>Balances, statements, top-ups"]
-  ob["openbilling-rs<br/>[System: Rust]<br/>Rates usage, keeps the ledger"]
+  ob["adam-treasury<br/>[System: Rust]<br/>Rates usage, keeps the ledger"]
   pg[("PostgreSQL 19<br/>[Database]<br/>Queue, once-only record, ledger")]
   idp["OpenID Connect issuer<br/>[System]<br/>Signs bearer tokens"]
   pay["vpay<br/>[System]<br/>Payments and refunds"]

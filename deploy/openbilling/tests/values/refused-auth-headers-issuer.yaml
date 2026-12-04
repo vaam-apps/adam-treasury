@@ -1,6 +1,0 @@
-# expect: openbilling.auth.issuer: not with openbilling.auth.mode headers, which verifies no token
-openbilling:
-  auth:
-    mode: headers
-    issuer: https://id.example.com
-    audience: billing

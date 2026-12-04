@@ -1,0 +1,6 @@
+# expect: treasury.auth.issuerInternal: no credentials, query or fragment
+treasury:
+  auth:
+    issuer: https://id.example.com
+    audience: billing
+    issuerInternal: https://user:pw@idp.example.com

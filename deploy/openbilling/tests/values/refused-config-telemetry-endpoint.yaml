@@ -1,5 +1,0 @@
-# expect: openbilling.config.telemetry.endpoint: set openbilling.otel.endpoint instead
-openbilling:
-  config:
-    telemetry:
-      endpoint: http://collector:4318

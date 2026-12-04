@@ -70,4 +70,4 @@ jobs:
           VPAY_SANDBOX_CLIENT_ID: ${{ secrets.VPAY_SANDBOX_CLIENT_ID }}
           VPAY_SANDBOX_CLIENT_KEY: ${{ secrets.VPAY_SANDBOX_CLIENT_KEY }}
           VPAY_SANDBOX_WEBHOOK_SECRET: ${{ secrets.VPAY_SANDBOX_WEBHOOK_SECRET }}
-        run: cargo test -p openbilling-vpay --features stand-in --locked --test sandbox -- --nocapture
+        run: cargo test -p adam-treasury-vpay --features stand-in --locked --test sandbox -- --nocapture

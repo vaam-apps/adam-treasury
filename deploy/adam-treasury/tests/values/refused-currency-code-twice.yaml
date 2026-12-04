@@ -1,0 +1,5 @@
+# expect: treasury.currencies: the code of id 2 is also another currency's
+treasury:
+  currencies:
+    - {id: 1, code: EUR, exponent: 2}
+    - {id: 2, code: EUR, exponent: 2}

@@ -1,0 +1,25 @@
+# The payment provider, in the configuration file: every `*_file` is a path the deployer mounts from a Secret of its own
+# (`persistence`, not here), and the chart accepts the keys.
+treasury:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+  config:
+    vpay:
+      base_url: https://vpay.example
+      client:
+        id: merchant
+        key_file: /etc/adam-treasury/secrets/vpay/key.pem
+      token:
+        scope: payments:write
+      webhook_secrets_file: /etc/adam-treasury/secrets/vpay/webhook
+      payment_method_types: [card]
+    telemetry:
+      headers_file: /etc/adam-treasury/secrets/otel/headers
+persistence:
+  vpay:
+    type: secret
+    name: vpay-credentials
+    globalMounts:
+      - path: /etc/adam-treasury/secrets/vpay
+        readOnly: true

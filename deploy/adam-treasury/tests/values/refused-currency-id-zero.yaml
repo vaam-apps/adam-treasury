@@ -1,0 +1,4 @@
+# expect: treasury.currencies: an id is a whole number from 1 to 32767
+treasury:
+  currencies:
+    - {id: 0, code: EUR, exponent: 2}

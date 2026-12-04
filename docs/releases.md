@@ -6,18 +6,18 @@ its changelog. Merging it tags `vX.Y.Z`. The release workflow then builds the im
 
 ## What a release publishes
 
-| Ref | Image `ghcr.io/vaam-apps/openbilling-rs` | Chart `oci://ghcr.io/vaam-apps/charts/openbilling` |
+| Ref | Image `ghcr.io/vaam-apps/adam-treasury` | Chart `oci://ghcr.io/vaam-apps/charts/adam-treasury` |
 |---|---|---|
 | tag `vX.Y.Z` | `X.Y.Z`, `X.Y` | `X.Y.Z`, whose default image is `X.Y.Z` by tag and digest |
 | push to `main` | `sha-<7>`, `edge` (development only) | none |
 
 Images are built for amd64 and arm64 and carry their provenance and an SBOM. Images and charts are signed with cosign
-keyless, by `release.yml`'s identity. [The chart's README](../deploy/openbilling/README.md) has the `cosign verify`
+keyless, by `release.yml`'s identity. [The chart's README](../deploy/adam-treasury/README.md) has the `cosign verify`
 lines.
 
 ```sh
-docker build -f docker/openbilling/Dockerfile --target smoke .   # the static musl build and the image's smoke test, as CI runs it
-sh deploy/openbilling/tests/check.sh                            # the chart's checks (helm v4, kubeconform)
+docker build -f docker/adam-treasury/Dockerfile --target smoke .   # the static musl build and the image's smoke test, as CI runs it
+sh deploy/adam-treasury/tests/check.sh                            # the chart's checks (helm v4, kubeconform)
 ```
 
 ## Limits and gotchas
@@ -31,5 +31,5 @@ sh deploy/openbilling/tests/check.sh                            # the chart's ch
 
 ## Related
 
-- [Run what CI runs](run-the-checks.md) · [The chart](../deploy/openbilling/README.md)
+- [Run what CI runs](run-the-checks.md) · [The chart](../deploy/adam-treasury/README.md)
 - [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0005 and ADR 0006.
