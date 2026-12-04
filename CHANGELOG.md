@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.13.0](https://github.com/vaam-apps/adam-treasury/compare/v0.12.1...v0.13.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* the image is ghcr.io/vaam-apps/adam-treasury and the chart oci://ghcr.io/vaam-apps/charts/adam-treasury. The chart's values root is `treasury:` (was `openbilling:`), the files are under /etc/adam-treasury/, the metrics are `treasury_*` and the OTel names `treasury.*`.
+
+### Bug Fixes
+
+* the rename's follow-ups (ops.json schema, Grafana provisioning file, docs prose) ([#86](https://github.com/vaam-apps/adam-treasury/issues/86)) ([564dffe](https://github.com/vaam-apps/adam-treasury/commit/564dffe722cc3c4c82a419da19d7e0baf60c87e8))
+
+
+### Refactoring
+
+* rename openbilling to adam-treasury ([#84](https://github.com/vaam-apps/adam-treasury/issues/84)) ([7426091](https://github.com/vaam-apps/adam-treasury/commit/74260914f98539c73101e816589dc7e92dd52b73))
+
 ## [0.12.1](https://github.com/vaam-apps/openbilling-rs/compare/v0.12.0...v0.12.1) (2026-12-04)
 
 
