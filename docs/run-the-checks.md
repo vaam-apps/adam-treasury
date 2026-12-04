@@ -13,9 +13,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked        # CI sets OPENBILLING_TEST_DATABASE_URL and OPENBILLING_TEST_REQUIRE_DB=1
 cargo test -p openbilling --test e2e   # the end-to-end suite alone (e2e/README.md; a database as below)
 cargo deny check                       # deny.toml: advisories, licences, bans, sources
-cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of Cargo.toml (CrateStack 0.21.1's)
-CRATESTACK_REQUIRE_VERSION=0.21.1 cratestack check --schema crates/openbilling-http/schema/openbilling.cstack
-CRATESTACK_REQUIRE_VERSION=0.21.1 cratestack contract check --schema crates/openbilling-http/schema/openbilling.cstack --lock crates/openbilling-http/schema/openbilling.contracts.lock
+cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of Cargo.toml (CrateStack 0.21.2's)
+CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack check --schema crates/openbilling-http/schema/openbilling.cstack
+CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack contract check --schema crates/openbilling-http/schema/openbilling.cstack --lock crates/openbilling-http/schema/openbilling.contracts.lock
 docker build -f docker/openbilling/Dockerfile --target smoke .   # pull requests: the image builds, --version and --help run
 sh examples/end-to-end/run.sh                                   # the end-to-end example: containers if Docker answers, else processes (README there)
 sh deploy/openbilling/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)

@@ -7,7 +7,7 @@ updates:
     commit-message:
       prefix: build(deps)
     ignore:
-      # sqlx moves with CrateStack, whose crates require it exactly (`=0.9.0` for CrateStack 0.21.1): a bump alone
+      # sqlx moves with CrateStack, whose crates require it exactly (`=0.9.0` for CrateStack 0.21.2): a bump alone
       # cannot resolve. Move both by hand (Cargo.toml).
       - dependency-name: sqlx
   - package-ecosystem: github-actions
