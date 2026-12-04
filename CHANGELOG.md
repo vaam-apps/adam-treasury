@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/vaam-apps/adam-treasury/compare/v0.13.1...v0.14.0) (2026-12-04)
+
+
+### Features
+
+* **serve:** load the price book from a mounted file ([#89](https://github.com/vaam-apps/adam-treasury/issues/89)) ([126d2f3](https://github.com/vaam-apps/adam-treasury/commit/126d2f309705f6f89abcb001f1d5917e95064b6d))
+
 ## [0.13.1](https://github.com/vaam-apps/adam-treasury/compare/v0.13.0...v0.13.1) (2026-12-04)
 
 
