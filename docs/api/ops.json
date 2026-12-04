@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "schema": "adam-treasury",
+  "schema": "treasury",
   "transport": "rest",
   "ops": [
     {
