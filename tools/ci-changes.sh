@@ -12,7 +12,7 @@
 #   docs        docs                                   docs/, every Markdown page, the docs check, .agents/
 #   chart       chart                                  deploy/ (the chart, its tests, its values)
 #   dashboards  dashboards                             deploy/ and tools/ (the generator and its tests)
-#   image       image                                  docker/, the crates it builds, deploy/
+#   image       image                                  docker/, the crates it builds, deploy/, tools/image-scan.sh
 #
 # **Fails open**: no usable diff base, or a change to Cargo.toml, Cargo.lock, the toolchain, clippy.toml,
 # deny.toml or `.github/` (this workflow included), runs every area.
@@ -39,7 +39,7 @@ if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ] \
   grep -qE "^(docs/|.*\.md$|tools/docs-check|\.agents/|${shared})" <<<"$changed" || docs=false
   grep -qE "^(deploy/|${shared})" <<<"$changed" || chart=false
   grep -qE "^(deploy/|tools/|${shared})" <<<"$changed" || dashboards=false
-  grep -qE "^(docker/|crates/|bin/|deploy/|${shared})" <<<"$changed" || image=false
+  grep -qE "^(docker/|crates/|bin/|deploy/|tools/image-scan\.sh|${shared})" <<<"$changed" || image=false
 else
   echo "No usable diff base: running everything." >&2
 fi

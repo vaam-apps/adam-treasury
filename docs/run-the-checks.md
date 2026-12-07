@@ -17,6 +17,7 @@ cargo +1.98 check --workspace --all-targets --locked   # MSRV: rust-version of C
 CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack check --schema crates/adam-treasury-http/schema/treasury.cstack
 CRATESTACK_REQUIRE_VERSION=0.21.2 cratestack contract check --schema crates/adam-treasury-http/schema/treasury.cstack --lock crates/adam-treasury-http/schema/treasury.contracts.lock
 docker build -f docker/adam-treasury/Dockerfile --target smoke .   # pull requests: the image builds, --version and --help run
+bash tools/image-scan.sh IMAGE.tar|REF                            # Trivy 0.70.0 on a built image: a fixable HIGH or CRITICAL finding fails (pull requests and release.yml)
 sh examples/end-to-end/run.sh                                   # the end-to-end example: containers if Docker answers, else processes (README there)
 sh deploy/adam-treasury/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)
 actionlint                                                      # not in CI; run it on any workflow change
