@@ -127,6 +127,25 @@ jobs:
           platforms: ${{ matrix.platform.docker }}
           push: false
           cache-from: type=gha,scope=adam-treasury-${{ matrix.platform.arch }}
+      # Scanned before it is pushed (tools/image-scan.sh): a fixable HIGH or CRITICAL vulnerability fails this job, and
+      # nothing is pushed, indexed or signed. The push below builds the same layers again, from the builder's cache.
+      - name: Build the runtime stage for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/adam-treasury/Dockerfile
+          target: runtime
+          platforms: ${{ matrix.platform.docker }}
+          load: true
+          tags: adam-treasury:scan
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=adam-treasury-${{ matrix.platform.arch }}
+      - name: Scan the image with Trivy
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          docker save adam-treasury:scan -o "${RUNNER_TEMP}/image.tar"
+          tools/image-scan.sh "${RUNNER_TEMP}/image.tar"
       - id: build
         name: Build and push by digest
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

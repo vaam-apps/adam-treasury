@@ -405,6 +405,13 @@ jobs:
           tags: adam-treasury:ci
           push: false
           cache-from: type=gha,scope=adam-treasury-${{ matrix.arch }}
+      # A fixable HIGH or CRITICAL vulnerability in the runtime image fails the job (tools/image-scan.sh).
+      - name: Scan the image with Trivy
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          docker save adam-treasury:ci -o "${RUNNER_TEMP}/image.tar"
+          tools/image-scan.sh "${RUNNER_TEMP}/image.tar"
       # `--version` and `--help` never touch the network or a database. This runs `serve` itself from the static image:
       # it connects, applies the migrations, listens, and answers its health routes, on this runner's architecture
       # (the musl binary is otherwise never run against a database: the end-to-end suite runs the glibc host build).
