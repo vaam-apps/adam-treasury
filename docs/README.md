@@ -10,6 +10,7 @@ to it. The README at the root is the front door for people. Each crate has its o
 | Find where a ledger rule lives | [migrations.md](migrations.md) |
 | Set a key of the configuration file | [configuration.md](configuration.md) |
 | Load the price book from a mounted file | [load-the-price-book-from-a-file.md](load-the-price-book-from-a-file.md) |
+| Close a mismatched payment, as an operator | [resolve-a-payment-mismatch.md](resolve-a-payment-mismatch.md) |
 | Choose how callers authenticate | [auth.md](auth.md) |
 | Read the API contract | [api/README.md](api/README.md) |
 | Find the API catalogue, `/.well-known/api-catalog` | [api-catalog.md](api-catalog.md) |
