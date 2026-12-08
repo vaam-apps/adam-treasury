@@ -105,7 +105,7 @@ SIGNALS = {
         "kind": "increase",
         "metric": "treasury_payments_mismatches_total",
         "summary": "{} or more payments read back differ from their top-up in the last hour",
-        "meaning": "At least {value} payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand.",
+        "meaning": "At least {value} payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md.",
         "unit": "payments",
     },
     "topups_expired": {

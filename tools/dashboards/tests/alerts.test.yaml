@@ -286,7 +286,7 @@ tests:
               job: band
             exp_annotations:
               summary: "warning: 1 or more payments read back differ from their top-up in the last hour"
-              description: "At least 1 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand. See deploy/alerts/README.md."
+              description: "At least 1 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md. See deploy/alerts/README.md."
       - eval_time: 21m
         alertname: TreasuryPaymentMismatchesCritical
         exp_alerts:
@@ -295,7 +295,7 @@ tests:
               job: high
             exp_annotations:
               summary: "critical: 10 or more payments read back differ from their top-up in the last hour"
-              description: "At least 10 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand. See deploy/alerts/README.md."
+              description: "At least 10 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md. See deploy/alerts/README.md."
   - name: topups_expired
     interval: 1m
     input_series:
@@ -547,7 +547,7 @@ tests:
               job: edge
             exp_annotations:
               summary: "critical: 10 or more payments read back differ from their top-up in the last hour"
-              description: "At least 10 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand. See deploy/alerts/README.md."
+              description: "At least 10 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md. See deploy/alerts/README.md."
       - eval_time: 21m
         alertname: TreasuryPaymentMismatchesWarning
         exp_alerts: []
@@ -565,7 +565,7 @@ tests:
               job: first
             exp_annotations:
               summary: "warning: 1 or more payments read back differ from their top-up in the last hour"
-              description: "At least 1 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand. See deploy/alerts/README.md."
+              description: "At least 1 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md. See deploy/alerts/README.md."
   - name: topups_expired_critical_silent_in_band
     interval: 1m
     input_series:
