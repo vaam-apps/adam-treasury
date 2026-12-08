@@ -52,10 +52,8 @@ is not ours either way.
 
 **Upgrading a deployment that has top-ups in flight:** top-ups started before this version have no record. Set
 `payments.unrecorded: credit` for the upgrade, keep it until every top-up started before it has finished (at most
-`reconcile.stop_after`, 7 days by default, plus the time a payer takes to pay), then set `refuse`. A top-up marked
-mismatched that an operator has checked at the provider and finds right is recovered today by hand, with an operator
-adjustment credit of the recorded amount to the recorded account; a procedure that closes a mismatched top-up and credits
-its recorded terms is a follow-up.
+`reconcile.stop_after`, 7 days by default, plus the time a payer takes to pay), then set `refuse`. An
+operator closes a mismatched top-up with `resolveTopUp`, as [the runbook](resolve-a-payment-mismatch.md) says.
 
 `reconcile` is the timer that finds a paid top-up whose webhook never came (ADR 0003, amended 2026-11-28). It runs only
 with a payment provider configured, first after one `every`. Each pass reads back at most `batch` pending top-ups that
