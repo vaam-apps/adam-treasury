@@ -63,8 +63,8 @@ Two rules the service enforces:
   `422` `no_recorded_terms`.
 - `credit_recorded` for a payment the provider does not report as succeeded is `409`.
 
-To credit a payment that the service cannot credit, such as an `unrecorded` one that you confirmed, use `grantCredit`
-with the source `adjustment`, as an `operator`. That choice is yours, and it books a separate credit.
+For an `unrecorded` payment that you confirmed, `grantCredit` with the source `adjustment` books a separate credit.
+That choice is yours.
 
 ## Resolve it
 
