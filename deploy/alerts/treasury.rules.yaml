@@ -139,7 +139,7 @@ groups:
           severity: warning
         annotations:
           summary: "warning: 1 or more payments read back differ from their top-up in the last hour"
-          description: "At least 1 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand. See deploy/alerts/README.md."
+          description: "At least 1 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md. See deploy/alerts/README.md."
       - alert: TreasuryPaymentMismatchesCritical
         expr: "(sum by (job) ((treasury_payments_mismatches_total unless treasury_payments_mismatches_total offset 1h) or increase(treasury_payments_mismatches_total[1h]))) >= 10"
         for: 1m
@@ -147,7 +147,7 @@ groups:
           severity: critical
         annotations:
           summary: "critical: 10 or more payments read back differ from their top-up in the last hour"
-          description: "At least 10 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, and settle each by hand. See deploy/alerts/README.md."
+          description: "At least 10 payments read back from the payment provider differ from the top-up recorded for them over the last hour (owner, label, currency or amount): read the `field` label on the payments panel, then resolve each with `resolveTopUp`. Runbook: docs/resolve-a-payment-mismatch.md. See deploy/alerts/README.md."
       - alert: TreasuryTopUpsExpiredWarning
         expr: "(sum by (job) ((treasury_topups_expired_total unless treasury_topups_expired_total offset 1h) or increase(treasury_topups_expired_total[1h]))) >= 5 and (sum by (job) ((treasury_topups_expired_total unless treasury_topups_expired_total offset 1h) or increase(treasury_topups_expired_total[1h]))) < 50"
         for: 1m
