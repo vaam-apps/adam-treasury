@@ -1,0 +1,67 @@
+# Size a deployment
+
+To size a deployment, estimate the disk the events need, check that the drain keeps up, and set the pool and the
+retention margin. The figures come from one container ([the results](benchmark-results.md)). Measure your own hardware
+before you rely on them: `sh tools/bench/usage.sh` does it.
+
+## Before you start
+
+- Know your events per day, `N`, and the peak in events per second, `P`.
+- Know how many days the deployment must run, `D`. The ledger keeps its outcomes, transactions and entries for good.
+- Know the `retention.margin` you will set. The default is 90 days.
+
+## Estimate the disk
+
+1. Count the days a usage partition lives: 7 days of intake window, plus the margin, plus today. With the default margin
+   that is 98 days. Call it `R`.
+2. Estimate the permanent growth: `N × D × 1.2 KB`. Each event adds a row to `ob_event_outcome` and `ob_txn`, and two
+   rows to `ob_entry`. Measured: 1 150 bytes with 18-character event ids.
+3. Estimate the queue: `N × R × 0.5 KB`. Each event adds one row to `ob_usage_event` for `R` days. Measured: 480
+   bytes. Dropping a partition returns its space.
+4. Add the two. Leave room for what the measurement did not cover. That is longer ids, dead rows before autovacuum,
+   the write-ahead log, and the dump you take to [back up](back-up-and-restore-the-database.md). The measurement gives no
+   factor for these.
+
+Example: 1 000 000 events a day, the default margin and 3 years. The permanent tables reach 1.2 KB × 1 000 000 × 1 095,
+about 1.3 TB. The queue is 0.5 KB × 1 000 000 × 98, about 49 GB. Check the result against a run of the benchmark with
+your own id lengths. Longer ids make every row larger.
+
+Longer retention costs disk in proportion. Raising `retention.margin` from 90 to 180 days raises the queue's share by 1.9 times.
+To shorten it, set `retention.margin` ([the configuration](configuration.md)).
+
+## Check that the drain keeps up
+
+1. Compute the average rate, `N ÷ 86 400` events/s, and use your peak `P` as well. A million events a day is 12
+   events/s on average.
+2. Compare `P` with the rate of one service on your hardware. On the measured container one service decided 2 100 to
+   2 400 events/s. Treat that as a ceiling you must re-measure, not as a promise.
+3. Run the service and watch `treasury.queue.backlog` and `treasury.queue.oldest_age`. A backlog that returns to zero
+   after a peak is fine. A backlog that only grows means the drain is too slow.
+4. If it is too slow, run more services against the same database. Each runs its own drain. On the container, three
+   services decided 5 034 events/s against 2 217 for one.
+
+## Set the pool
+
+`database.pool.maxConnections` is 10 by default. At start the service prints `database pool: at most N`.
+
+1. Keep the default until a measurement says otherwise. On the container, 50 connections gave no gain at 64 calls at a
+   time.
+2. With several services, keep the sum of their pools under PostgreSQL's `max_connections`, with room for the migration
+   and `LISTEN` connections and your own tools.
+3. If you use a pooler, set `database.direct_url_file` as [the configuration](configuration.md) says.
+
+## Send events in batches
+
+Send up to 100 to 1 000 events per `recordUsage` call. On the container, one event per call accepted 1 329 events/s, and
+100 per call accepted 12 000 to 40 000 events/s. Every call is one commit.
+
+## Keep reads cheap
+
+`getAllowed` took p95 484 ms for a member with 20 000 events in the month, against about 30 ms for members with 200. If
+one member can record many events a month, test the call with that load.
+
+## Not covered
+
+Raw events, top-ups, refunds, real hardware, storage with a network, replicas, and runs of more than 95 s were not
+measured. See [what was not measured](benchmark-results.md#what-was-not-measured). The reasons for each figure are in
+[what limits throughput](what-limits-throughput.md).

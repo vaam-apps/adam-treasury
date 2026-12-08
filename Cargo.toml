@@ -13,6 +13,7 @@ members = [
     "crates/adam-treasury-sdk",
     "bin/adam-treasury",
     "examples/end-to-end",
+    "tools/bench",
 ]
 
 [workspace.package]

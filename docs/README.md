@@ -20,5 +20,9 @@ to it. The README at the root is the front door for people. Each crate has its o
 | Run what CI runs, and set up a test database | [run-the-checks.md](run-the-checks.md) |
 | Run a top-up, usage and a refund end to end, in one command | [examples/end-to-end/README.md](../examples/end-to-end/README.md) |
 | Try a release in a k3d cluster | [tools/k3d/README.md](../tools/k3d/README.md) |
+| Size the disk and the drain for N events a day | [size-a-deployment.md](size-a-deployment.md) |
+| See what limits throughput | [what-limits-throughput.md](what-limits-throughput.md) |
+| Read the benchmark's numbers and machine | [benchmark-results.md](benchmark-results.md) |
+| Run the usage benchmark | [tools/bench/README.md](../tools/bench/README.md) |
 | Read the rules every change is checked against | [rules.md](rules.md) |
 | Pick a skill to load | [skills.md](skills.md) |
