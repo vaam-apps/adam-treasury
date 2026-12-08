@@ -180,7 +180,7 @@ container:
    `ob_entry` is refused.
 4. It starts the service on the restored database and replays a usage event, a changed usage event and a credit. It
    checks that nothing new was written.
-5. A second run restores without the data of `ob_entry` and passes only when the check notices.
+5. A second run backs up without the data of `ob_entry`. It passes only when the check notices.
 
 This proves the steps on a stand-in. It has not run on a real deployment, with its size, its roles, its storage or its
 point-in-time recovery. A refund and a top-up are not in the seed. See the [roadmap](../ROADMAP.md).

@@ -4,7 +4,7 @@
 # restored database holds the same ledger. Guide: docs/back-up-and-restore-the-database.md.
 #
 #   sh tools/backup-restore/check.sh                    the check; exit 0 when the restored database matches
-#   sh tools/backup-restore/check.sh --prove-it-fails   restore without the data of ob_entry: exit 0 only when the check
+#   sh tools/backup-restore/check.sh --prove-it-fails   back up without the data of ob_entry: exit 0 only when the check
 #                                                       notices (the guardrail's own test, aa-guardrails)
 #
 # Needs: PostgreSQL 19 you can create databases on, curl, jq, and the built service (`cargo build -p adam-treasury --locked`).
@@ -69,6 +69,7 @@ stop_service() {
 }
 cleanup() {
   status=$?
+  [ "$status" -eq 0 ] || echo "backup-restore: stopped with exit status $status" >&2
   stop_service
   if [ "$status" -ne 0 ] && [ -f "$WORK/serve.log" ]; then echo "--- the service's log (last lines) ---" >&2; tail -n 20 "$WORK/serve.log" >&2; fi
   for db in "$SRC" "$DST"; do sql postgres "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true; done
@@ -111,14 +112,21 @@ YAML
   done
 }
 
-call() { # call PROC JSON-ARGS [IDEMPOTENCY-KEY]: the answer's body in $WORK/answer, its HTTP status on stdout
-  if [ -n "${3:-}" ]; then key="idempotency-key: $3"; else key="x-none: 1"; fi
+# call PROC JSON-ARGS [IDEMPOTENCY-KEY] [OWNER]: the answer's body in $WORK/answer, its HTTP status on stdout. In the
+# headers mode, every write needs an Idempotency-Key (KEY), and the procedures that act for a person (usage) need the owner and subject headers (ADR 0016): pass OWNER.
+call() {
+  set -- "$1" "$2" "${3:-}" "${4:-}"
+  : > "$WORK/answer"
+  if [ -n "$3" ]; then key="idempotency-key: $3"; else key="x-none: 1"; fi
+  if [ -n "$4" ]; then owner="x-account-id: $4"; sub="x-edge-sub: member-bk"; else owner="x-none: 1"; sub="x-none: 1"; fi
   curl -sS -o "$WORK/answer" -w '%{http_code}' -X POST "$API/v1/\$procs/$1" \
-    -H 'content-type: application/json' -H "$key" --data "{\"args\": $2}"
+    -H 'content-type: application/json' -H "$key" -H "$owner" -H "$sub" --data "{\"args\": $2}"
 }
-ok_call() { # ok_call PROC JSON-ARGS [KEY]: fail the run when the service answers anything but 200
-  code=$(call "$@") || die "$1: no answer"
-  [ "$code" = 200 ] || die "$1 answered $code"
+# Say what the service answered: the procedure, the status and the body (it holds no secret: ids and amounts).
+explain() { echo "backup-restore: $1 answered $2: $(head -c 600 "$WORK/answer" 2>/dev/null)" >&2; }
+ok_call() { # ok_call PROC JSON-ARGS [KEY] [OWNER]: fail the run, loudly, when the service answers anything but 200
+  code=$(call "$@") || die "$1: curl failed with status $? (no answer)"
+  [ "$code" = 200 ] || { explain "$1" "$code"; die "$1 was refused"; }
 }
 
 # ---- what is compared -------------------------------------------------------------------------------------------------
@@ -180,9 +188,9 @@ ok_call openAccount "$(account bk-main-b "$OWNER_B" main)" bk-open-3
 ok_call grantCredit "$(grant bk-adj-a adjustment "$OWNER_A" main 10000000)" bk-grant-1
 ok_call grantCredit "$(grant bk-promo-a promotion "$OWNER_A" promo 2000000)" bk-grant-2
 ok_call grantCredit "$(grant bk-adj-b adjustment "$OWNER_B" main 1000000)" bk-grant-3
-for i in 1 2 3; do ok_call recordUsage "$(usage_batch "bk-use-a-$i" "$OWNER_A" 1500000)"; done
+for i in 1 2 3; do ok_call recordUsage "$(usage_batch "bk-use-a-$i" "$OWNER_A" 1500000)" "bk-key-use-a-$i" "$OWNER_A"; done
 # Owner B uses more than it holds: 800 000 micro-units of debt, which must come back too.
-ok_call recordUsage "$(usage_batch bk-use-b-1 "$OWNER_B" 1800000)"
+ok_call recordUsage "$(usage_batch bk-use-b-1 "$OWNER_B" 1800000)" "bk-key-use-b-1" "$OWNER_B"
 n=0
 until [ "$(sql "$SRC" "SELECT count(*) FROM ob_event_outcome WHERE state = 'applied'")" = 4 ]; do
   n=$((n + 1)); [ "$n" -le 120 ] || die "the seeded usage was not drained"
@@ -200,13 +208,14 @@ fingerprint "$SRC" > "$WORK/source.fp"
 
 # ---- 2. back up, restore into a fresh database -----------------------------------------------------------------------
 
-pg pg_dump --format=custom --no-owner --no-privileges "$TOOL_BASE/$SRC" > "$WORK/backup.dump" || die "pg_dump failed"
+# The proof run takes a backup that lacks the data of one ledger table, as a broken backup job would.
+DUMP_EXTRA=""
+if [ "$PROVE_FAIL" -eq 1 ]; then DUMP_EXTRA="--exclude-table-data=ob_entry"; fi
+# shellcheck disable=SC2086
+pg pg_dump --format=custom --no-owner --no-privileges $DUMP_EXTRA "$TOOL_BASE/$SRC" > "$WORK/backup.dump" || die "pg_dump failed"
 [ -s "$WORK/backup.dump" ] || die "pg_dump wrote nothing"
 sql postgres "CREATE DATABASE $DST" >/dev/null
-RESTORE_EXTRA=""
-if [ "$PROVE_FAIL" -eq 1 ]; then RESTORE_EXTRA="--exclude-table-data=ob_entry"; fi
-# shellcheck disable=SC2086
-pg pg_restore --no-owner --no-privileges --exit-on-error $RESTORE_EXTRA --dbname "$TOOL_BASE/$DST" < "$WORK/backup.dump" \
+pg pg_restore --no-owner --no-privileges --exit-on-error --dbname "$TOOL_BASE/$DST" < "$WORK/backup.dump" \
   || die "pg_restore failed"
 
 # ---- 3. verify -------------------------------------------------------------------------------------------------------
@@ -221,26 +230,30 @@ else check "the ledger invariants hold after the restore" 1; echo "$inv" | sed '
 if [ "$PROVE_FAIL" -eq 0 ] && [ "$FAILED" -eq 0 ]; then
   # The service runs on the restored database, and a replay of what was seeded is still recognised and moves nothing.
   start_service "$DST"
-  code=$(call recordUsage "$(usage_batch bk-use-a-1 "$OWNER_A" 1500000)") || die "replay: no answer"
+  code=$(call recordUsage "$(usage_batch bk-use-a-1 "$OWNER_A" 1500000)" "bk-key-replay-1" "$OWNER_A") || die "replay: curl failed"
   if [ "$code" = 200 ] && [ "$(jq -r '"\(.accepted) \(.replayed)"' "$WORK/answer")" = "0 1" ]; then
-    check "a replayed usage event is recognised" 0; else check "a replayed usage event is recognised" 1; fi
-  code=$(call recordUsage "$(usage_batch bk-use-a-1 "$OWNER_A" 9999999)") || die "conflict: no answer"
+    check "a replayed usage event is recognised" 0; else check "a replayed usage event is recognised" 1; explain recordUsage "$code"; fi
+  code=$(call recordUsage "$(usage_batch bk-use-a-1 "$OWNER_A" 9999999)" "bk-key-conflict-1" "$OWNER_A") || die "conflict: curl failed"
   if [ "$code" = 409 ]; then check "a changed payload under a used event id is refused" 0
-  else check "a changed payload under a used event id is refused" 1; fi
-  code=$(call grantCredit "$(grant bk-adj-a adjustment "$OWNER_A" main 10000000)") || die "replay: no answer"
+  else check "a changed payload under a used event id is refused" 1; explain recordUsage "$code"; fi
+  code=$(call grantCredit "$(grant bk-adj-a adjustment "$OWNER_A" main 10000000)" "bk-key-replay-2") || die "replay: curl failed"
   if [ "$code" = 200 ] && [ "$(jq -r .replayed "$WORK/answer")" = true ]; then
-    check "a replayed credit is recognised" 0; else check "a replayed credit is recognised" 1; fi
+    check "a replayed credit is recognised" 0; else check "a replayed credit is recognised" 1; explain grantCredit "$code"; fi
   stop_service
   fingerprint "$DST" > "$WORK/replayed.fp"
-  if diff -q "$WORK/source.fp" "$WORK/replayed.fp" >/dev/null; then check "the replays wrote nothing" 0
-  else check "the replays wrote nothing" 1; fi
+  # Every keyed call writes its answer to `cratestack_idempotency`, the API's cache of answers by Idempotency-Key: three
+  # new rows are expected. Every other table, the whole ledger included, must be as the dump left it.
+  grep -v '^cratestack_idempotency|' "$WORK/source.fp" > "$WORK/source.ledger.fp"
+  grep -v '^cratestack_idempotency|' "$WORK/replayed.fp" > "$WORK/replayed.ledger.fp"
+  if diff -q "$WORK/source.ledger.fp" "$WORK/replayed.ledger.fp" >/dev/null; then check "the replays wrote nothing to the ledger" 0
+  else check "the replays wrote nothing to the ledger" 1; diff "$WORK/source.ledger.fp" "$WORK/replayed.ledger.fp" | sed 's/^/        /'; fi
 fi
 
 echo "$CHECKS checks, $FAILED failed"
 if [ "$PROVE_FAIL" -eq 1 ]; then
-  # The restore left out the data of ob_entry: the check must have noticed.
+  # The backup left out the data of ob_entry: the check must have noticed.
   if [ "$FAILED" -gt 0 ]; then echo "the check noticed the broken restore, as it must"; exit 0; fi
-  echo "the check did NOT notice a restore without the data of ob_entry" >&2
+  echo "the check did NOT notice a backup without the data of ob_entry" >&2
   exit 1
 fi
 [ "$FAILED" -eq 0 ] || exit 1

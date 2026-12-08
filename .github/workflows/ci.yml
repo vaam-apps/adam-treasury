@@ -326,7 +326,7 @@ jobs:
     name: Backup and restore (tools/backup-restore/check.sh)
     needs: changes
     # A logical backup of a seeded ledger, restored into a fresh database, must hold the same ledger and the same
-    # once-only records (docs/back-up-and-restore-the-database.md). The second run restores without the data of
+    # once-only records (docs/back-up-and-restore-the-database.md). The second run backs up without the data of
     # `ob_entry` and passes only when the check notices.
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
