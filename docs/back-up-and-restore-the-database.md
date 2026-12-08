@@ -3,8 +3,8 @@
 To back up adam-treasury, dump its PostgreSQL database with `pg_dump` in the custom format. To restore it, load the dump
 into a new, empty database with `pg_restore`, check the ledger, and point the service at it.
 
-The service keeps all of its state in that one database (the [architecture](architecture/README.md) says why), so one
-dump holds the ledger, the balances, the price book and the once-only records. [A check in CI](#what-ci-proves) runs
+The service keeps all of its state in that one database (the [architecture](architecture/README.md) says why). One dump
+holds the ledger, the balances, the price book and the once-only records. [A check in CI](#what-ci-proves) runs
 these steps on a stand-in database.
 
 ## Before you start
@@ -47,8 +47,8 @@ One `pg_dump` run reads one snapshot, so these parts come from the same moment. 
    pg_restore --list treasury.dump | head
    ```
 
-3. Store the dump where your policy says. Keep the version of the service next to it: the dump holds the migrations
-   that were applied, and the service of that version, or a later one, can run on it.
+3. Store the dump where your policy says. Keep the version of the service next to it. The dump holds the migrations
+   that ran. The service of that version, or a later one, can run on it.
 
 The service can keep running during the dump.
 
@@ -111,8 +111,8 @@ Then compare the restored database with the old one, if you still have it:
 
 Last, start the service on the restored database. At start it applies migrations that are missing, and it refuses a
 database that holds a currency or label number the configuration does not list. Then replay a credit or a usage event
-you know was booked: the answer must be a replay (`replayed: true` or `replayed: 1`), and a changed payload under the
-same id must be a conflict (`409`).
+you know the old service booked. The answer must be a replay (`replayed: true` or `replayed: 1`). A changed payload
+under the same id must be a conflict (`409`).
 
 ## When a step fails
 
@@ -175,9 +175,9 @@ container:
 
 1. It starts the service on a new database, so the service applies the migrations.
 2. It books three credits and four usage events through the API. One owner uses more than it holds, so debt is booked.
-3. It dumps the database, restores the dump into a new one, and compares every table (rows and a hash of its content),
-   the functions, the triggers and the constraints. It runs the queries above. It checks that a delete on `ob_entry` is
-   refused.
+3. It dumps the database and restores the dump into a new one. It compares every table (rows and a hash of its
+   content), the functions, the triggers and the constraints. It runs the queries above. It checks that a delete on
+   `ob_entry` is refused.
 4. It starts the service on the restored database and replays a usage event, a changed usage event and a credit. It
    checks that nothing new was written.
 5. A second run restores without the data of `ob_entry` and passes only when the check notices.
