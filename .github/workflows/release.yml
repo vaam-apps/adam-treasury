@@ -241,7 +241,9 @@ jobs:
           digest="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -er .digest)"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           echo "${IMAGE}@${digest}" >> "$GITHUB_STEP_SUMMARY"
-      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.1
       # Keyless: the Fulcio certificate binds the index to this workflow file at this ref, and the Rekor entry makes
       # that public. Renaming this file changes the identity every `cosign verify` names. The index digest is signed,
       # which covers a pull by tag or by that digest.
@@ -274,7 +276,9 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.2
-      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.1
 
       # The published chart pins the image this release built, by tag (appVersion) and digest. The values file in git
       # leaves the digest empty, since it cannot know it; this is the one line that changes.
