@@ -175,8 +175,8 @@ container:
 
 1. It starts the service on a new database, so the service applies the migrations.
 2. It books three credits and four usage events through the API. One owner uses more than it holds, so debt is booked.
-   It also makes a top-up of 5.00 EUR, paid at the vpay stand-in of [the end-to-end example](../examples/end-to-end/README.md)
-   (no real provider is called), and a refund of 2.00 EUR of it. So `ob_top_up` and `ob_reversal` hold one row each
+   It also makes a top-up of 5.00 EUR and refunds 2.00 EUR of it.
+   The stand-in of [the end-to-end example](../examples/end-to-end/README.md) takes the payment, so no real provider is called. So `ob_top_up` and `ob_reversal` hold one row each
    before the dump.
 3. It dumps the database and restores the dump into a new one. It compares every table (rows and a hash of its
    content), the functions, the triggers and the constraints. It checks that `ob_top_up` and `ob_reversal` are not empty
