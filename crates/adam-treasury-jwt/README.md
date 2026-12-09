@@ -37,7 +37,7 @@ Ed25519 are left out. Documents are read up to 256 KiB, with no redirect.
 
 ## Crypto
 
-jsonwebtoken 11 checks the claims; its signature backends (aws-lc-rs, or the RustCrypto crates with `rsa`) are not
+jsonwebtoken 12 checks the claims; its signature backends (aws-lc-rs, or the RustCrypto crates with `rsa`) are not
 used. `provider` is a jsonwebtoken `CryptoProvider` on ring, the provider rustls already uses here: it verifies the
 three algorithms, signs nothing, and refuses everything else. `JwtVerifier::new` installs it process-wide and refuses
 to start if another provider was installed first.
