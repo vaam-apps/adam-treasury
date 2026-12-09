@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.15.0](https://github.com/vaam-apps/adam-treasury/compare/v0.14.0...v0.15.0) (2026-12-09)
+
+
+### Features
+
+* **bench:** add a usage benchmark and a sizing guide ([#97](https://github.com/vaam-apps/adam-treasury/issues/97)) ([5044cba](https://github.com/vaam-apps/adam-treasury/commit/5044cba201238a0bab4a69afe95d5753d6bc7e51))
+* **dashboards:** show resolved top-ups next to the mismatches ([#102](https://github.com/vaam-apps/adam-treasury/issues/102)) ([fee7bf5](https://github.com/vaam-apps/adam-treasury/commit/fee7bf5dd448452ee34c9e676ab4b88d592dcb6e))
+* **ops:** document and test backup and restore of the database ([#96](https://github.com/vaam-apps/adam-treasury/issues/96)) ([0821612](https://github.com/vaam-apps/adam-treasury/commit/08216127caea6c999e9884ccf0c04cc71131df9b))
+
+
+### Bug Fixes
+
+* **deps:** serde_json 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 ([#92](https://github.com/vaam-apps/adam-treasury/issues/92)) ([41dfd1b](https://github.com/vaam-apps/adam-treasury/commit/41dfd1b314b0328aa4714edefa6f019311861de3))
+
+
+### Documentation
+
+* add the payment mismatch runbook ([#94](https://github.com/vaam-apps/adam-treasury/issues/94)) ([5a9d3a6](https://github.com/vaam-apps/adam-treasury/commit/5a9d3a6ee5d0bf56c37ae097a3cac7701647f821))
+* **alerts:** point the mismatch alert at resolveTopUp and its runbook ([#95](https://github.com/vaam-apps/adam-treasury/issues/95)) ([d537abc](https://github.com/vaam-apps/adam-treasury/commit/d537abca606dd267f01e9affbdcf627d36ba0c53))
+
+
+### Tests
+
+* **backup:** seed a top-up and a refund before the dump ([#101](https://github.com/vaam-apps/adam-treasury/issues/101)) ([c44448d](https://github.com/vaam-apps/adam-treasury/commit/c44448da27d7e9065acb2830dc212eb831714b51))
+
+
+### Build System
+
+* **deps:** bump base64 to 0.23 ([#100](https://github.com/vaam-apps/adam-treasury/issues/100)) ([a2cb30c](https://github.com/vaam-apps/adam-treasury/commit/a2cb30c6a3b5c8da44aa83bf442b397662b4afe9))
+* **deps:** bump jsonwebtoken to 12 and adapt the token checks ([#99](https://github.com/vaam-apps/adam-treasury/issues/99)) ([700fd44](https://github.com/vaam-apps/adam-treasury/commit/700fd44e6e8ba772603332019b24729b4337e144))
+
+
+### Continuous Integration
+
+* **deps:** Bump actions/cache from 4.3.0 to 6.1.0 ([#73](https://github.com/vaam-apps/adam-treasury/issues/73)) ([38062a1](https://github.com/vaam-apps/adam-treasury/commit/38062a11971e8805850c8872a77306b90e623e68))
+* **deps:** Bump actions/download-artifact from 4.3.0 to 8.0.2 ([#76](https://github.com/vaam-apps/adam-treasury/issues/76)) ([ab13e70](https://github.com/vaam-apps/adam-treasury/commit/ab13e70fada105f0b8e2a263ab66a655e687b0b8))
+* **deps:** Bump docker/metadata-action from 5.10.0 to 6.2.0 ([#71](https://github.com/vaam-apps/adam-treasury/issues/71)) ([cd9a11b](https://github.com/vaam-apps/adam-treasury/commit/cd9a11b7338524de7947ffe33f8539217ee8deaf))
+* **deps:** Bump docker/setup-buildx-action from 3.12.0 to 4.4.1 ([#74](https://github.com/vaam-apps/adam-treasury/issues/74)) ([a93f20c](https://github.com/vaam-apps/adam-treasury/commit/a93f20ce6b34db5a4d2b8a28946282008f066fbe))
+* **image:** scan the image with Trivy before it is pushed ([#91](https://github.com/vaam-apps/adam-treasury/issues/91)) ([da52904](https://github.com/vaam-apps/adam-treasury/commit/da52904d7f5170cdc3d6cd53b8a14273d18114b7))
+* **release:** bump cosign-installer to v4.1.4, keep cosign v2.6.1 ([#98](https://github.com/vaam-apps/adam-treasury/issues/98)) ([664bdda](https://github.com/vaam-apps/adam-treasury/commit/664bddae746aa74e1187bb923a7dcc0a72781def))
+
 ## [0.14.0](https://github.com/vaam-apps/adam-treasury/compare/v0.13.1...v0.14.0) (2026-12-04)
 
 
