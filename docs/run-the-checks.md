@@ -22,6 +22,7 @@ sh examples/end-to-end/run.sh                                   # the end-to-end
 sh deploy/adam-treasury/tests/check.sh                            # the chart (helm v4.3.2 and kubeconform v0.8.0 on PATH)
 actionlint                                                      # not in CI; run it on any workflow change
 sh tools/dashboards/generate.sh && git diff --exit-code -- deploy tools/dashboards/tests   # the dashboards' and alerts' drift check
+sh tools/bench/usage.sh --smoke        # the usage benchmark, small (job `bench-smoke`; needs `cargo build -p adam-treasury -p adam-treasury-bench --locked`, TREASURY_BIN and BENCH_BIN for the debug build, and a database); no speed threshold
 sh tools/observability/run.sh          # the real Collector, Prometheus and Grafana against `serve` (a database as below; fetches ~700 MB once); OBS_LEG=otlp for Prometheus's native OTLP receiver
 ```
 

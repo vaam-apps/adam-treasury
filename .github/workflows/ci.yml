@@ -357,6 +357,38 @@ jobs:
       - name: The check fails on a broken restore
         run: sh tools/backup-restore/check.sh --prove-it-fails
 
+  bench-smoke:
+    name: Benchmark smoke (tools/bench/usage.sh --smoke)
+    needs: changes
+    # The usage benchmark (docs/size-a-deployment.md) still completes: one small scenario against the service, with every
+    # event applied and the ledger at zero. It reads no speed: a runner's speed is not a measurement, so nothing can flake.
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # The pin of the Test job: tag and digest, moved together with it.
+      POSTGRES_IMAGE: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+      BENCH_PG_CONTAINER: pg
+      BENCH_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+      TREASURY_BIN: target/debug/adam-treasury
+      BENCH_BIN: target/debug/usage-bench
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: PostgreSQL 19
+        run: |
+          set -euo pipefail
+          docker run -d --name pg --network host -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE"
+          for _ in $(seq 1 60); do docker exec pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+      - run: cargo build -p adam-treasury -p adam-treasury-bench --locked
+      - name: Benchmark smoke
+        run: sh tools/bench/usage.sh --smoke
+
   deny:
     name: Dependencies (cargo deny)
     needs: changes

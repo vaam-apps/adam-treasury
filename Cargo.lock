@@ -32,6 +32,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "adam-treasury-bench"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "reqwest",
+ "rustls",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "adam-treasury-cell"
 version = "0.14.0"
 dependencies = [
