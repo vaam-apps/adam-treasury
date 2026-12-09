@@ -327,7 +327,7 @@ jobs:
     needs: changes
     # A logical backup of a seeded ledger, restored into a fresh database, must hold the same ledger and the same
     # once-only records (docs/back-up-and-restore-the-database.md). The second run backs up without the data of
-    # `ob_entry` and passes only when the check notices.
+    # `ob_entry`, `ob_top_up` and `ob_reversal` and passes only when the check notices each.
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -351,7 +351,7 @@ jobs:
           # A throwaway database for this job only, on the loopback: no password to keep.
           docker run -d --name pg --network host -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE"
           for _ in $(seq 1 60); do docker exec pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
-      - run: cargo build -p adam-treasury --locked
+      - run: cargo build -p adam-treasury -p adam-treasury-example --locked
       - name: Back up and restore
         run: sh tools/backup-restore/check.sh
       - name: The check fails on a broken restore

@@ -1,19 +1,23 @@
 #!/bin/sh
 # The backup and restore check CI runs (job `backup-restore`): seed a small ledger through the service's API, take a
 # logical backup with pg_dump (custom format), restore it into a fresh database with pg_restore, and assert that the
-# restored database holds the same ledger. Guide: docs/back-up-and-restore-the-database.md.
+# restored database holds the same ledger. The seed holds a top-up (paid at the vpay stand-in) and a refund (a reversal). Guide: docs/back-up-and-restore-the-database.md.
 #
 #   sh tools/backup-restore/check.sh                    the check; exit 0 when the restored database matches
-#   sh tools/backup-restore/check.sh --prove-it-fails   back up without the data of ob_entry: exit 0 only when the check
-#                                                       notices (the guardrail's own test, aa-guardrails)
+#   sh tools/backup-restore/check.sh --prove-it-fails   back up without the data of ob_entry, ob_top_up and ob_reversal:
+#                                                       exit 0 only when the check notices each (the guardrail's own
+#                                                       test, aa-guardrails)
 #
-# Needs: PostgreSQL 19 you can create databases on, curl, jq, and the built service (`cargo build -p adam-treasury --locked`).
+# Needs: PostgreSQL 19 you can create databases on, curl, jq, and the built service and stand-ins
+# (`cargo build -p adam-treasury -p adam-treasury-example --locked`). The stand-ins are the vpay and identity test doubles
+# of examples/end-to-end: no real payment provider is called.
 #   TREASURY_TEST_DATABASE_URL        an admin URL, without a query string (default postgres://postgres@127.0.0.1:5432/postgres)
 #   BACKUP_CHECK_PG_CONTAINER         name of a running PostgreSQL container: psql, pg_dump and pg_restore run inside it
 #                                     (their version then equals the server's). Unset: the ones on PATH, whose major
 #                                     version must be at least the server's.
 #   TREASURY_BIN                      the service binary (default target/debug/adam-treasury)
-#   BACKUP_CHECK_PORT                 the service's port on 127.0.0.1 (default 18089)
+#   STAND_INS_BIN                     the stand-ins binary (default target/debug/stand-ins)
+#   BACKUP_CHECK_PORT                 the service's port on 127.0.0.1 (default 18089); the stand-ins use the next three
 #
 # Exit status: 0 passed, 1 a check failed, 2 the check could not start. No URL is printed: it can hold a password.
 set -eu
@@ -23,14 +27,19 @@ PROVE_FAIL=0
 for arg in "$@"; do
   case "$arg" in
     --prove-it-fails) PROVE_FAIL=1 ;;
-    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
 
 ADMIN=${TREASURY_TEST_DATABASE_URL:-postgres://postgres@127.0.0.1:5432/postgres}
 BIN=${TREASURY_BIN:-$ROOT/target/debug/adam-treasury}
+STAND_INS=${STAND_INS_BIN:-$ROOT/target/debug/stand-ins}
 PORT=${BACKUP_CHECK_PORT:-18089}
+VPAY_PORT=$((PORT + 1))
+ISSUER_PORT=$((PORT + 2))
+CONTROL_PORT=$((PORT + 3))
+CONTROL=http://127.0.0.1:$CONTROL_PORT
 PG_CONTAINER=${BACKUP_CHECK_PG_CONTAINER:-}
 API=http://127.0.0.1:$PORT
 OWNER_A=tenant-bk-a
@@ -41,6 +50,7 @@ DST=bkp_dst_$$
 die() { echo "backup-restore: $*" >&2; exit 2; }
 for tool in curl jq; do command -v "$tool" >/dev/null 2>&1 || die "$tool is needed and not on PATH"; done
 [ -x "$BIN" ] || die "the service binary $BIN is missing: run cargo build -p adam-treasury --locked"
+[ -x "$STAND_INS" ] || die "the stand-ins binary $STAND_INS is missing: run cargo build -p adam-treasury-example --locked"
 case "$ADMIN" in *\?*) die "TREASURY_TEST_DATABASE_URL must have no query string" ;; esac
 
 # The URL of the databases as the service (on this machine) and as the PostgreSQL tools see them.
@@ -59,7 +69,15 @@ sql() { # sql DB QUERY: one value per line, no headers, stops at the first error
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/adam-treasury-backup.XXXXXX")
 chmod 700 "$WORK"
 SERVICE_PID=""
+STAND_INS_PID=""
 
+stop_stand_ins() {
+  if [ -n "$STAND_INS_PID" ]; then
+    kill "$STAND_INS_PID" 2>/dev/null || true
+    wait "$STAND_INS_PID" 2>/dev/null || true
+    STAND_INS_PID=""
+  fi
+}
 stop_service() {
   if [ -n "$SERVICE_PID" ]; then
     kill "$SERVICE_PID" 2>/dev/null || true
@@ -71,6 +89,7 @@ cleanup() {
   status=$?
   [ "$status" -eq 0 ] || echo "backup-restore: stopped with exit status $status" >&2
   stop_service
+  stop_stand_ins
   if [ "$status" -ne 0 ] && [ -f "$WORK/serve.log" ]; then echo "--- the service's log (last lines) ---" >&2; tail -n 20 "$WORK/serve.log" >&2; fi
   for db in "$SRC" "$DST"; do sql postgres "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true; done
   rm -rf "$WORK"
@@ -93,6 +112,21 @@ check() { # check NAME STATUS: record one assertion
 
 # ---- the service ------------------------------------------------------------------------------------------------------
 
+# The vpay and identity stand-ins of examples/end-to-end (test doubles with public keys), kept running for the whole check
+# so that the payments the seed makes can be read back after the restore. They send their signed webhooks to the service.
+start_stand_ins() {
+  cp "$ROOT/examples/end-to-end/files/vpay-token" "$ROOT/examples/end-to-end/files/vpay-webhook-secrets" "$WORK/"
+  "$STAND_INS" --issuer-port "$ISSUER_PORT" --vpay-port "$VPAY_PORT" --control-port "$CONTROL_PORT" \
+    --webhook-url "$API/webhooks/payments" > "$WORK/stand-ins.log" 2>&1 &
+  STAND_INS_PID=$!
+  n=0
+  until curl -fsS "$CONTROL/healthz" >/dev/null 2>&1; do
+    n=$((n + 1)); [ "$n" -le 120 ] || die "the stand-ins did not become ready"
+    kill -0 "$STAND_INS_PID" 2>/dev/null || die "the stand-ins exited at start"
+    sleep 0.5
+  done
+}
+
 start_service() { # start_service DB: the headers mode, so the check needs no token issuer
   printf '%s' "$HOST_BASE/$1" > "$WORK/database-url"
   cat > "$WORK/config.yaml" <<YAML
@@ -101,6 +135,11 @@ database: {url_file: $WORK/database-url}
 currencies: [{id: 1, code: EUR, exponent: 2}]
 labels: [{id: 2, name: promo}, {id: 1, name: main}]
 auth: {mode: headers}
+vpay:
+  base_url: http://127.0.0.1:$VPAY_PORT
+  token_file: $WORK/vpay-token
+  webhook_secrets_file: $WORK/vpay-webhook-secrets
+  payment_method_types: [test_rail]
 YAML
   "$BIN" serve --config "$WORK/config.yaml" > "$WORK/serve.log" 2>&1 &
   SERVICE_PID=$!
@@ -171,6 +210,7 @@ invariants() { # invariants DB
 # ---- 1. a fresh database, migrated and seeded through the API --------------------------------------------------------
 
 sql postgres "CREATE DATABASE $SRC" >/dev/null
+start_stand_ins
 start_service "$SRC"
 NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)
 usage_batch() { # usage_batch EVENTID OWNER MICROS
@@ -189,6 +229,16 @@ ok_call grantCredit "$(grant bk-adj-a adjustment "$OWNER_A" main 10000000)" bk-g
 ok_call grantCredit "$(grant bk-promo-a promotion "$OWNER_A" promo 2000000)" bk-grant-2
 ok_call grantCredit "$(grant bk-adj-b adjustment "$OWNER_B" main 1000000)" bk-grant-3
 for i in 1 2 3; do ok_call recordUsage "$(usage_batch "bk-use-a-$i" "$OWNER_A" 1500000)" "bk-key-use-a-$i" "$OWNER_A"; done
+# A top-up of 5.00 EUR for owner A, paid at the stand-in (its signed webhook credits it), then a refund of 2.00 EUR
+# (its webhook books a reversal). ob_top_up, ob_credit (the payment's lot) and ob_reversal get rows.
+ok_call startTopUp '{"key": "bk-topup-1", "owner": "'"$OWNER_A"'", "currency": "EUR", "label": "main", "amountMicros": "5000000", "successUrl": "https://shop.example/paid", "cancelUrl": "https://shop.example/cancel"}' bk-topup-1 "$OWNER_A"
+PAYMENT=$(jq -r .payment "$WORK/answer")
+[ -n "$PAYMENT" ] && [ "$PAYMENT" != null ] || die "startTopUp named no payment"
+pay=$(curl -sS -X POST "$CONTROL/pay" -H 'content-type: application/json' --data "{\"payment\": \"$PAYMENT\"}") || die "the stand-in's /pay failed"
+[ "$(printf '%s' "$pay" | jq -r .webhook.body.outcome)" = credited ] || die "the paid top-up was not credited: $(printf '%s' "$pay" | head -c 400)"
+refund=$(curl -sS -X POST "$CONTROL/refund" -H 'content-type: application/json' --data "{\"payment\": \"$PAYMENT\", \"amountMinor\": 200}") || die "the stand-in's /refund failed"
+[ "$(printf '%s' "$refund" | jq -r .webhook.body.outcome)" = reversed ] || die "the refund was not booked: $(printf '%s' "$refund" | head -c 400)"
+REFUND=$(printf '%s' "$refund" | jq -r .refund)
 # Owner B uses more than it holds: 800 000 micro-units of debt, which must come back too.
 ok_call recordUsage "$(usage_batch bk-use-b-1 "$OWNER_B" 1800000)" "bk-key-use-b-1" "$OWNER_B"
 n=0
@@ -201,7 +251,10 @@ stop_service
 # The seed must be worth restoring: debt booked, credit drawn, every record present.
 debt_b=$(sql "$SRC" "SELECT debt FROM ob_balance WHERE owner = '$OWNER_B'")
 [ "$debt_b" = 800000 ] || die "the seed did not book the debt it should (owner B owes $debt_b)"
-[ "$(sql "$SRC" "SELECT count(*) FROM ob_credit")" = 3 ] || die "the seed does not hold three credits"
+[ "$(sql "$SRC" "SELECT count(*) FROM ob_credit")" = 4 ] || die "the seed does not hold four credits (three grants and the top-up's payment)"
+[ "$(sql "$SRC" "SELECT count(*) FROM ob_top_up")" = 1 ] || die "the seed does not hold one top-up"
+[ "$(sql "$SRC" "SELECT count(*) FROM ob_reversal")" = 1 ] || die "the seed does not hold one reversal"
+[ "$(sql "$SRC" "SELECT count(*) FROM ob_top_up WHERE state = 'credited'")" = 1 ] || die "the seeded top-up is not credited"
 sql "$SRC" "SELECT count(*) FROM ob_entry" | grep -qv '^0$' || die "the seed holds no entry"
 inv=$(invariants "$SRC"); [ -z "$inv" ] || die "the source database is already inconsistent: $inv"
 fingerprint "$SRC" > "$WORK/source.fp"
@@ -210,7 +263,7 @@ fingerprint "$SRC" > "$WORK/source.fp"
 
 # The proof run takes a backup that lacks the data of one ledger table, as a broken backup job would.
 DUMP_EXTRA=""
-if [ "$PROVE_FAIL" -eq 1 ]; then DUMP_EXTRA="--exclude-table-data=ob_entry"; fi
+if [ "$PROVE_FAIL" -eq 1 ]; then DUMP_EXTRA="--exclude-table-data=ob_entry --exclude-table-data=ob_top_up --exclude-table-data=ob_reversal"; fi
 # shellcheck disable=SC2086
 pg pg_dump --format=custom --no-owner --no-privileges $DUMP_EXTRA "$TOOL_BASE/$SRC" > "$WORK/backup.dump" || die "pg_dump failed"
 [ -s "$WORK/backup.dump" ] || die "pg_dump wrote nothing"
@@ -223,6 +276,12 @@ pg pg_restore --no-owner --no-privileges --exit-on-error --dbname "$TOOL_BASE/$D
 fingerprint "$DST" > "$WORK/restored.fp"
 if diff "$WORK/source.fp" "$WORK/restored.fp" > "$WORK/fp.diff"; then check "every table, function, trigger and constraint came back" 0
 else check "every table, function, trigger and constraint came back" 1; sed 's/^/        /' "$WORK/fp.diff"; fi
+# The top-up and the reversal are not empty, and a table's hash equals the source's (the fingerprint above has it too).
+for t in ob_top_up ob_reversal; do
+  src_line=$(grep "^$t|" "$WORK/source.fp" || true)
+  if [ -n "$src_line" ] && [ "${src_line#"$t|0|"}" = "$src_line" ] && [ "$src_line" = "$(grep "^$t|" "$WORK/restored.fp" || true)" ]; then
+    check "$t is not empty and came back identical" 0; else check "$t is not empty and came back identical" 1; fi
+done
 inv=$(invariants "$DST")
 if [ -z "$inv" ]; then check "the ledger invariants hold after the restore" 0
 else check "the ledger invariants hold after the restore" 1; echo "$inv" | sed 's/^/        /'; fi
@@ -239,9 +298,16 @@ if [ "$PROVE_FAIL" -eq 0 ] && [ "$FAILED" -eq 0 ]; then
   code=$(call grantCredit "$(grant bk-adj-a adjustment "$OWNER_A" main 10000000)" "bk-key-replay-2") || die "replay: curl failed"
   if [ "$code" = 200 ] && [ "$(jq -r .replayed "$WORK/answer")" = true ]; then
     check "a replayed credit is recognised" 0; else check "a replayed credit is recognised" 1; explain grantCredit "$code"; fi
+  # The top-up's payment and its refund are read back from the stand-in again: the same credit and the same reversal.
+  code=$(call reconcilePayment "{\"id\": \"$PAYMENT\"}" "bk-key-replay-3") || die "replay: curl failed"
+  if [ "$code" = 200 ] && [ "$(jq -r '"\(.outcome) \(.replayed)"' "$WORK/answer")" = "credited true" ]; then
+    check "a replayed top-up is recognised" 0; else check "a replayed top-up is recognised" 1; explain reconcilePayment "$code"; fi
+  code=$(call reconcileRefund "{\"id\": \"$REFUND\"}" "bk-key-replay-4") || die "replay: curl failed"
+  if [ "$code" = 200 ] && [ "$(jq -r '"\(.outcome) \(.replayed)"' "$WORK/answer")" = "reversed true" ]; then
+    check "a replayed refund is recognised" 0; else check "a replayed refund is recognised" 1; explain reconcileRefund "$code"; fi
   stop_service
   fingerprint "$DST" > "$WORK/replayed.fp"
-  # Every keyed call writes its answer to `cratestack_idempotency`, the API's cache of answers by Idempotency-Key: three
+  # Every keyed call writes its answer to `cratestack_idempotency`, the API's cache of answers by Idempotency-Key: five
   # new rows are expected. Every other table, the whole ledger included, must be as the dump left it.
   grep -v '^cratestack_idempotency|' "$WORK/source.fp" > "$WORK/source.ledger.fp"
   grep -v '^cratestack_idempotency|' "$WORK/replayed.fp" > "$WORK/replayed.ledger.fp"
@@ -251,9 +317,13 @@ fi
 
 echo "$CHECKS checks, $FAILED failed"
 if [ "$PROVE_FAIL" -eq 1 ]; then
-  # The backup left out the data of ob_entry: the check must have noticed.
-  if [ "$FAILED" -gt 0 ]; then echo "the check noticed the broken restore, as it must"; exit 0; fi
-  echo "the check did NOT notice a backup without the data of ob_entry" >&2
+  # The backup left out the data of ob_entry, ob_top_up and ob_reversal: the check must have noticed each of them.
+  missed=""
+  for t in ob_entry ob_top_up ob_reversal; do
+    grep -q "^[<>] $t|" "$WORK/fp.diff" || missed="$missed $t"
+  done
+  if [ "$FAILED" -gt 0 ] && [ -z "$missed" ]; then echo "the check noticed the broken restore, as it must"; exit 0; fi
+  echo "the check did NOT notice a backup without the data of:${missed:- (a check failed, but no table was named)}" >&2
   exit 1
 fi
 [ "$FAILED" -eq 0 ] || exit 1
