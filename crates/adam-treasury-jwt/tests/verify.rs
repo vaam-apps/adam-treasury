@@ -450,6 +450,6 @@ fn the_provider_verifies_the_rfc_examples_and_refuses_hmac() {
     // The right key with another algorithm, and HMAC with anything, are refused before any signature is checked.
     assert!(verify(rfc7515_a2::JWS, &rsa, Algorithm::RS512).is_err());
     assert!(verify(rfc7515_a2::JWS, &rsa, Algorithm::ES256).is_err());
-    let secret = DecodingKey::from_secret(b"secret");
+    let secret = DecodingKey::from_secret(b"secret").expect("a non-empty HMAC secret");
     assert!(verify(rfc7515_a2::JWS, &secret, Algorithm::HS256).is_err());
 }

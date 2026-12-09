@@ -1,6 +1,6 @@
 //! jsonwebtoken's crypto, on ring.
 //!
-//! jsonwebtoken 11 checks the claims and leaves signatures to a process-wide [`CryptoProvider`]. Its own two
+//! jsonwebtoken 12 checks the claims and leaves signatures to a process-wide [`CryptoProvider`]. Its own two
 //! backends are aws-lc-rs and the RustCrypto crates; this workspace keeps ring (rustls's provider here) and nothing
 //! else, so this module is the provider: it verifies `RS256`, `ES256` and `EdDSA` (Ed25519) with ring, and refuses
 //! every other algorithm, `HS*` among them. It signs nothing.
