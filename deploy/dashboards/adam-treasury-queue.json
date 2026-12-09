@@ -1167,19 +1167,68 @@
     },
     {
       "id": 24,
+      "type": "timeseries",
+      "title": "Resolved top-ups by outcome",
+      "description": "Increase of mismatched top-ups an operator resolved, by outcome (credit_recorded or dismiss) and result (resolved: this call took the decision; replayed: it was already taken).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome, result) (increase(treasury_topups_resolved_total{job=~\"$job\"}[$__interval]))",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 25,
       "type": "row",
       "title": "The price book file",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 73,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 25,
+      "id": 26,
       "type": "stat",
       "title": "Price book file not loaded (1 h)",
       "description": "Tries to load the price book from its file that a rule refused or that could not read the file, over the last hour. Colours are the alert thresholds.",
@@ -1189,7 +1238,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 74,
         "w": 6,
         "h": 8
       },
@@ -1245,7 +1294,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 27,
       "type": "timeseries",
       "title": "Price book loads by outcome",
       "description": "Tries to load the price book from its file over each rate window, by outcome: loaded, replayed, refused, unreadable or failed.",
@@ -1255,7 +1304,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 66,
+        "y": 74,
         "w": 18,
         "h": 8
       },

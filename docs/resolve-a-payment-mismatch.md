@@ -132,7 +132,8 @@ sequenceDiagram
    ```
 
 2. Check the counter `treasury.topups.resolved`, with the labels `outcome` (`credit_recorded` or `dismiss`) and `result`
-   (`resolved` or `replayed`). No panel or alert reads it. The log line is "an operator resolved a mismatched
+   (`resolved` or `replayed`). The panel `Resolved top-ups by outcome` shows it, below the payment mismatch panels.
+   No alert reads it. The log line is "an operator resolved a mismatched
    top-up", with the field and the outcome, and no payment id.
 3. For a credit, read the owner's credits with `listCredits`, or the balance with `getBalance`. They show the credit
    from the payment.
