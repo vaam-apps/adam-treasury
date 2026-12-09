@@ -49,8 +49,8 @@ cratestack-client = { version = "=0.21.2" }
 # The trait CrateStack's request authorizer is declared with.
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
-# base64url for JOSE: the version jsonwebtoken 12 uses, already in the lockfile.
-base64 = "0.22.1"
+# base64url for JOSE: the version jsonwebtoken 12 uses (0.23). sqlx and opentelemetry-proto still bring 0.22.
+base64 = "0.23.1"
 hex = "0.4.3"
 # JWT claims validation (ADR 0003, amended 2026-11-27), with no crypto backend of its own: `adam-treasury-jwt` installs
 # one on ring, the crypto rustls already uses here. Its `aws_lc_rs` backend would bring aws-lc-rs beside ring; its
