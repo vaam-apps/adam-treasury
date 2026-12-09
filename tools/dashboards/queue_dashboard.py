@@ -154,11 +154,19 @@ PANELS = [
         ['sum(increase(treasury_topups_expired_total{job=~"$job"}[$__interval]))'],
         unit='short', fill=10, stacking='none',
     ),
-    row('The price book file', y=65),
+    timeseries(
+        'Resolved top-ups by outcome',
+        'Increase of mismatched top-ups an operator resolved, by outcome (credit_recorded or dismiss) and result '
+        '(resolved: this call took the decision; replayed: it was already taken).',
+        (0, 65, 12, 8),
+        ['sum by (outcome, result) (increase(treasury_topups_resolved_total{job=~"$job"}[$__interval]))'],
+        unit='short', fill=40, stacking='normal',
+    ),
+    row('The price book file', y=73),
     stat(
         'Price book file not loaded (1 h)',
         'Tries to load the price book from its file that a rule refused or that could not read the file, over the last hour. Colours are the alert thresholds.',
-        (0, 66, 6, 8),
+        (0, 74, 6, 8),
         ['sum((treasury_price_book_loads_total{job=~"$job",outcome=~"refused|unreadable"} unless treasury_price_book_loads_total{job=~"$job",outcome=~"refused|unreadable"} offset 1h) or increase(treasury_price_book_loads_total{job=~"$job",outcome=~"refused|unreadable"}[1h]))'],
         unit='short', decimals=0,
         steps=thresholds.steps('price_book_not_loaded'), minimum=0,
@@ -167,7 +175,7 @@ PANELS = [
         'Price book loads by outcome',
         'Tries to load the price book from its file over each rate window, by outcome: loaded, replayed, refused, '
         'unreadable or failed.',
-        (6, 66, 18, 8),
+        (6, 74, 18, 8),
         ['sum by (outcome) (increase(treasury_price_book_loads_total{job=~"$job"}[$__rate_interval]))'],
         unit='short', fill=40, stacking='normal',
     ),
