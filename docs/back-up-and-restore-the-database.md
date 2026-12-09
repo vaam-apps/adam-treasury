@@ -175,12 +175,15 @@ container:
 
 1. It starts the service on a new database, so the service applies the migrations.
 2. It books three credits and four usage events through the API. One owner uses more than it holds, so debt is booked.
+   It also makes a top-up of 5.00 EUR, paid at the vpay stand-in of [the end-to-end example](../examples/end-to-end/README.md)
+   (no real provider is called), and a refund of 2.00 EUR of it. So `ob_top_up` and `ob_reversal` hold one row each
+   before the dump.
 3. It dumps the database and restores the dump into a new one. It compares every table (rows and a hash of its
-   content), the functions, the triggers and the constraints. It runs the queries above. It checks that a delete on
-   `ob_entry` is refused.
-4. It starts the service on the restored database and replays a usage event, a changed usage event and a credit. It
-   checks that the ledger tables are unchanged.
-5. A second run backs up without the data of `ob_entry`. It passes only when the check notices.
+   content), the functions, the triggers and the constraints. It checks that `ob_top_up` and `ob_reversal` are not empty
+   and equal the source. It runs the queries above. It checks that a delete on `ob_entry` is refused.
+4. It starts the service on the restored database and replays a usage event, a changed usage event, a credit, the top-up's
+   payment and the refund. It checks that the ledger tables are unchanged.
+5. A second run backs up without the data of `ob_entry`, `ob_top_up` and `ob_reversal`. It passes only when the check notices each.
 
 This proves the steps on a stand-in. It has not run on a real deployment, with its size, its roles, its storage or its
-point-in-time recovery. A refund and a top-up are not in the seed. See the [roadmap](../ROADMAP.md).
+point-in-time recovery. See the [roadmap](../ROADMAP.md).
