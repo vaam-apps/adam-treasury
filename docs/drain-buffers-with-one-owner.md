@@ -1,8 +1,10 @@
 # Drain buffers with one owner
 
-The study of #106 found that with one owner each `ob_drain` pass touched about 310 000 buffers, about 620 per event. This
-section gives the cause and the fix. The conditions: a debug build of the service, one owner, 100 events per call, 16 calls at a
-time, a pool of 10, a fresh database per run, PostgreSQL 19.0 with its defaults on the box described above.
+The study of #106 found a cost with one owner. Each `ob_drain` pass touched about 310 000 buffers, about 620 per event.
+This page gives the cause and the fix.
+
+The conditions were these. The service was a debug build. There was one owner, with 100 events per call, 16 calls at a
+time and a pool of 10. Each run had a fresh database on PostgreSQL 19.0 with its defaults, on the box described above.
 The count is `shared_blks_hit + shared_blks_read` of the `ob_drain` call in `pg_stat_statements`, divided by the events.
 
 | Events | Before: buffers per pass | Before: per event | After: per event (runs) |
@@ -25,14 +27,17 @@ The fix is migration `20261210000003`. It replaces the partial index with a plai
 `ob_lot`. The updates then stay on the page. No query and no result changes. The test `a_drain_updates_the_lot_in_the_heap_only`
 checks the results and that at least 45 of 50 updates in one transaction are heap-only. Without the migration it fails.
 
-What is left is about 140 to 185 buffers per event: the outcome update, the transaction, the entries, the sum of drawable
-credit and the balance check. The spread between runs comes from how many events the passes held and from
-rows that autovacuum had or had not pruned. Without `fillfactor` the same three runs gave 138, 295 and 420, so the
+What is left is about 140 to 185 buffers per event. It comes from the outcome update, the transaction, the entries, the sum
+of drawable credit and the balance check. The spread between runs comes from how many events the passes held. It also
+comes from rows that autovacuum had or had not pruned. Without `fillfactor` the same three runs gave 138, 295 and 420, so the
 setting is kept. These are buffers, not seconds: a debug build on a shared box did not show a stable change in events/s.
 A release build was not measured.
 
-Not measured: a heavy owner with several lots, a pass interrupted by readers that hold the horizon back, and the size of
-`ob_lot_account` after months, when exhausted lots stay in it.
+Not measured:
+
+- A heavy owner with several lots.
+- A pass interrupted by readers that hold the horizon back.
+- The size of `ob_lot_account` after months, when exhausted lots stay in it.
 
 ## Related
 
