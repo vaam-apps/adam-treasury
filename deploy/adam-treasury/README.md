@@ -130,7 +130,7 @@ JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unv
 
 ## Alert rules
 
-`prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator (its CRDs are the cluster's); `prometheusRule.labels` are added to the object for a Prometheus whose `ruleSelector` asks for some. Off by default. `alerts/` in this chart is a copy a chart can read, **generated** with the dashboards by `tools/dashboards/generate.sh` from `tools/dashboards/thresholds.toml`; a test and CI hold it equal. Your own thresholds: `python3 tools/dashboards/alerts.py --thresholds mine.toml --out DIR`. The render is checked by `tests/check.sh` (`tests/values/alerts.yaml`; kubeconform on the vendored `PrometheusRule` schema).
+`prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator. The cluster provides its CRDs. `prometheusRule.labels` go on the object for a Prometheus whose `ruleSelector` asks for some. Off by default. `alerts/` in this chart is a copy a chart can read. `tools/dashboards/generate.sh` **generates** it with the dashboards from `tools/dashboards/thresholds.toml`. A test and CI hold it equal. Your own thresholds: `python3 tools/dashboards/alerts.py --thresholds mine.toml --out DIR`. `tests/check.sh` checks the render (`tests/values/alerts.yaml`; kubeconform on the vendored `PrometheusRule` schema).
 
 **Refused** (the render fails, naming the value):
 

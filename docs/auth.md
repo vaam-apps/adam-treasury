@@ -36,8 +36,7 @@ auth:
 - Every caller that reaches `/v1` is a trusted service. Run this mode only behind a NetworkPolicy or mTLS; `serve` warns
   at start.
 - The trusted edge must set the subject header from the identity it verified, and replace any value a client sent. A
-  caller that reaches the service directly can send any subject, so the list narrows who the edge can make an operator
-  but does not replace the network control.
+  caller that reaches the service directly can send any subject. So the list does not replace the network control.
 - A layer outside the generated router binds the person. The reads and `startTopUp` take `owner` from the owner
   header. `getAllowed` and each usage event take `owner` and `member` from the two headers.
 

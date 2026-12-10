@@ -26,8 +26,8 @@ never charged zero ([ADR 0017](../architecture/09-architecture-decisions.md)).
 
 **Two ways to authenticate.** By default every call carries a bearer token. In the headers mode
 ([ADR 0016](../architecture/09-architecture-decisions.md)) no token is read. The owner and the subject come from two
-request headers. `ops.json` lists the token mode's rules, and the headers mode applies them to the roles it gives: every caller is a producer, and only a subject in
-`auth.operator_subjects` is an operator ([ADR 0018](../architecture/09-architecture-decisions.md), proposed).
+request headers. `ops.json` lists the token mode's rules. The headers mode applies them to the roles it gives: every caller is a producer.
+Only a subject in `auth.operator_subjects` is an operator ([ADR 0018](../architecture/09-architecture-decisions.md), proposed).
 
 Typed clients come from the same schema. **Rust:** [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md),
 which generates its client from a copy of the schema with `include_client_schema!`. A release publishes it to crates.io
