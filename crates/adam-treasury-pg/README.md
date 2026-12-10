@@ -44,7 +44,7 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   the pooled pool that runs each statement of `PgLedger` in a transaction whose first statement is
   `set_config('statement_timeout', '<n>ms', true)`; with none, a statement runs as before, with no transaction. The
   retention run and the listener are not wrapped (they use the direct pool).
-- `migrator()`: the sixteen migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
+- `migrator()`: the eighteen migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
   `BEGIN ATOMIC` body is split on `;`.
 - `PgLedger::new(&store, LedgerSettings, LedgerConfig)` takes the deployer's currencies, labels and lot order (ADR 0013). It
   implements `adam_treasury_core::LedgerStore` and `adam_treasury_core::PriceBook`. `load_price_list` parses the YAML
@@ -107,7 +107,7 @@ cannot build two semver-compatible versions of one crate, so move them together.
 
 | Test | Needs |
 |---|---|
-| Unit tests in `src/` (error classes, every SQLSTATE's meaning, the table and the migrations naming the same codes, DETAIL parsing of events and of positions, a malformed URL, the YAML parser's lines and refusals, a refusal that quotes nothing of the list) | nothing |
+| Unit tests in `src/` (error classes, every SQLSTATE's meaning, the table and the migrations naming the same codes, every file in `migrations/` listed in `MIGRATIONS`, DETAIL parsing of events and of positions, a malformed URL, the YAML parser's lines and refusals, a refusal that quotes nothing of the list) | nothing |
 | `tests/connect.rs` (connect, the server version, ping, close) | `TREASURY_TEST_DATABASE_URL`, a PostgreSQL 19 or later |
 | `tests/pool_settings.rs` (the defaults, every setting reaching the pool, a direct URL making a pool of its own, a bad direct URL failing the start without quoting it) and `src/timed.rs`'s tests (the timeout cancels a slow statement with `57014`, is seen inside and gone from the connection after, with none nothing is cut short) | the same |
 | `tests/pooler.rs`: the ledger and retention conformance suites, and `LISTEN` and the retention lock, with the pooled URL through a PgBouncer in transaction mode, the direct URL on the server and a statement timeout | the same, and `TREASURY_TEST_POOLER_URL`, a PgBouncer 1.21 or later (`pool_mode = transaction`, `max_prepared_statements` above 0; any database name passes through); skips without it, fails instead under `TREASURY_TEST_REQUIRE_POOLER=1` (CI sets it) |
