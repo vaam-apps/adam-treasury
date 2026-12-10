@@ -92,6 +92,6 @@ A run lasts 10 to 100 s, so there are few samples per scenario. The shares show 
 - Real hardware, a network between the service and PostgreSQL, a pooler, replicas, or storage that is not a container's.
 - Raw events (priced by the price book), top-ups, refunds, or `auth.mode` with tokens. The run used pre-priced events.
 - A run longer than 95 s, so the effect of checkpoints, autovacuum and a table of many millions of rows is unknown.
-- Writes and reads at the same time.
-- More than one service on one owner.
+- Writes and reads at the same time, and several services on one owner. A later run on another box measured both. That
+  box was shared, with a load average of 6 to 17. See [what limits throughput](what-limits-throughput.md#one-owner-several-services).
 - A member cap, a debt limit, or owners with several accounts and lots.
