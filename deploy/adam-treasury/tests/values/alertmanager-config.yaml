@@ -1,0 +1,15 @@
+# The alert routing shipped as an AlertmanagerConfig. The Secret names are placeholders; no value is a secret.
+treasury:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+alertmanagerConfig:
+  enabled: true
+  labels:
+    alertmanagerConfig: treasury
+  receivers:
+    page:
+      url: {name: example-page, key: url}
+      bearer: {name: example-page, key: token}
+    ticket:
+      url: {name: example-ticket, key: url}

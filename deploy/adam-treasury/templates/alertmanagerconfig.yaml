@@ -1,0 +1,78 @@
+{{- /*
+The alert routing (deploy/alerts/alertmanager.example.yaml, copied into this chart's alerts/ and held equal by
+tests/check.sh) as an AlertmanagerConfig for the Prometheus Operator. Off by default: the CRD is the operator's, and the
+on-call setup is the deployer's.
+The routing is the example's own: this template only translates it, so the example and the chart cannot drift. A shape the
+translation does not know fails the render. The example reads each target and credential from a file; here each one is a
+reference to a key of an existing Secret in the release's namespace, named in `alertmanagerConfig.receivers`. The chart
+never holds a value.
+*/ -}}
+{{- if .Values.alertmanagerConfig.enabled }}
+{{- $src := .Files.Get "alerts/alertmanager.example.yaml" | fromYaml }}
+{{- $labels := dict "app.kubernetes.io/name" "adam-treasury" "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/managed-by" .Release.Service "app.kubernetes.io/version" (.Chart.AppVersion | toString) "helm.sh/chart" (printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_") }}
+{{- $labels = mergeOverwrite $labels (.Values.alertmanagerConfig.labels | default dict) }}
+{{- $given := .Values.alertmanagerConfig.receivers | default dict }}
+{{- $names := list }}
+{{- range $src.receivers }}{{ $names = append $names .name }}{{ end }}
+{{- range $name, $_ := $given }}
+{{- if not (has $name $names) }}{{ fail (printf "alertmanagerConfig.receivers.%s: the routing has no such receiver (it has: %s)" $name (join ", " $names)) }}{{ end }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  route:
+    {{- $r := $src.route }}
+    receiver: {{ $r.receiver }}
+    groupBy: {{ toJson $r.group_by }}
+    groupWait: {{ $r.group_wait }}
+    groupInterval: {{ $r.group_interval }}
+    repeatInterval: {{ $r.repeat_interval }}
+    routes:
+      {{- range $r.routes }}
+      - receiver: {{ .receiver }}
+        matchers:
+          {{- include "treasury.amMatchers" .matchers | trim | nindent 10 }}
+      {{- end }}
+  inhibitRules:
+    {{- range $src.inhibit_rules }}
+    - sourceMatch:
+        {{- include "treasury.amMatchers" .source_matchers | trim | nindent 8 }}
+      targetMatch:
+        {{- include "treasury.amMatchers" .target_matchers | trim | nindent 8 }}
+      equal: {{ toJson .equal }}
+    {{- end }}
+  receivers:
+    {{- range $src.receivers }}
+    {{- $name := .name }}
+    {{- $ref := get $given $name | default dict }}
+    - name: {{ $name }}
+      webhookConfigs:
+        {{- range .webhook_configs }}
+        {{- range $key, $_ := . }}
+        {{- if not (has $key (list "url_file" "send_resolved" "http_config")) }}{{ fail (printf "alerts/alertmanager.example.yaml: receiver %s uses %s, which the AlertmanagerConfig translation does not know" $name $key) }}{{ end }}
+        {{- end }}
+        {{- if not (and $ref.url $ref.url.name $ref.url.key) }}{{ fail (printf "alertmanagerConfig.receivers.%s.url: name the Secret and the key that hold the endpoint (name and key)" $name) }}{{ end }}
+        - urlSecret:
+            name: {{ $ref.url.name | quote }}
+            key: {{ $ref.url.key | quote }}
+          sendResolved: {{ .send_resolved | default false }}
+          {{- with .http_config }}
+          {{- range $key, $_ := . }}
+          {{- if ne $key "authorization" }}{{ fail (printf "alerts/alertmanager.example.yaml: receiver %s uses http_config.%s, which the AlertmanagerConfig translation does not know" $name $key) }}{{ end }}
+          {{- end }}
+          {{- if not (and $ref.bearer $ref.bearer.name $ref.bearer.key) }}{{ fail (printf "alertmanagerConfig.receivers.%s.bearer: name the Secret and the key that hold the bearer token (name and key)" $name) }}{{ end }}
+          httpConfig:
+            authorization:
+              type: {{ .authorization.type }}
+              credentials:
+                name: {{ $ref.bearer.name | quote }}
+                key: {{ $ref.bearer.key | quote }}
+          {{- end }}
+        {{- end }}
+    {{- end }}
+{{- end }}

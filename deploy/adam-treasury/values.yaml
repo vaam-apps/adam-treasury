@@ -346,6 +346,25 @@ prometheusRule:
   enabled: false
   labels: {}
 
+# -- Off by default. The alert routing (deploy/alerts/alertmanager.example.yaml, copied into this chart's alerts/ and held
+# equal by a test) as an AlertmanagerConfig (monitoring.coreos.com/v1alpha1) for the Prometheus Operator; needs its CRDs.
+# The routing is the example's: critical to `page`, warning and anything else to `ticket`. Each receiver names the
+# Secrets it reads, in the release's namespace; no value is ever put here. A receiver left unnamed fails the render.
+# The operator adds a namespace matcher, so the alerts must come from this namespace unless its matcher strategy says
+# otherwise.
+alertmanagerConfig:
+  enabled: false
+  # -- Added to the object, for an Alertmanager whose `alertmanagerConfigSelector` asks for some.
+  labels: {}
+  # -- Per receiver of the routing: `url` is the Secret key that holds the endpoint, `bearer` the one that holds the
+  # bearer token (only `page` has one). Example:
+  #   page:
+  #     url: {name: treasury-page, key: url}
+  #     bearer: {name: treasury-page, key: token}
+  #   ticket:
+  #     url: {name: treasury-ticket, key: url}
+  receivers: {}
+
 # -- Off by default, and of no use yet: adam-treasury serves no `/metrics` today (it pushes OTLP instead, see
 # `treasury.otel`), so a ServiceMonitor would scrape a 404. Needs the Prometheus Operator's CRDs.
 serviceMonitor:

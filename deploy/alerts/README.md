@@ -102,9 +102,33 @@ on a copy with shorter timers, and two local webhook stand-ins stand for the rec
 `page`, with the bearer token read from its file. A warning alone reaches only `ticket`. A warning beside a critical one
 of the same job is not sent. An unknown severity reaches `ticket`.
 
-**Not proven:** no real paging service or on-call schedule has received an alert from this file. The file is not yet
-rendered by the Helm chart, which has no `AlertmanagerConfig` value. The routing proof sends synthetic alerts to
-Alertmanager: the end-to-end stack test still uses its own single-receiver configuration.
+**Not proven:** no real paging service or on-call schedule has received an alert from this file. The routing proof sends
+synthetic alerts to Alertmanager: the end-to-end stack test still uses its own single-receiver configuration. The chart
+render of the routing (below) is checked against the schema and against this file, but no Prometheus Operator has loaded it.
+
+### With the Prometheus Operator
+
+The Helm chart can render this routing as an `AlertmanagerConfig`, so you do not copy the file. Set
+`alertmanagerConfig.enabled: true` and name, for each receiver, the Secret keys it reads:
+
+```yaml
+alertmanagerConfig:
+  enabled: true
+  receivers:
+    page:
+      url: {name: my-page-secret, key: url}
+      bearer: {name: my-page-secret, key: token}
+    ticket:
+      url: {name: my-ticket-secret, key: url}
+```
+
+The Secrets must exist in the release's namespace. The chart never holds a target or a token. The routes, the timers and
+the inhibit rule are the ones in this file: the chart carries a copy of it, and its check fails when the two differ. A
+receiver of this file that you leave out, or name wrongly, fails the render. The operator adds a namespace matcher to every
+route, so the alerts must come from the namespace of the release. Your Alertmanager must select the object, by the
+labels in `alertmanagerConfig.labels` if its `alertmanagerConfigSelector` asks for some.
+The chart reads only the shapes this file uses. If you change the file to use another receiver type, the render fails
+and says which key it does not know.
 
 **Verified 2026-11-28** by `tools/observability/run.sh`, locally and in CI (observability.yml run 46097502499, job 140832142178, at 14fd8e1): the file loads in Prometheus v3.16.0 and every rule
 evaluates without error against series made by a real Collector (see ADR 0007, *Amended 2026-11-28*). That an alert *fires* is proven twice: by `promtool test rules` for every rule at its shipped thresholds, and, *verified locally 2026-11-28* (ANR-1477; and in CI, observability.yml run 46140332223, jobs 140964619890 (scrape) and 140964620123 (otlp), at 5a2473f), end to end for
