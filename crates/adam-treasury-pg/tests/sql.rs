@@ -539,6 +539,73 @@ async fn each_comparison_is_plain_and_an_unknown_one_fails_at_the_call() {
     assert_eq!(sqlstate(&none), "23502");
 }
 
+/// `ob_allowed` sums the member's month once and answers the same for a member with a cap, one without and one the
+/// ledger has never seen: the sum and the cap lookup are part of every answer.
+#[tokio::test]
+async fn allowed_answers_for_a_capped_an_uncapped_and_an_unknown_member() {
+    let Some((ledger, _)) = ledger_and_pool().await else {
+        return;
+    };
+    open(&ledger, "a1", "o1", eur(), "main").await;
+    pay(&ledger, "p1", "a1", 100_000).await;
+    let t = now(&ledger).await;
+    ledger
+        .set_member_cap(
+            &owner("o1"),
+            &eur(),
+            &adam_treasury_core::MemberId::new("capped").unwrap(),
+            Some(micros(5_000)),
+        )
+        .await
+        .unwrap();
+    take(
+        &ledger,
+        &[
+            event("e1", "o1", "capped", 3_000, t),
+            event("e2", "o1", "capped", 2_500, t),
+            event("e3", "o1", "free", 700, t),
+        ],
+    )
+    .await;
+    assert_eq!(drain_all(&ledger, 10).await.applied(), 3);
+    let allowed = async |member: &str| {
+        ledger
+            .allowed(
+                &owner("o1"),
+                &eur(),
+                &adam_treasury_core::MemberId::new(member).unwrap(),
+                t,
+                adam_treasury_core::AllowedPolicy::default(),
+            )
+            .await
+            .unwrap()
+    };
+
+    let capped = allowed("capped").await;
+    assert_eq!(capped.member_spent, micros(5_500));
+    assert_eq!(capped.member_cap, Some(micros(5_000)));
+    assert!(capped.member_remaining.is_some());
+    assert_eq!(
+        capped.refused,
+        Some(adam_treasury_core::NotAllowed::MemberCap)
+    );
+
+    let free = allowed("free").await;
+    assert_eq!(free.member_spent, micros(700));
+    assert_eq!(free.member_cap, None);
+    assert_eq!(free.member_remaining, None);
+    assert_eq!(free.refused, None);
+
+    let unknown = allowed("ghost").await;
+    assert_eq!(unknown.member_spent, micros(0));
+    assert_eq!(unknown.member_cap, None);
+    assert_eq!(unknown.member_remaining, None);
+    assert_eq!(unknown.refused, None);
+    // The owner-level numbers do not depend on the member asked about.
+    assert_eq!(unknown.available, free.available);
+    assert_eq!(unknown.debt, capped.debt);
+}
+
 /// The reads that grew with a whole table answer from an index (ANR-1522, ADR 0009). The planner is told it may use
 /// nothing else, so the test holds that the index exists and fits the query, never what the planner would prefer on
 /// a table this small: that choice is measured by the end-to-end latency test and written down in the migration.

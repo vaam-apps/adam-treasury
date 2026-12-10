@@ -65,7 +65,15 @@ The API takes up to 1 000 events per call.
 `getAllowed` ran 760 to 900 calls/s at 16 to 64 calls at a time. It sums the member's applied events of the month, so its
 cost grows with them. In the run with one owner, whose one member had 20 000 events, p95 was 484 ms instead of about
 30 ms. No member cap was set in that run. That the sum is also computed when no cap exists follows from reading
-`ob_allowed`, which sums the month's outcomes in the same query. It is not isolated with `EXPLAIN`.
+`ob_allowed`, which sums the month's outcomes in the same query.
+
+`EXPLAIN (ANALYZE, BUFFERS)` on a warm database with one member of 20 000 events shows the sum is an
+`Index Only Scan` on `ob_event_outcome_member`, with no heap fetches. The whole call took about 7 ms, not 484 ms, so
+no new index helps. The 484 ms was not reproduced warm and one session. The plan did show the sum, and the cap lookup,
+running twice per call, because the derived table was inlined. Migration `20261203000001` computes them once with
+`WITH … AS MATERIALIZED`. The answer is the same; the call was about a quarter faster in three runs, which is within
+noise. The cause of the 484 ms is open. Check the visibility map and autovacuum of the index, and the drain writing at
+the same time, before adding a monthly counter.
 
 ## Partitions
 
