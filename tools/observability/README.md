@@ -77,6 +77,7 @@ refused clearly otherwise. Move a pin by reading the new digest from the registr
 | `otelcol-otlp.yaml` | OTLP leg: OTLP/HTTP in, the `otlphttp` exporter out to Prometheus's `/api/v1/otlp/v1/metrics` (`metrics_endpoint`, `encoding: proto`) |
 | `prometheus-otlp.yaml` | OTLP leg: no scrape job; `otlp.translation_strategy: UnderscoreEscapingWithSuffixes`; run.sh starts it with `--web.enable-otlp-receiver` |
 | `alertmanager.yml` | One webhook receiver (`send_resolved`) to the test's sink, `group_wait` 1 s, `group_interval` 2 s, `repeat_interval` 1 m: test values |
+| `routing-check.sh`, `routing_sink.py` | Not part of the stack. Starts a real Alertmanager on a copy of `deploy/alerts/alertmanager.example.yaml` with shorter timers and two local webhook stand-ins, posts alerts of three severities and checks which receiver got which (CI job `routing`; ports `OBS_ALERTMANAGER_PORT`, `OBS_PAGE_SINK_PORT` 9291 and `OBS_TICKET_SINK_PORT` 9292) |
 | `test-thresholds.toml` | A partial thresholds file (10 s window, `for: 2s` and a Warning level of 0.199 on the 4xx ratio); `run.sh` generates test-only rules from it with `alerts.py --out` and Prometheus loads them beside the shipped ones |
 | `grafana/provisioning/` | The Prometheus data source (uid `prometheus`, `timeInterval: 2s`) and a file provider on `deploy/dashboards`, unmodified |
 

@@ -21,7 +21,7 @@ keeps the top-up in the state `mismatched`. Nothing the provider reports later c
 ## Find the mismatch
 
 1. The alert `TreasuryPaymentMismatchesWarning` (1 to 9) or `TreasuryPaymentMismatchesCritical` (10 or more) fires.
-   Both read the counter `treasury.payments.mismatches` over one hour. See [the alerts](../deploy/alerts/README.md).
+   Both read the counter `treasury.payments.mismatches` over one hour. See [the alerts](../deploy/alerts/README.md), which also shows [how they route to a pager](../deploy/alerts/README.md#routing-and-paging).
 2. Open the dashboard panels `Payment mismatches (1 h)` and `Payment mismatches by field`. The `field` label is
    `owner`, `label`, `currency`, `amount` or `unrecorded`. See [the dashboards](../deploy/dashboards/README.md).
 3. List the open mismatches with `listMismatchedTopUps`, as an `operator`. Replace the host and token with yours.

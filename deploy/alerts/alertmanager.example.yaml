@@ -1,0 +1,46 @@
+# An Alertmanager routing example for the alerts in treasury.rules.yaml. Copy it, then change it to your on-call setup.
+#
+# No value in this file is a secret or an address. Each receiver reads its target and its credential from a file that
+# the deployment mounts from a secret store (a Kubernetes Secret, a vault agent, a systemd credential):
+#
+#   /etc/alertmanager/secrets/page-url       the HTTPS endpoint of your paging service (a webhook bridge)
+#   /etc/alertmanager/secrets/page-token     the bearer token of that endpoint
+#   /etc/alertmanager/secrets/ticket-url     the HTTPS endpoint that opens a ticket or posts to a chat channel
+#
+# Routing follows the `severity` label every treasury alert carries:
+#   critical -> receiver `page`   (wakes someone)
+#   warning  -> receiver `ticket` (read in working hours)
+#   anything else -> `ticket`, so that a new severity is never dropped
+# A critical alert silences the warning of the same job while it fires, so one fault pages once.
+# The timers are Alertmanager's own defaults, written out. tools/observability/routing-check.sh shortens them to prove
+# the routing against a real Alertmanager; change nothing else in this file when you tune them.
+route:
+  receiver: ticket
+  group_by: [alertname, severity, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: page
+    - matchers: ['severity="warning"']
+      receiver: ticket
+
+inhibit_rules:
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [job]
+
+receivers:
+  - name: page
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/page-url
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/secrets/page-token
+  - name: ticket
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/ticket-url
+        send_resolved: true
