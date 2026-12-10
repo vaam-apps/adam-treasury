@@ -18,8 +18,9 @@ use cratestack::{BigInt, CratestackContext, CratestackError};
 
 use crate::errors::{invalid, ledger, payment, settle};
 use crate::generated::cratestack_schema::{
-    AccountOpened, Cratestack, CreditBooked, Done, OperatorCreditSource, PriceListLoaded,
-    Settlement, TopUpResolution, TopUpResolved, TopUpStarted, procedures, queries,
+    AccountOpened, Cratestack, CreditBooked, Done, MismatchField, MismatchedTopUp,
+    MismatchedTopUpPage, OperatorCreditSource, PriceListLoaded, Settlement, TopUpResolution,
+    TopUpResolved, TopUpStarted, procedures, queries,
 };
 use crate::intake;
 use crate::time::{date_time, timestamp};
@@ -45,6 +46,9 @@ fn verdict(allowed: bool, refused: Option<&str>, policy: AllowedPolicy) {
         1,
     );
 }
+
+/// How many open mismatches `listMismatchedTopUps` answers when the caller gives no `limit` (ADR 0019).
+const MISMATCH_PAGE: i64 = 50;
 
 /// What the procedures call: the ledger (in the service, [`PgLedger`](adam_treasury_pg::PgLedger)), and the
 /// payment provider when one is configured; and the deployer's policy for `getAllowed`.
@@ -280,6 +284,88 @@ where
             toTime: args.args.toTime,
         };
         db.queries().usage_days(&args, ctx).await
+    }
+
+    async fn list_mismatched_top_ups(
+        &self,
+        db: &Cratestack,
+        ctx: &CratestackContext,
+        args: procedures::list_mismatched_top_ups::Args,
+        _authorized: procedures::list_mismatched_top_ups::Authorized,
+    ) -> Result<procedures::list_mismatched_top_ups::Output, CratestackError> {
+        let args = args.args;
+        let limit = args.limit.unwrap_or(MISMATCH_PAGE);
+        // The cursor is the `o_cursor` of a row this procedure answered: microseconds, a colon, a payment id.
+        let (after_micros, after_payment) = match args.after.as_deref() {
+            None => (String::new(), String::new()),
+            Some(cursor) => {
+                let bad = || {
+                    crate::errors::of_class(
+                        adam_treasury_core::ErrorClass::Invalid,
+                        "after: not a cursor this procedure answered".to_owned(),
+                    )
+                };
+                let (micros, payment) = cursor.split_once(':').ok_or_else(bad)?;
+                micros.parse::<i64>().map_err(|_| bad())?;
+                CreditId::new(payment).map_err(|_| bad())?;
+                (micros.to_owned(), payment.to_owned())
+            }
+        };
+        let time = |at: Option<&cratestack::chrono::DateTime<cratestack::chrono::Utc>>,
+                    field: &str| match at {
+            None => Ok(String::new()),
+            Some(at) => timestamp(at, field).map(|t| t.to_rfc3339_micros()),
+        };
+        let query = queries::mismatched_top_up_rows::Args {
+            field: args.field.map_or_else(String::new, |field| {
+                match field {
+                    MismatchField::owner => "owner",
+                    MismatchField::label => "label",
+                    MismatchField::currency => "currency",
+                    MismatchField::amount => "amount",
+                    MismatchField::unrecorded => "unrecorded",
+                }
+                .to_owned()
+            }),
+            owner: match args.owner {
+                None => String::new(),
+                Some(owner) => OwnerId::new(owner.as_str())
+                    .map_err(|e| invalid("owner", &e))?
+                    .as_str()
+                    .to_owned(),
+            },
+            fromTime: time(args.fromTime.as_ref(), "fromTime")?,
+            toTime: time(args.toTime.as_ref(), "toTime")?,
+            afterMicros: after_micros,
+            afterPayment: after_payment,
+            // One more than a page: whether it comes back says whether a next page exists.
+            limit: limit + 1,
+        };
+        let mut rows = db.queries().mismatched_top_up_rows(&query, ctx).await?;
+        let page = usize::try_from(limit).unwrap_or(usize::MAX);
+        let next = if rows.len() > page {
+            rows.truncate(page);
+            rows.last().map(|row| row.cursor.clone())
+        } else {
+            None
+        };
+        let items = rows
+            .into_iter()
+            .map(|row| {
+                Ok(MismatchedTopUp {
+                    currency: self.0.currency_name(&row.currency)?,
+                    label: self.0.label_name(&row.label)?,
+                    payment: row.payment,
+                    owner: row.owner,
+                    amountMicros: row.amountMicros,
+                    field: row.field,
+                    recorded: row.recorded,
+                    createdAt: row.createdAt,
+                    lastReadAt: row.lastReadAt,
+                })
+            })
+            .collect::<Result<Vec<_>, CratestackError>>()?;
+        Ok(MismatchedTopUpPage { items, next })
     }
 
     async fn open_account(

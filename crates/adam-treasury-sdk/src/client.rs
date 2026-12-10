@@ -237,6 +237,8 @@ impl Client {
         get_statement,
         /// `getUsageSeries`: usage per day.
         get_usage_series,
+        /// `listMismatchedTopUps`: the open mismatches of top-ups, a page at a time (an operator's).
+        list_mismatched_top_ups,
     }
 
     writes! {

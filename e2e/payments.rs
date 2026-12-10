@@ -297,6 +297,50 @@ async fn an_operator_resolves_a_mismatched_top_up_once_and_only_the_operator() {
     assert_eq!(hook.body["outcome"], "mismatch", "{}", hook.text);
     assert_eq!(d.net("tenant-ex-10").await, 0);
 
+    // The operator finds it by listing the open mismatches, with the recorded terms; nobody else may list them.
+    let listed = d
+        .read(
+            "listMismatchedTopUps",
+            Who::Operator,
+            json!({"owner": "tenant-ex-10"}),
+        )
+        .await
+        .ok();
+    let items = listed.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{}", listed.text);
+    assert_eq!(
+        (
+            items[0]["payment"].as_str(),
+            items[0]["field"].as_str(),
+            items[0]["recorded"].as_bool(),
+            items[0]["amountMicros"].as_str()
+        ),
+        (
+            Some(payment.as_str()),
+            Some("amount"),
+            Some(true),
+            Some("12340000")
+        ),
+        "{}",
+        listed.text
+    );
+    assert!(listed.body["next"].is_null(), "{}", listed.text);
+    for who in [Who::Owner("tenant-ex-10"), Who::Producer, Who::Nobody] {
+        let refused = d
+            .read(
+                "listMismatchedTopUps",
+                who,
+                json!({"owner": "tenant-ex-10"}),
+            )
+            .await;
+        assert!(
+            matches!(refused.status, 401 | 403),
+            "{who:?}: {} {}",
+            refused.status,
+            refused.text
+        );
+    }
+
     // Nobody but the operator resolves; an unknown payment is refused as invalid.
     for who in [Who::Owner("tenant-ex-10"), Who::Producer, Who::Nobody] {
         let refused = resolve(who, payment.as_str().to_owned(), "credit_recorded").await;
@@ -438,5 +482,17 @@ async fn an_operator_resolves_a_mismatched_top_up_once_and_only_the_operator() {
         d.net("tenant-ex-10").await,
         12_340_000,
         "the dismissed payment credited nothing"
+    );
+
+    // Everything is resolved: the list is empty, whatever the filter.
+    let open = d
+        .read("listMismatchedTopUps", Who::Operator, json!({}))
+        .await
+        .ok();
+    assert_eq!(
+        open.body,
+        json!({"items": [], "next": null}),
+        "{}",
+        open.text
     );
 }

@@ -1086,3 +1086,196 @@ async fn the_headers_mode_serves_the_same_ledger() {
     .await;
     assert_eq!(other.status, StatusCode::FORBIDDEN, "{}", other.text);
 }
+
+/// The operator lists the open mismatches of top-ups through the API (ADR 0019): two recorded top-ups whose payer
+/// altered the amount, and a payment nobody recorded. Only an operator may; the pages are keyset pages that skip and
+/// repeat nothing, the filters narrow them, a bad cursor is `422`, and a resolved mismatch leaves the list.
+#[tokio::test]
+async fn an_operator_lists_the_open_mismatches_a_page_at_a_time() {
+    use adam_treasury_core::PaymentProvider;
+    use adam_treasury_testkit::payments::{Alteration, request};
+    let Some((store, ledger)) = fresh().await else {
+        return;
+    };
+    let fixture = stand_in::fixture().await;
+    let app = app(
+        ledger.clone(),
+        Some(fixture.provider.clone()),
+        store.pool().clone(),
+    );
+    setup(&app).await;
+    let list = |token: Option<&'static str>, args: Value| {
+        let app = app.clone();
+        async move { procedure(&app, "listMismatchedTopUps", token, None, args).await }
+    };
+
+    // Nothing is open yet.
+    let empty = list(Some(OPERATOR), json!({})).await;
+    ok(&empty);
+    assert_eq!(empty.body, json!({"items": [], "next": null}));
+
+    // Two recorded top-ups the payer altered before paying, and one payment no top-up was recorded for.
+    let mut altered = Vec::new();
+    for key in ["list-1", "list-2"] {
+        let started = procedure(
+            &app,
+            "startTopUp",
+            Some(OWNER_1),
+            Some(key),
+            json!({"key": key, "owner": "o1", "currency": "EUR", "label": "main", "amountMicros": "12340000",
+                   "successUrl": "https://shop.example/paid", "cancelUrl": "https://shop.example/cancel"}),
+        )
+        .await;
+        ok(&started);
+        let payment = CreditId::new(started.body["payment"].as_str().unwrap()).unwrap();
+        fixture.alter(&payment, Alteration::Amount).await;
+        fixture.pay(&payment).await;
+        let hook = raw(&app, webhook(&fixture.payment_webhook(&payment, now()))).await;
+        assert_eq!(hook.body["outcome"], "mismatch", "{}", hook.text);
+        altered.push(payment);
+    }
+    let unrecorded = fixture
+        .provider
+        .create_payment(&request(
+            &fixture,
+            "never-recorded",
+            Amount::from_micros(5_000_000).unwrap(),
+        ))
+        .await
+        .unwrap()
+        .payment;
+    fixture.pay(&unrecorded).await;
+    let hook = raw(&app, webhook(&fixture.payment_webhook(&unrecorded, now()))).await;
+    assert_eq!(hook.body["outcome"], "mismatch", "{}", hook.text);
+
+    // Only the operator lists them.
+    for token in [Some(OWNER_1), Some(OWNER_2), Some(PRODUCER), None] {
+        let refused = list(token, json!({"owner": "o1"})).await;
+        assert!(
+            matches!(refused.status.as_u16(), 401 | 403),
+            "{token:?}: {} {}",
+            refused.status,
+            refused.text
+        );
+    }
+
+    let all = list(Some(OPERATOR), json!({})).await;
+    ok(&all);
+    let items = all.body["items"].as_array().unwrap();
+    assert_eq!(all.body["next"], Value::Null);
+    let payments: Vec<&str> = items
+        .iter()
+        .map(|i| i["payment"].as_str().unwrap())
+        .collect();
+    // Oldest first: the recorded ones in the order they were recorded, then the one marked unrecorded.
+    assert_eq!(
+        payments,
+        [
+            altered[0].as_str(),
+            altered[1].as_str(),
+            unrecorded.as_str()
+        ]
+    );
+    assert_eq!(items[0]["owner"], "o1");
+    assert_eq!(items[0]["currency"], "EUR");
+    assert_eq!(items[0]["label"], "main");
+    // The recorded terms, not what the payer changed it to.
+    assert_eq!(items[0]["amountMicros"], "12340000");
+    assert_eq!(items[0]["field"], "amount");
+    assert_eq!(items[0]["recorded"], true);
+    assert_eq!(items[2]["field"], "unrecorded");
+    assert_eq!(items[2]["recorded"], false);
+    assert!(items[0]["createdAt"].is_string() && items[0]["lastReadAt"].is_string());
+    // No key, no resolver, no cursor leaves in a row.
+    let mut names: Vec<&str> = items[0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "amountMicros",
+            "createdAt",
+            "currency",
+            "field",
+            "label",
+            "lastReadAt",
+            "owner",
+            "payment",
+            "recorded"
+        ]
+    );
+
+    // Pages of one: each row once, the cursor of one page is the start of the next, the last page has none.
+    let mut seen = Vec::new();
+    let mut after = Value::Null;
+    for _ in 0..4 {
+        let page = list(Some(OPERATOR), json!({"limit": 1, "after": after})).await;
+        ok(&page);
+        let rows = page.body["items"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{}", page.text);
+        seen.push(rows[0]["payment"].as_str().unwrap().to_owned());
+        after = page.body["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(seen, payments);
+    assert!(after.is_null(), "the third page is the last");
+
+    // Filters: the kind, the owner and the creation window.
+    let kind = list(Some(OPERATOR), json!({"field": "unrecorded"})).await;
+    ok(&kind);
+    assert_eq!(kind.body["items"].as_array().unwrap().len(), 1);
+    let owner = list(Some(OPERATOR), json!({"owner": "o2"})).await;
+    ok(&owner);
+    assert!(owner.body["items"].as_array().unwrap().is_empty());
+    let future = list(Some(OPERATOR), json!({"fromTime": at_offset(3600)})).await;
+    ok(&future);
+    assert!(future.body["items"].as_array().unwrap().is_empty());
+    let past = list(Some(OPERATOR), json!({"toTime": at_offset(-3600)})).await;
+    ok(&past);
+    assert!(past.body["items"].as_array().unwrap().is_empty());
+    let window = list(
+        Some(OPERATOR),
+        json!({"fromTime": at_offset(-3600), "toTime": at_offset(3600)}),
+    )
+    .await;
+    ok(&window);
+    assert_eq!(window.body["items"].as_array().unwrap().len(), 3);
+
+    // A bad argument is refused before the database: a cursor nobody answered, an unknown kind, a limit out of range.
+    for args in [
+        json!({"after": "not-a-cursor"}),
+        json!({"after": "12:"}),
+        json!({"after": "x:pay"}),
+        json!({"field": "price"}),
+        json!({"limit": 0}),
+        json!({"limit": 201}),
+    ] {
+        let bad = list(Some(OPERATOR), args.clone()).await;
+        assert!(
+            matches!(bad.status.as_u16(), 400 | 422),
+            "{args}: {} {}",
+            bad.status,
+            bad.text
+        );
+    }
+
+    // A resolved mismatch is no longer open.
+    let resolved = procedure(
+        &app,
+        "resolveTopUp",
+        Some(OPERATOR),
+        Some("list-resolve"),
+        json!({"payment": unrecorded.as_str(), "outcome": "dismiss"}),
+    )
+    .await;
+    ok(&resolved);
+    let after_resolve = list(Some(OPERATOR), json!({})).await;
+    ok(&after_resolve);
+    assert_eq!(after_resolve.body["items"].as_array().unwrap().len(), 2);
+}

@@ -52,6 +52,16 @@ enum TopUpResolution {
   dismiss
 }
 
+// Which field of a top-up the payment provider's read-back differed in (ADR 0003, amended 2026-11-28), or `unrecorded`:
+// a succeeded payment no top-up was recorded for.
+enum MismatchField {
+  owner
+  label
+  currency
+  amount
+  unrecorded
+}
+
 // ---- Models over the ledger's tables, read-only ----
 
 model Account {
@@ -279,6 +289,36 @@ query usageDays(owner: String, currency: String, fromTime: DateTime, toTime: Dat
   """)
   @allow(owner == auth().sub || hasRole("operator"))
 
+type MismatchedTopUpRow {
+  payment      String
+  owner        String
+  currency     String
+  label        String
+  amountMicros BigInt
+  field        String
+  recorded     Boolean
+  createdAt    DateTime
+  lastReadAt   DateTime?
+  cursor       String
+}
+
+// The open mismatches of top-ups, oldest first by creation time and payment id, from the ledger's read
+// `ob_open_mismatches` (ADR 0019): the top-ups whose state is `mismatched` and that no operator has resolved. Every
+// argument but `limit` may be the empty string, which applies no filter: `field` (the kind of mismatch), `owner`,
+// `fromTime` (the creation time, included) and `toTime` (excluded), both as RFC 3339 text. A page starts after the
+// `afterMicros` and `afterPayment` of the last row of the one before (keyset paging). `limit` is the most rows to
+// return, which the ledger bounds at 500. `currency` and `label` come back as numbers the procedure turns into names.
+query mismatchedTopUpRows(field: String, owner: String, fromTime: String, toTime: String, afterMicros: String, afterPayment: String, limit: Int): MismatchedTopUpRow[]
+  @@sql("""
+    SELECT m.o_payment_id AS "payment", m.o_owner AS "owner", m.o_currency::text AS "currency",
+           m.o_label::text AS "label", m.o_amount AS "amountMicros", m.o_field AS "field",
+           m.o_recorded AS "recorded", m.o_created_at AS "createdAt", m.o_last_read_at AS "lastReadAt",
+           m.o_cursor AS "cursor"
+    FROM ob_open_mismatches(NULLIF($1, ''), NULLIF($2, ''), NULLIF($3, '')::timestamptz,
+                            NULLIF($4, '')::timestamptz, NULLIF($5, '')::bigint, NULLIF($6, ''), $7::integer) m
+  """)
+  @allow(hasRole("operator"))
+
 type OwnerCurrency {
   owner    String @length(min: 1, max: 255)
   currency String @length(min: 1, max: 16)
@@ -319,6 +359,40 @@ procedure getStatement(args: StatementInput): StatementLine[]
 
 procedure getUsageSeries(args: UsageSeriesInput): UsageDay[]
   @allow(args.owner == auth().sub || hasRole("operator"))
+
+type MismatchedTopUp {
+  payment      String
+  owner        String
+  currency     String
+  label        String
+  amountMicros BigInt
+  field        String
+  recorded     Boolean
+  createdAt    DateTime
+  lastReadAt   DateTime?
+}
+
+type MismatchedTopUpsInput {
+  field    MismatchField?
+  owner    String?        @length(min: 1, max: 255)
+  fromTime DateTime?
+  toTime   DateTime?
+  after    String?        @length(min: 1, max: 300)
+  limit    Int?           @range(min: 1, max: 200)
+}
+
+type MismatchedTopUpPage {
+  items MismatchedTopUp[]
+  next  String?
+}
+
+// Lists the open mismatches of top-ups for an operator, oldest first, 50 a page unless `limit` says up to 200 (ADR 0019;
+// the rule of the read is `ob_open_mismatches`). `next` is the cursor of the following page, to send as `after` with
+// the same filters; it is null on the last page. A row holds the terms the top-up recorded (for a `field` of
+// `unrecorded`, the values read back from the provider, and `recorded` false: such a payment can only be dismissed),
+// never the idempotency key or who resolved it. Close one with `resolveTopUp`.
+procedure listMismatchedTopUps(args: MismatchedTopUpsInput): MismatchedTopUpPage
+  @allow(hasRole("operator"))
 
 // ---- Writes: mutation procedures calling the ledger's functions ----
 

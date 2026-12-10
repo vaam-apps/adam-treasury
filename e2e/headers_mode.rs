@@ -185,6 +185,25 @@ async fn a_trusted_service_forwards_the_person_and_needs_no_token() {
     )
     .await;
     assert_eq!(member.status, 403, "{}", member.text);
+    // Listing the open mismatches is the operator's too: a person who is not listed gets 403, a listed subject passes.
+    let listing = call(&service, "listMismatchedTopUps", None, true, json!({})).await;
+    assert_eq!(listing.status, 403, "{}", listing.text);
+    let listed = call_as(
+        &service,
+        "listMismatchedTopUps",
+        None,
+        false,
+        Some(OPERATOR),
+        json!({}),
+    )
+    .await
+    .ok();
+    assert_eq!(
+        listed.body,
+        json!({"items": [], "next": null}),
+        "{}",
+        listed.text
+    );
     let operator = call_as(
         &service,
         "resolveTopUp",

@@ -101,7 +101,7 @@ async fn every_write_needs_an_idempotency_key() {
 #[tokio::test]
 async fn reads_are_the_owners_own_or_the_operators() {
     let app = plain();
-    let reads: [(&str, Value); 5] = [
+    let reads: [(&str, Value); 6] = [
         ("getBalance", json!({"owner": "o1", "currency": "EUR"})),
         (
             "getAllowed",
@@ -116,6 +116,8 @@ async fn reads_are_the_owners_own_or_the_operators() {
             "getUsageSeries",
             json!({"owner": "o1", "currency": "EUR", "fromTime": "2026-11-01T00:00:00Z", "toTime": "2026-11-27T00:00:00Z"}),
         ),
+        // Operator only, whoever the owner filter names.
+        ("listMismatchedTopUps", json!({"owner": "o1"})),
     ];
     for (name, args) in &reads {
         let other = procedure(&app, name, Some(OWNER_2), None, args.clone()).await;

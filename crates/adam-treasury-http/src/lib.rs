@@ -76,12 +76,13 @@ pub const MUTATIONS: [&str; 11] = [
 ];
 
 /// The read procedures, which need none.
-pub const READS: [&str; 5] = [
+pub const READS: [&str; 6] = [
     "getBalance",
     "getAllowed",
     "listCredits",
     "getStatement",
     "getUsageSeries",
+    "listMismatchedTopUps",
 ];
 
 /// How long an `Idempotency-Key` answers its first answer.

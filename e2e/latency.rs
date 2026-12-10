@@ -463,6 +463,13 @@ async fn the_api_answers_every_route_in_under_a_second_at_the_99th_percentile() 
             json!({"owner": owner(i), "currency": "EUR", "fromTime": text(plus(now(), -40 * DAY)), "toTime": text(now())}),
             caller,
         ));
+        // The operator's list of the open mismatches: a page of the most the API gives by default.
+        calls.push(procedure(
+            "listMismatchedTopUps",
+            "listMismatchedTopUps",
+            json!({"limit": 50}),
+            &operator,
+        ));
     }
 
     for _ in 0..WRITES {
