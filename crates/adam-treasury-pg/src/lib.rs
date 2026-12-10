@@ -29,7 +29,7 @@ pub use ledger::{
 };
 
 /// The migrations, in order: hand-written SQL, embedded in the binary.
-const MIGRATIONS: [(i64, &str, &str); 16] = [
+const MIGRATIONS: [(i64, &str, &str); 18] = [
     (
         20_261_127_000_001,
         "configuration and accounts",
@@ -109,6 +109,16 @@ const MIGRATIONS: [(i64, &str, &str); 16] = [
         20_261_202_000_001,
         "spend currency",
         include_str!("../migrations/20261202000001_spend_currency.sql"),
+    ),
+    (
+        20_261_203_000_001,
+        "allowed single sum",
+        include_str!("../migrations/20261203000001_allowed_single_sum.sql"),
+    ),
+    (
+        20_261_210_000_001,
+        "allowed checks every comparison",
+        include_str!("../migrations/20261210000001_allowed_checks_every_comparison.sql"),
     ),
 ];
 
