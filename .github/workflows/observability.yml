@@ -78,3 +78,18 @@ jobs:
           key: observability-${{ hashFiles('tools/observability/versions.env') }}
       - name: Run the stack (${{ matrix.leg }} leg) and the end-to-end test
         run: sh tools/observability/run.sh
+
+  routing:
+    name: Alert routing (the shipped Alertmanager example)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OBS_CACHE: ${{ github.workspace }}/.obs-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only Alertmanager is fetched, by digest, as in the stack job. Two local webhook stand-ins stand for the
+      # receivers: no paging service is called.
+      - name: Route alerts through the example and check each receiver
+        run: sh tools/observability/routing-check.sh

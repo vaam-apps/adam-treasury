@@ -23,6 +23,7 @@ sh deploy/adam-treasury/tests/check.sh                            # the chart (h
 actionlint                                                      # not in CI; run it on any workflow change
 sh tools/dashboards/generate.sh && git diff --exit-code -- deploy tools/dashboards/tests   # the dashboards' and alerts' drift check
 sh tools/bench/usage.sh --smoke        # the usage benchmark, small (job `bench-smoke`; needs `cargo build -p adam-treasury -p adam-treasury-bench --locked`, TREASURY_BIN and BENCH_BIN for the debug build, and a database); no speed threshold
+sh tools/observability/routing-check.sh # the shipped Alertmanager routing example against a real Alertmanager and two local receivers (job `routing`; fetches Alertmanager once)
 sh tools/observability/run.sh          # the real Collector, Prometheus and Grafana against `serve` (a database as below; fetches ~700 MB once); OBS_LEG=otlp for Prometheus's native OTLP receiver
 ```
 
@@ -46,3 +47,24 @@ Never edit a version line, tag by hand or push `latest`. Merging release-please'
 `release.yml` refuses a tag whose `Cargo.toml` or `Chart.yaml` version differs. A change to the image or the chart runs
 `sh deploy/adam-treasury/tests/check.sh` and, where a daemon exists, the smoke build. Pin a new base image or chart
 dependency by version and digest. Read the digest from its registry and mark it *verified* with the date.
+
+## The vpay sandbox run
+
+The workflow `vpay-sandbox.yml` runs three payment conformance cases against a real vpay sandbox. It starts only by hand
+and has never run. Without every required setting it fails at its first step and names what is missing.
+
+The owner supplies these as repository variables and secrets. Use exactly these names. No value belongs in the repository.
+
+| Name | Kind | What it is |
+|---|---|---|
+| `VPAY_SANDBOX_URL` | Variable | The base URL of the vpay sandbox |
+| `VPAY_SANDBOX_PAYMENT_METHOD_TYPE` | Variable | A payment method type the sandbox accepts |
+| `VPAY_SANDBOX_CLIENT_ID` | Secret | The client the adapter mints its token as |
+| `VPAY_SANDBOX_CLIENT_KEY` | Secret | The PEM text of that client's RSA private key |
+| `VPAY_SANDBOX_WEBHOOK_SECRET` | Secret | The secret that signs the sandbox's webhooks |
+| `VPAY_SANDBOX_CURRENCY` | Variable, optional | `CODE:EXPONENT`, default `EUR:2` |
+| `VPAY_SANDBOX_KEY_ID`, `VPAY_SANDBOX_TOKEN_URL`, `VPAY_SANDBOX_ASSERTION_AUDIENCE` | Variables, optional | Set only if the sandbox needs them |
+
+Check a set of values without a build: `sh tools/vpay-sandbox.sh check`. Run the same three cases against the in-process
+stand-in, with no setting: `sh tools/vpay-sandbox.sh local`. Every CI run does that last one too. A green run proves
+the script and its wiring, not vpay.
