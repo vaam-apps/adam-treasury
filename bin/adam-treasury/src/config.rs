@@ -39,7 +39,8 @@
 //!   role_map: {admin: operator, meter: producer}   # token value to role; default operator and producer as themselves
 //! # auth: {mode: headers, owner_header: x-account-id, subject_header: x-edge-sub}
 //! #   headers: no token is verified; only behind a NetworkPolicy or mTLS. The person comes from the two headers, whose
-//! #   names default as shown; no issuer key goes with it.
+//! #   names default as shown; no issuer key goes with it. No caller is an operator unless its subject header is
+//! #   listed: operator_subjects: [ops-alice] (ADR 0018).
 //! allowed:                    # how getAllowed judges: at_or_above (default), above or never
 //!   debt_limit: at_or_above
 //!   balance: at_or_above
@@ -106,7 +107,9 @@ use adam_treasury_core::{
     LedgerConfig, LotKind, LotOrder, ReconcileSettings, RefuseWhen, RetentionMargin,
     UnrecordedTopUps, WithinKind,
 };
-use adam_treasury_http::headers::{DEFAULT_OWNER_HEADER, DEFAULT_SUBJECT_HEADER, HeaderNames};
+use adam_treasury_http::headers::{
+    DEFAULT_OWNER_HEADER, DEFAULT_SUBJECT_HEADER, HeaderNames, OperatorSubjects,
+};
 use adam_treasury_jwt::{JwtConfig, RoleMap};
 use adam_treasury_pg::PoolSettings;
 use adam_treasury_vpay::{
@@ -149,6 +152,9 @@ pub struct Settings {
     /// The headers mode (`auth.mode: headers`, ADR 0016): no token is verified and the person comes from these
     /// headers. `None` in the token mode.
     pub trusted_headers: Option<HeaderNames>,
+    /// The subjects that get the role `operator` in the headers mode (`auth.operator_subjects`, ADR 0018). Empty:
+    /// nobody is an operator.
+    pub operator_subjects: OperatorSubjects,
     /// The currencies and labels and their numbers, and the order lots are drawn in (ADR 0013).
     pub ledger: LedgerConfig,
     /// How `getAllowed` compares its numbers: the file's `allowed`, or the default.
@@ -571,6 +577,7 @@ struct AuthFile {
     mode: AuthMode,
     owner_header: Option<String>,
     subject_header: Option<String>,
+    operator_subjects: Option<Vec<String>>,
     issuer: Option<String>,
     audience: Option<String>,
     issuer_internal: Option<String>,
@@ -836,7 +843,7 @@ fn parse_file(yaml: &str) -> Result<File> {
              direct_url_file, pool: maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs and \
              maxLifetimeMs in whole milliseconds, and statementTimeoutMs), `currencies` (id, code and exponent), \
              `labels` (id and name), `lots` (kind and within), `auth` (mode, token or headers; owner_header and \
-             subject_header; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
+             subject_header and operator_subjects; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
              never), `retention` (margin, a number of days written like 90d, and timeout, like 300s or 5m), `payments` \
              (unrecorded, refuse or credit), `reconcile` (pending_after, read_again_after, stop_after, last_read_for and \
              every, spans written like 15m, 2h or 7d, and batch), `price_book` (file and every, like 30s), `vpay` (base_url, token_file, client, token, \
@@ -941,6 +948,7 @@ impl Settings {
             vpay,
             auth: auth(&file.auth)?,
             trusted_headers: trusted_headers(&file.auth)?,
+            operator_subjects: operator_subjects(&file.auth)?,
             ledger,
             allowed: AllowedPolicy {
                 debt_limit: file.allowed.debt_limit.into(),
@@ -1018,6 +1026,7 @@ fn trusted_headers(file: &AuthFile) -> Result<Option<HeaderNames>> {
         for (key, present) in [
             ("owner_header", file.owner_header.is_some()),
             ("subject_header", file.subject_header.is_some()),
+            ("operator_subjects", file.operator_subjects.is_some()),
         ] {
             if present {
                 bail!("the configuration file: auth.{key} needs auth.mode: headers");
@@ -1047,6 +1056,13 @@ fn trusted_headers(file: &AuthFile) -> Result<Option<HeaderNames>> {
     HeaderNames::new(owner, subject)
         .map(Some)
         .map_err(|error| anyhow::anyhow!("the configuration file: auth: {error}"))
+}
+
+/// The headers mode's operators (ADR 0018): the subjects named in `auth.operator_subjects`. Absent or empty, nobody is
+/// an operator. An entry that is no subject is refused, and the message never holds it.
+fn operator_subjects(file: &AuthFile) -> Result<OperatorSubjects> {
+    OperatorSubjects::new(file.operator_subjects.iter().flatten().map(String::as_str))
+        .map_err(|error| anyhow::anyhow!("the configuration file: auth.operator_subjects: {error}"))
 }
 
 /// The token verifier's settings: an issuer and an audience together, or neither. Nothing in the headers mode.
@@ -1457,6 +1473,18 @@ mod tests {
             ),
             ("auth: {owner_header: x-tenant}\n", "auth.owner_header"),
             (
+                "auth: {operator_subjects: [ops]}\n",
+                "auth.operator_subjects",
+            ),
+            (
+                "auth: {mode: headers, operator_subjects: ['a b']}\n",
+                "auth.operator_subjects",
+            ),
+            (
+                "auth: {mode: headers, operator_subjects: ['']}\n",
+                "auth.operator_subjects",
+            ),
+            (
                 "auth: {mode: token, subject_header: x-user}\n",
                 "auth.subject_header",
             ),
@@ -1477,6 +1505,17 @@ mod tests {
             assert!(text.contains(key), "{yaml}: {text}");
         }
         assert!(message(with("auth: {mode: trust}\n")).contains("configuration file"));
+        // Nobody is an operator unless the file lists the subject (ADR 0018).
+        assert!(headers.operator_subjects.is_empty());
+        let listed =
+            with("auth: {mode: headers, operator_subjects: [ops-a, ops-b, ops-a]}\n").unwrap();
+        assert_eq!(listed.operator_subjects.len(), 2);
+        assert!(listed.operator_subjects.contains("ops-b"));
+        assert!(!listed.operator_subjects.contains("ops"));
+        let secret = message(with(
+            "auth: {mode: headers, operator_subjects: ['s e c r e t']}\n",
+        ));
+        assert!(!secret.contains("s e c r e t"), "{secret}");
     }
 
     #[test]

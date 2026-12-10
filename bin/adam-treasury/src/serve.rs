@@ -569,7 +569,23 @@ async fn run(settings: Settings) -> Result<()> {
                 names.owner(),
                 names.subject()
             );
-            router_trusting_headers(services, store.pool().clone(), names)
+            if settings.operator_subjects.is_empty() {
+                anstream::eprintln!(
+                    "{WARN}adam-treasury:{WARN:#} no operator subject is configured (auth.operator_subjects): every operator \
+                     procedure answers 403 in the headers mode"
+                );
+            } else {
+                anstream::eprintln!(
+                    "{ACCENT}adam-treasury:{ACCENT:#} {} operator subject(s) in the headers mode; every other caller is a producer",
+                    settings.operator_subjects.len()
+                );
+            }
+            router_trusting_headers(
+                services,
+                store.pool().clone(),
+                names,
+                settings.operator_subjects,
+            )
         }
         (None, Some(config)) => {
             let verifier =

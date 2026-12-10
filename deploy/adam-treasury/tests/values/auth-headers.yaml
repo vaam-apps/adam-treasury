@@ -7,3 +7,4 @@ treasury:
     mode: headers
     ownerHeader: x-tenant-id
     subjectHeader: x-user-sub
+    operatorSubjects: [ops-alice, ops-bob]

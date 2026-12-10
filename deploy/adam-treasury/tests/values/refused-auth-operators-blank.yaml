@@ -1,0 +1,5 @@
+# expect: treasury.auth.operatorSubjects: each subject is 1 to 255 visible ASCII characters
+treasury:
+  auth:
+    mode: headers
+    operatorSubjects: ["ops alice"]

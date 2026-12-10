@@ -12,12 +12,25 @@ use crate::support::{
 
 const OWNER: &str = "tenant-hd-0";
 const PERSON: &str = "user-hd-0";
+const OPERATOR: &str = "ops-hd-0";
 
 async fn call(
     service: &Service,
     name: &str,
     key: Option<&str>,
     stamp: bool,
+    args: Value,
+) -> Answer {
+    call_as(service, name, key, stamp, None, args).await
+}
+
+/// The same, with `operator` as the subject header instead of the person (ADR 0018).
+async fn call_as(
+    service: &Service,
+    name: &str,
+    key: Option<&str>,
+    stamp: bool,
+    operator: Option<&str>,
     args: Value,
 ) -> Answer {
     let mut request = client()
@@ -32,6 +45,9 @@ async fn call(
             .header("x-account-id", OWNER)
             .header("x-edge-sub", PERSON);
     }
+    if let Some(operator) = operator {
+        request = request.header("x-edge-sub", operator);
+    }
     send(request).await
 }
 
@@ -42,28 +58,42 @@ async fn a_trusted_service_forwards_the_person_and_needs_no_token() {
     };
     let _slot = slot().await;
     let url = fresh_database(&admin).await;
-    let service = Service::start_trusting_headers(&url, &Extra::default()).await;
+    let service = Service::start_trusting_headers(&url, &[OPERATOR], &Extra::default()).await;
     assert!(
         service.log().contains("verifies no token"),
         "the mode is announced: {}",
         service.log()
     );
 
+    // A caller that is not on the operator list is refused an operator's procedure (ADR 0018).
+    let refused = call(
+        &service,
+        "grantCredit",
+        Some("hd-refused"),
+        true,
+        json!({"creditId": "hd-x", "source": "promotion", "owner": OWNER, "currency": EUR, "label": "main",
+               "amountMicros": "5000000"}),
+    )
+    .await;
+    assert_eq!(refused.status, 403, "{}", refused.text);
+
     // An operator's procedures name their owner in the arguments, with no token.
-    call(
+    call_as(
         &service,
         "openAccount",
         Some("hd-open"),
         false,
+        Some(OPERATOR),
         json!({"accountId": "hd-main", "owner": OWNER, "currency": EUR, "label": "main"}),
     )
     .await
     .ok();
-    call(
+    call_as(
         &service,
         "grantCredit",
         Some("hd-grant"),
         false,
+        Some(OPERATOR),
         json!({"creditId": "hd-g", "source": "promotion", "owner": OWNER, "currency": EUR, "label": "main",
                "amountMicros": "5000000"}),
     )
@@ -145,4 +175,25 @@ async fn a_trusted_service_forwards_the_person_and_needs_no_token() {
     )
     .await;
     assert_eq!(anonymous.status, 401, "{}", anonymous.text);
+    // A listed subject passes the role check, and a person who is not listed does not.
+    let member = call(
+        &service,
+        "resolveTopUp",
+        Some("hd-resolve-member"),
+        true,
+        json!({"payment": "pay-none", "outcome": "dismiss"}),
+    )
+    .await;
+    assert_eq!(member.status, 403, "{}", member.text);
+    let operator = call_as(
+        &service,
+        "resolveTopUp",
+        Some("hd-resolve-ops"),
+        false,
+        Some(OPERATOR),
+        json!({"payment": "pay-none", "outcome": "dismiss"}),
+    )
+    .await;
+    assert_ne!(operator.status, 403, "{}", operator.text);
+    assert_ne!(operator.status, 401, "{}", operator.text);
 }

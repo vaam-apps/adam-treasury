@@ -77,9 +77,10 @@ token, so every `/v1` call is a `401`. `auth::StaticTokens` is a fixed table for
 
 ### The headers mode
 
-`router_trusting_headers(services, pool, names)` serves the same surface with no token (ADR 0016). `headers::HeaderAuth`
-gives every request the roles `operator` and `producer`, and `auth().sub` from the subject header when it is sent; a
-malformed one is `400`. `headers::HeaderNames` holds the owner and subject header names, `x-account-id` and
+`router_trusting_headers(services, pool, names, operators)` serves the same surface with no token (ADR 0016, ADR 0018).
+`headers::HeaderAuth` gives every request the role `producer`. It adds `operator` only when the subject header names a
+subject in `headers::OperatorSubjects`, which is empty by default; then `auth().sub` is that subject. For any other
+request `auth().sub` is the owner header, so the caller reads only that owner. A malformed header is `400`. `headers::HeaderNames` holds the owner and subject header names, `x-account-id` and
 `x-edge-sub` by default. They are lower case, two different names, and never one the service reads for something else. A layer
 outside the generated router binds the person, by the table `headers::PERSON_FIELDS`:
 

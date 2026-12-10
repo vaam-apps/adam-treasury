@@ -134,7 +134,7 @@ listen: 127.0.0.1:$PORT
 database: {url_file: $WORK/database-url}
 currencies: [{id: 1, code: EUR, exponent: 2}]
 labels: [{id: 2, name: promo}, {id: 1, name: main}]
-auth: {mode: headers}
+auth: {mode: headers, operator_subjects: [ops-backup-check]}
 vpay:
   base_url: http://127.0.0.1:$VPAY_PORT
   token_file: $WORK/vpay-token
@@ -153,11 +153,12 @@ YAML
 
 # call PROC JSON-ARGS [IDEMPOTENCY-KEY] [OWNER]: the answer's body in $WORK/answer, its HTTP status on stdout. In the
 # headers mode, every write needs an Idempotency-Key (KEY), and the procedures that act for a person (usage) need the owner and subject headers (ADR 0016): pass OWNER.
+# Without OWNER the call is the operator's: its subject is the one `auth.operator_subjects` lists (ADR 0018).
 call() {
   set -- "$1" "$2" "${3:-}" "${4:-}"
   : > "$WORK/answer"
   if [ -n "$3" ]; then key="idempotency-key: $3"; else key="x-none: 1"; fi
-  if [ -n "$4" ]; then owner="x-account-id: $4"; sub="x-edge-sub: member-bk"; else owner="x-none: 1"; sub="x-none: 1"; fi
+  if [ -n "$4" ]; then owner="x-account-id: $4"; sub="x-edge-sub: member-bk"; else owner="x-none: 1"; sub="x-edge-sub: ops-backup-check"; fi
   curl -sS -o "$WORK/answer" -w '%{http_code}' -X POST "$API/v1/\$procs/$1" \
     -H 'content-type: application/json' -H "$key" -H "$owner" -H "$sub" --data "{\"args\": $2}"
 }

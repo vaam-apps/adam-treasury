@@ -2,8 +2,11 @@
 //! headers that a trusted caller forwards.
 //!
 //! In this mode the network decides who may reach the API: a NetworkPolicy, mTLS, or both. Every request that arrives
-//! is taken to come from a trusted service, so [`HeaderAuth`] gives it both roles, `operator` and `producer`, and every
-//! procedure's policy passes. Run the service in this mode only where nothing else can connect to it.
+//! is taken to come from a trusted service, so [`HeaderAuth`] gives it the least role, `producer`. The role `operator`
+//! is never a default: a request has it only when its subject header names a subject on the configured
+//! [`OperatorSubjects`] list (ADR 0018). A caller with no operator subject reads only the owner its owner header
+//! names. Run the service in this mode only where nothing else can connect to it, and have the trusted edge set the
+//! subject header from the identity it verified.
 //!
 //! Two headers name the person, each by a name the deployer may change ([`HeaderNames`]):
 //!
@@ -24,6 +27,7 @@
 //!
 //! [ADR 0016]: https://github.com/vaam-apps/adam-treasury/blob/main/docs/architecture/09-architecture-decisions.md
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use cratestack::axum::body::{Body, to_bytes};
@@ -43,8 +47,12 @@ pub const DEFAULT_OWNER_HEADER: &str = "x-account-id";
 /// The subject header a common edge stamps when the deployer names none.
 pub const DEFAULT_SUBJECT_HEADER: &str = "x-edge-sub";
 
-/// The roles every request has in the headers mode: the network admitted it, so it is a trusted service.
-pub const TRUSTED_ROLES: [&str; 2] = ["operator", "producer"];
+/// The role every request has in the headers mode: the network admitted it, so it is a trusted service that may send
+/// usage and ask whether a member may spend.
+pub const PRODUCER_ROLE: &str = "producer";
+
+/// The role a request has only when its subject is on the [`OperatorSubjects`] list.
+pub const OPERATOR_ROLE: &str = "operator";
 
 /// The longest header value read: an owner or a subject is 1 to 255 visible ASCII characters.
 const MAX_VALUE: usize = 255;
@@ -130,6 +138,61 @@ impl HeaderNames {
     }
 }
 
+/// Whether `text` is a subject or an owner: 1 to 255 visible ASCII characters.
+fn valid_value(text: &str) -> bool {
+    !text.is_empty() && text.len() <= MAX_VALUE && text.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// Why an operator subject was refused. It never holds the subject.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("an operator subject is 1 to {MAX_VALUE} visible ASCII characters")]
+pub struct OperatorSubjectError;
+
+/// The subjects that get the role `operator` in the headers mode (ADR 0018). Empty by default: nobody is an operator.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OperatorSubjects(Arc<BTreeSet<String>>);
+
+impl OperatorSubjects {
+    /// The list `subjects`, each 1 to 255 visible ASCII characters. A repeated subject counts once.
+    ///
+    /// # Errors
+    ///
+    /// [`OperatorSubjectError`] for an entry that is no subject. It never holds the entry.
+    pub fn new<I, S>(subjects: I) -> Result<Self, OperatorSubjectError>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let mut set = BTreeSet::new();
+        for subject in subjects {
+            let subject = subject.into();
+            if !valid_value(&subject) {
+                return Err(OperatorSubjectError);
+            }
+            set.insert(subject);
+        }
+        Ok(Self(Arc::new(set)))
+    }
+
+    /// Whether `subject` is an operator.
+    #[must_use]
+    pub fn contains(&self, subject: &str) -> bool {
+        self.0.contains(subject)
+    }
+
+    /// How many subjects are operators.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether nobody is an operator.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// One header's value: `Ok(None)` when it is not sent, `Err` when it is sent but is no owner or subject (sent twice,
 /// empty, longer than 255 or not visible ASCII). The error names the header, never the value.
 fn person(headers: &HeaderMap, name: &HeaderName) -> Result<Option<String>, CratestackError> {
@@ -146,26 +209,34 @@ fn person(headers: &HeaderMap, name: &HeaderName) -> Result<Option<String>, Crat
         return Err(refused());
     }
     let text = value.to_str().map_err(|_| refused())?;
-    if text.is_empty() || text.len() > MAX_VALUE || !text.bytes().all(|b| b.is_ascii_graphic()) {
+    if !valid_value(text) {
         return Err(refused());
     }
     Ok(Some(text.to_owned()))
 }
 
-/// CrateStack's `AuthProvider` for the headers mode: no token is read or verified. Every request is a trusted
-/// service with the roles [`TRUSTED_ROLES`]; `auth().sub` is the subject header when it is sent. A malformed subject
-/// header is `400`.
+/// CrateStack's `AuthProvider` for the headers mode: no token is read or verified (ADR 0016, ADR 0018).
+///
+/// - Every request has the role `producer`.
+/// - A request whose subject header names an [`OperatorSubjects`] subject also has the role `operator`, and its
+///   `auth().sub` is that subject (who resolves a top-up is kept from it).
+/// - Any other request has `auth().sub` equal to the owner header when it is sent, so it reads only that owner. With
+///   neither header it reads no owner.
+///
+/// A malformed owner or subject header is `400`.
 #[derive(Clone, Debug, Default)]
 pub struct HeaderAuth {
     names: Arc<HeaderNames>,
+    operators: OperatorSubjects,
 }
 
 impl HeaderAuth {
-    /// The provider reading the subject from `names`.
+    /// The provider reading the person from `names`, with `operators` as the only operators.
     #[must_use]
-    pub fn new(names: HeaderNames) -> Self {
+    pub fn new(names: HeaderNames, operators: OperatorSubjects) -> Self {
         Self {
             names: Arc::new(names),
+            operators,
         }
     }
 
@@ -176,13 +247,12 @@ impl HeaderAuth {
     }
 }
 
-fn trusted_roles() -> cratestack::Value {
-    cratestack::Value::List(
-        TRUSTED_ROLES
-            .iter()
-            .map(|role| cratestack::Value::String((*role).to_owned()))
-            .collect(),
-    )
+fn roles(operator: bool) -> cratestack::Value {
+    let mut roles = vec![cratestack::Value::String(PRODUCER_ROLE.to_owned())];
+    if operator {
+        roles.push(cratestack::Value::String(OPERATOR_ROLE.to_owned()));
+    }
+    cratestack::Value::List(roles)
 }
 
 impl AuthProvider for HeaderAuth {
@@ -192,9 +262,15 @@ impl AuthProvider for HeaderAuth {
         &self,
         request: &RequestContext<'_>,
     ) -> Result<CratestackContext, CratestackError> {
-        let mut claims = vec![("roles".to_owned(), trusted_roles())];
-        if let Some(subject) = person(request.headers, &self.names.subject)? {
-            claims.push(("sub".to_owned(), cratestack::Value::String(subject)));
+        let subject = person(request.headers, &self.names.subject)?;
+        let owner = person(request.headers, &self.names.owner)?;
+        let operator = subject
+            .as_deref()
+            .is_some_and(|subject| self.operators.contains(subject));
+        let mut claims = vec![("roles".to_owned(), roles(operator))];
+        let sub = if operator { subject } else { owner };
+        if let Some(sub) = sub {
+            claims.push(("sub".to_owned(), cratestack::Value::String(sub)));
         }
         Ok(CratestackContext::authenticated(claims))
     }
@@ -406,6 +482,18 @@ mod tests {
             HeaderNames::new("x-a", "idempotency-key"),
             Err(HeaderNameError::Reserved("the subject header"))
         );
+    }
+
+    #[test]
+    fn operator_subjects_are_valid_values_and_default_to_nobody() {
+        assert!(OperatorSubjects::default().is_empty());
+        let list = OperatorSubjects::new(["ops-1", "ops-2", "ops-1"]).unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(list.contains("ops-2") && !list.contains("ops"));
+        for bad in ["", "a b", "caf\u{e9}", &"a".repeat(256)] {
+            let refused = OperatorSubjects::new([bad]).unwrap_err();
+            assert!(!refused.to_string().contains("caf"), "{refused}");
+        }
     }
 
     #[test]

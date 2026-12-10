@@ -253,19 +253,21 @@ where
     build(services, pool, auth, None)
 }
 
-/// The same surface in the headers mode (ADR 0016): no token is read or verified, every caller the network lets
-/// through is a trusted service, and the procedures that act for a person read it from the headers `names` names
+/// The same surface in the headers mode (ADR 0016, ADR 0018): no token is read or verified, every caller the network
+/// lets through is a trusted service with the role `producer`, only a caller whose subject is in `operators` is an
+/// operator, and the procedures that act for a person read it from the headers `names` names
 /// ([`headers`]). Serve it only where a NetworkPolicy or mTLS decides who may connect.
 pub fn router_trusting_headers<L, P>(
     services: Arc<Services<L, P>>,
     pool: cratestack::sqlx::PgPool,
     names: headers::HeaderNames,
+    operators: headers::OperatorSubjects,
 ) -> Router
 where
     L: PriceBook + TopUpLedger + 'static,
     P: PaymentProvider + 'static,
 {
-    let auth = headers::HeaderAuth::new(names.clone());
+    let auth = headers::HeaderAuth::new(names.clone(), operators);
     build(services, pool, auth, Some(Arc::new(names)))
 }
 

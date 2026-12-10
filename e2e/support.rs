@@ -138,9 +138,20 @@ impl Service {
     }
 
     /// Starts `adam-treasury serve` in the headers mode (ADR 0016): no token is verified, and the person comes from the
-    /// default headers, `x-account-id` and `x-edge-sub`.
-    pub async fn start_trusting_headers(database_url: &str, extra: &Extra) -> Self {
-        Self::spawn(database_url, "auth:\n  mode: headers\n", extra).await
+    /// default headers, `x-account-id` and `x-edge-sub`. `operators` are the subjects with the role `operator`
+    /// (ADR 0018); with none, nobody is an operator.
+    pub async fn start_trusting_headers(
+        database_url: &str,
+        operators: &[&str],
+        extra: &Extra,
+    ) -> Self {
+        let list = operators.join(", ");
+        Self::spawn(
+            database_url,
+            &format!("auth:\n  mode: headers\n  operator_subjects: [{list}]\n"),
+            extra,
+        )
+        .await
     }
 
     /// Starts `adam-treasury serve` with no issuer configured.

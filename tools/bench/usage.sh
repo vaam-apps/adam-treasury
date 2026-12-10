@@ -182,7 +182,7 @@ listen: 127.0.0.1:$port
 database: {url_file: $WORK/database-url, pool: {maxConnections: $2}}
 currencies: [{id: 1, code: EUR, exponent: 2}]
 labels: [{id: 1, name: main}]
-auth: {mode: headers}
+auth: {mode: headers, operator_subjects: [ops-bench]}
 YAML
     "$BIN" serve --config "$WORK/config-$k.yaml" > "$WORK/serve-$k.log" 2>&1 &
     SERVICE_PIDS="$SERVICE_PIDS $!"

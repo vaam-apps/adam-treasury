@@ -26,16 +26,33 @@ auth:
   mode: headers
   owner_header: x-account-id
   subject_header: x-edge-sub
+  operator_subjects: [ops-alice, ops-bob]
 ```
 
-- Every request gets the roles `operator` and `producer`.
+- Every request gets the role `producer`: it may send usage and ask `getAllowed`.
+- A request also gets the role `operator` only when its subject header names a subject listed in
+  `auth.operator_subjects`. No list means no operator, and every operator procedure answers `403`.
+- A caller that is not an operator reads only the owner its owner header names. With no owner header it reads no owner.
 - Every caller that reaches `/v1` is a trusted service. Run this mode only behind a NetworkPolicy or mTLS; `serve` warns
   at start.
+- The trusted edge must set the subject header from the identity it verified, and replace any value a client sent. A
+  caller that reaches the service directly can send any subject. So the list does not replace the network control.
 - A layer outside the generated router binds the person. The reads and `startTopUp` take `owner` from the owner
   header. `getAllowed` and each usage event take `owner` and `member` from the two headers.
 
+### Move to the operator list
+
+Before this change, every request in the headers mode was an operator. Now none is, until you list it.
+
+1. Pick the subjects that run operator procedures: opening accounts, granting credit, loading prices, reconciling and
+   `resolveTopUp`.
+2. Put them in `auth.operator_subjects` (the chart's `treasury.auth.operatorSubjects`).
+3. Check that the edge sets the subject header for them, and for no one else.
+4. A service that only sends usage or asks `getAllowed` needs no change.
+
 ## Limits and gotchas
 
+- `auth.operator_subjects` is for the headers mode only. Each entry is 1 to 255 visible ASCII characters.
 - The headers mode takes no issuer key, and the token mode no header key. The service refuses a file that mixes them.
 - A header name must be lower case, two different names, and never one the service reads for something else.
 - A malformed subject header is a `400`.
@@ -43,4 +60,4 @@ auth:
 ## Related
 
 - [The configuration keys](configuration.md) · [The API contract](api/README.md)
-- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0003 and ADR 0016.
+- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0003, ADR 0016 and ADR 0018 (proposed).

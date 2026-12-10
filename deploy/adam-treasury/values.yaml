@@ -58,6 +58,9 @@ treasury:
     # -- The headers mode's subject header (the member, and who resolves a top-up); empty is `x-edge-sub`.
     # `auth.subject_header`.
     subjectHeader: ""
+    # -- The headers mode's operators (ADR 0018): the subjects whose subject header gets the role `operator`. Empty: no
+    # caller is an operator, and every operator procedure answers 403. `auth.operator_subjects`.
+    operatorSubjects: []
     # -- The issuer, exactly as tokens name it in `iss`; its keys are found through its discovery document
     # (`<issuer>/.well-known/openid-configuration`). `https`, or `http` to a loopback address. `auth.issuer`.
     issuer: ""

@@ -118,11 +118,13 @@ async fn call(
     if let Some(key) = key {
         request = request.header("idempotency-key", key);
     }
-    if let Some(who) = who {
-        request = request
+    request = match who {
+        Some(who) => request
             .header("x-account-id", who)
-            .header("x-edge-sub", "member-bench");
-    }
+            .header("x-edge-sub", "member-bench"),
+        // The operator's calls: the subject `usage.sh` lists in `auth.operator_subjects` (ADR 0018).
+        None => request.header("x-edge-sub", "ops-bench"),
+    };
     let started = Instant::now();
     let answer = request.send().await.context("the call failed")?;
     let status = answer.status();

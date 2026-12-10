@@ -56,7 +56,7 @@ number of replicas. Without `treasury.auth` every `/v1` call answers `401`
 ([ADR 0003](../../docs/architecture/09-architecture-decisions.md)). With an issuer and an audience, `/v1` takes the
 bearer JWTs that issuer signs for that audience. With `treasury.auth.mode: headers`
 ([ADR 0016](../../docs/architecture/09-architecture-decisions.md)), `/v1` verifies no token. It trusts every caller that
-reaches the pod, and the person a call is for comes from two request headers. Turn the NetworkPolicy on, or run mTLS,
+reaches the pod, and the person a call is for comes from two request headers. Only `treasury.auth.operatorSubjects` are operators. Turn the NetworkPolicy on, or run mTLS,
 before you choose it. `/healthz`, `/readyz` and the payment provider's webhook answer either way.
 
 ## Values
@@ -76,6 +76,7 @@ see [values.yaml](values.yaml)), plus:
 | `treasury.auth.mode` | empty (`token`) | `token`: a bearer token of `issuer`. `headers`: no token is verified, and the person comes from the two headers below (ADR 0016). Takes no issuer key |
 | `treasury.auth.ownerHeader` | empty (`x-account-id`) | In the headers mode, the header that names the owner |
 | `treasury.auth.subjectHeader` | empty (`x-edge-sub`) | In the headers mode, the header that names the subject: the member, and who resolves a top-up |
+| `treasury.auth.operatorSubjects` | empty (no operator) | The headers mode's operators (ADR 0018, proposed): subjects with the role `operator`. Empty: none |
 | `treasury.auth.issuer` | empty | The token issuer, exactly as `iss` names it (`https`, or `http` to a loopback address). Empty: every `/v1` call is a `401` |
 | `treasury.auth.audience` | empty | The audience a token's `aud` must hold. Set with `issuer`, or neither |
 | `treasury.auth.issuerInternal` | empty | Where the issuer is reached inside the cluster (`http://another-idp.<namespace>.svc:8080`): discovery and the keys are read there, never from the public `issuer`, which `iss` must still equal. `https`, or `http` to a loopback or cluster-local host. Not with `jwksUrl` |
@@ -103,16 +104,16 @@ binary, which refuses what it does not understand at start.
 converts the rows through them. When a code has no number, it stops and names the code.
 
 Move every `TREASURY_*` setting you set under `controllers.main.containers.main.env` into the file, through
-`treasury.auth`, `treasury.otel` and `treasury.config`. The service reads none of them now. It does not refuse a
-deployment that still sets one: it ignores the setting.
+`treasury.auth`, `treasury.otel` and `treasury.config`. The service ignores them now and does not refuse a
+deployment that still sets one.
 
-Run one replica for the upgrade. The previous release's replica fails on its first call after the migration.
+Run one replica for the upgrade: the previous release's replica fails on its first call after the migration.
 
 ## OpenTelemetry
 
 `treasury.otel.endpoint` sets `telemetry.endpoint`. Empty leaves OpenTelemetry off. A collector that needs a credential
 gets it as a header **from a file**. Mount a Secret of your own with `persistence` (`type: secret`) and set
-`treasury.config.telemetry.headers_file`. The chart never holds a credential, and headers in the file itself are not a key.
+`treasury.config.telemetry.headers_file`. The chart never holds a credential.
 
 With the NetworkPolicy on, the collector's port needs a rule of its own in `networkpolicies.main.rules.egress`. The
 chart refuses to render when no rule allows the endpoint's port; `tests/values/otel.yaml` shows one.
@@ -125,12 +126,11 @@ never exports.
 this chart is a copy a chart can read (Helm cannot read outside the chart). `tools/dashboards/generate.sh` (Python,
 standard library only) **generates** both and writes the two copies identically. CI runs it and fails on any difference,
 and `crates/adam-treasury-telemetry/tests/dashboards.rs` fails when they differ. Edit `tools/dashboards/`, never the
-JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unverified*: no Helm was available at the
-time of writing).
+JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unverified*).
 
 ## Alert rules
 
-`prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator (its CRDs are the cluster's); `prometheusRule.labels` are added to the object for a Prometheus whose `ruleSelector` asks for some. Off by default. `alerts/` in this chart is a copy a chart can read, **generated** with the dashboards by `tools/dashboards/generate.sh` from `tools/dashboards/thresholds.toml`; a test and CI hold it equal. A deployer's own thresholds: `python3 tools/dashboards/alerts.py --thresholds mine.toml --out DIR`, then ship that file instead. The render is checked by `tests/check.sh` (`tests/values/alerts.yaml`; kubeconform on the vendored `PrometheusRule` schema).
+`prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator. The cluster provides its CRDs. `prometheusRule.labels` go on the object for a Prometheus whose `ruleSelector` asks for some. Off by default. `alerts/` in this chart is a copy a chart can read. `tools/dashboards/generate.sh` **generates** it with the dashboards from `tools/dashboards/thresholds.toml`. A test and CI hold it equal. Your own thresholds: `python3 tools/dashboards/alerts.py --thresholds mine.toml --out DIR`. `tests/check.sh` checks the render (`tests/values/alerts.yaml`; kubeconform on the vendored `PrometheusRule` schema).
 
 **Refused** (the render fails, naming the value):
 
@@ -140,7 +140,7 @@ time of writing).
   a port that no egress rule allows.
 - `treasury.auth`: a `mode` other than `token` or `headers`. In the headers mode: any issuer key, or the same header
   name twice. A header name that is not a lower-case header name, or that the service reads itself (`authorization`,
-  `idempotency-key`, …). An `ownerHeader` or `subjectHeader` without the headers mode. An `issuer` without an
+  `idempotency-key`, …). An `ownerHeader`, `subjectHeader` or `operatorSubjects` without the headers mode. An operator subject that is not 1 to 255 visible ASCII characters. An `issuer` without an
   `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or `roleMap` without both. A `roleMap` value
   that is not `operator` or `producer`. An `issuer` that is not `https` or loopback `http`. An `issuerInternal` that is
   not `https` or loopback or cluster-local `http`, or one together with a `jwksUrl`.
@@ -164,7 +164,7 @@ sh deploy/adam-treasury/tests/check.sh    # helm (v4) and kubeconform on PATH; t
 
 | File | What |
 |---|---|
-| `tests/check.sh` | The versions of `Cargo.toml` and `Chart.yaml` agree; the common library's archive has the pinned sha256; `helm lint --strict` and `helm template` of each accepted values file, then `render-check.sh` and kubeconform (strict, Kubernetes 1.35.0). The defaults have no `auth` (every `/v1` call refused) and a known file: the listen address, the database file, one currency, one label, every check `at_or_above`, retention `90d` and `5m`. `full.yaml`'s file is its own. Each render runs `--config` on the mounted file, with the ConfigMap's checksum on the pod and no variable of the service; the price book is mounted only when asked. With `TREASURY_BIN`, a built `adam-treasury serve` accepts each file. Each refused file fails with its message. CI's `chart` job runs it |
+| `tests/check.sh` | The versions of `Cargo.toml` and `Chart.yaml` agree; the common library's archive has the pinned sha256; `helm lint --strict` and `helm template` of each accepted values file, then `render-check.sh` and kubeconform (strict, Kubernetes 1.35.0). The defaults have no `auth` (every `/v1` call refused) and a known file (listen address, database file, one currency, one label, default checks and retention). Each render runs `--config` on the mounted file, with the ConfigMap's checksum on the pod and no variable of the service; the price book is mounted only when asked. With `TREASURY_BIN`, a built `adam-treasury serve` accepts each file. Each refused file fails with its message. CI's `chart` job runs it |
 | `tests/render-check.sh` | On a render: no Secret, no credential in a URL, no `TREASURY_` variable, `serve --config`, the database URL a file from a Secret volume, every image a fixed version or a digest, `--require-digest` for a digest on every image |
 | `tests/values/` | `accounts.yaml` (numbered currencies and labels, a lot order and a role map), `price-book.yaml` (a price book ConfigMap), `vpay.yaml` (the payment provider's keys and a Secret mounted for it), `full.yaml` (everything on, the token verifier and a configuration file that is not the defaults included), `edge-with-digest.yaml`, `otel.yaml` (OpenTelemetry and the dashboards' ConfigMap on), `alerts.yaml` (the PrometheusRule on), and `refused-*.yaml`, each with the message it must be refused with on its `# expect:` line |
 | `tests/schemas/` | The ServiceMonitor and PrometheusRule JSON schemas, vendored from datreeio/CRDs-catalog at `b50f3fb` (ADR 0005, *Agent notes*) |
