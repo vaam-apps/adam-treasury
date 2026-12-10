@@ -22,17 +22,26 @@ before you rely on them: `sh tools/bench/usage.sh` does it.
    the write-ahead log, and the dump you take to [back up](back-up-and-restore-the-database.md). The measurement gives no
    factor for these.
 
-Example: 1 000 000 events a day, the default margin and 3 years. The permanent tables reach 1.2 KB × 1 000 000 × 1 095,
-about 1.3 TB. The queue is 0.5 KB × 1 000 000 × 98, about 49 GB. Check the result against a run of the benchmark with
-your own id lengths. Longer ids make every row larger.
+Example: 100 000 events a day, the default margin and 1 year (365 days).
+
+- The permanent tables reach 1.2 KB × 100 000 × 365 = 43 800 000 KB, about 44 GB.
+- The queue is 0.5 KB × 100 000 × 98 = 4 900 000 KB, about 4.9 GB.
+- The sum is about 49 GB, before the extra room from step 4.
+
+Larger example: 1 000 000 events a day, the default margin and 3 years (1 095 days).
+
+- The permanent tables reach 1.2 KB × 1 000 000 × 1 095, about 1.3 TB.
+- The queue is 0.5 KB × 1 000 000 × 98, about 49 GB.
+
+Check the result against a run of the benchmark with your own id lengths. Longer ids make every row larger.
 
 Longer retention costs disk in proportion. Raising `retention.margin` from 90 to 180 days raises the queue's share by 1.9 times.
 To shorten it, set `retention.margin` ([the configuration](configuration.md)).
 
 ## Check that the drain keeps up
 
-1. Compute the average rate, `N ÷ 86 400` events/s, and use your peak `P` as well. A million events a day is 12
-   events/s on average.
+1. Compute the average rate, `N ÷ 86 400` events/s, and use your peak `P` as well. 100 000 events a day is 1.2
+   events/s on average, and a million a day is 12.
 2. Compare `P` with the rate of one service on your hardware. On the measured container one service decided 2 100 to
    2 400 events/s. Treat that as a ceiling you must re-measure, not as a promise.
 3. Run the service and watch `treasury.queue.backlog` and `treasury.queue.oldest_age`. A backlog that returns to zero
