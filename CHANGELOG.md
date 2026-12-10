@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.16.0](https://github.com/vaam-apps/adam-treasury/compare/v0.15.0...v0.16.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **http:** a headers-mode deployment that relied on the implicit operator role gets 403 on every operator procedure until it lists its operator subjects and its edge sends them in the subject header. router_trusting_headers takes the operators as a fourth argument and TRUSTED_ROLES is removed.
+
+### Features
+
+* **http:** grant the operator role in the headers mode only to listed subjects ([#108](https://github.com/vaam-apps/adam-treasury/issues/108)) ([59a3e83](https://github.com/vaam-apps/adam-treasury/commit/59a3e83e1ab2535fb7d43b443e094694506a122e))
+* **http:** list the open payment mismatches for an operator ([#109](https://github.com/vaam-apps/adam-treasury/issues/109)) ([c15d537](https://github.com/vaam-apps/adam-treasury/commit/c15d537126a17ff88c41112dd60b5555deda97e0))
+* **ops:** ship an Alertmanager routing example and make the vpay sandbox run fail closed ([#110](https://github.com/vaam-apps/adam-treasury/issues/110)) ([5d0cd17](https://github.com/vaam-apps/adam-treasury/commit/5d0cd17f0ad2a3354e6771c3234608be18291c25))
+
+
+### Bug Fixes
+
+* **pg:** run the single-sum ob_allowed and keep every comparison checked ([#107](https://github.com/vaam-apps/adam-treasury/issues/107)) ([fd6d984](https://github.com/vaam-apps/adam-treasury/commit/fd6d984160afa53c46d3bd113d6407b9b22cb16d))
+
+
+### Performance
+
+* **pg:** compute the month's sum in ob_allowed once ([#103](https://github.com/vaam-apps/adam-treasury/issues/103)) ([8c51199](https://github.com/vaam-apps/adam-treasury/commit/8c51199790669b0ee3872e4620e18956a1e0a623))
+
+
+### Documentation
+
+* **bench:** measure several services on one owner and getAllowed under the drain ([#106](https://github.com/vaam-apps/adam-treasury/issues/106)) ([bc676f0](https://github.com/vaam-apps/adam-treasury/commit/bc676f06fdd558099d3ca9e25907622af2dfe5be))
+* document the drain batch and size the guide for 100 000 events a day ([#105](https://github.com/vaam-apps/adam-treasury/issues/105)) ([42cdbe3](https://github.com/vaam-apps/adam-treasury/commit/42cdbe3f22ce98ca1cbf6280fdbdbf912e5909b6))
+
 ## [0.15.0](https://github.com/vaam-apps/adam-treasury/compare/v0.14.0...v0.15.0) (2026-12-09)
 
 
