@@ -10,7 +10,8 @@ keeps the top-up in the state `mismatched`. Nothing the provider reports later c
 ## Before you start
 
 - You need the role `operator`. In the token mode, the issuer's token must carry a role that `auth.role_map` maps to
-  `operator`. In the headers mode, every request that reaches the service has it. See [authentication](auth.md).
+  `operator`. In the headers mode, the subject header must name a subject listed in `auth.operator_subjects`. See
+  [authentication](auth.md).
 - The token needs a `sub` (the headers mode needs the subject header). The ledger keeps it as `resolved_by`, in the
   top-up table only. Without it the call is `401` or `400`.
 - You need read access to the database and access to the payment provider's records for the payment.
@@ -88,7 +89,7 @@ and `replayed`. `accountId` and `transaction` are null for a dismissal.
 | `409` (provider status) | `credit_recorded` and the provider does not report the payment as succeeded |
 | `422` `no_recorded_terms` | `credit_recorded` on an `unrecorded` mismatch |
 | `422` | No top-up for that payment id |
-| `401` or `403` | The caller is not an `operator`, or the headers mode has no subject header |
+| `401` or `403` | The caller is not an `operator` (in the headers mode: its subject is not in `auth.operator_subjects`), or it sent no subject header |
 
 ```mermaid
 sequenceDiagram

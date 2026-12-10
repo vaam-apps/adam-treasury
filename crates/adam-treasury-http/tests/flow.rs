@@ -10,11 +10,12 @@ use adam_treasury_core::{AllowedPolicy, RefuseWhen};
 use adam_treasury_core::{Amount, CreditId, LedgerStore, RefundStatus};
 use adam_treasury_testkit::payments::{ProviderFixture, SignedWebhook};
 use adam_treasury_vpay::stand_in;
-use cratestack::axum::http::{Method, StatusCode};
+use cratestack::axum::body::Body;
+use cratestack::axum::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
 use support::{
-    OPERATOR, OWNER_1, OWNER_2, PRODUCER, app, app_with, call, fresh, headers_app,
-    headers_procedure, procedure, raw,
+    OPERATOR, OPERATOR_SUBJECT, OWNER_1, OWNER_2, PRODUCER, app, app_with, call, fresh,
+    headers_app, headers_procedure, procedure, raw,
 };
 
 fn ok(answer: &support::Answer) {
@@ -983,20 +984,34 @@ async fn with_no_currency_the_ledger_chooses_and_says_which() {
 }
 
 /// The headers mode on a real ledger (ADR 0016): no token, the owner and the member from the headers, and the same
-/// answers as the token mode gives an operator.
+/// answers as the token mode gives, with the operator named by subject (ADR 0018).
 #[tokio::test]
 async fn the_headers_mode_serves_the_same_ledger() {
     let Some((store, ledger)) = fresh().await else {
         return;
     };
     let app = headers_app(ledger.clone(), None, store.pool().clone());
-    setup(&app).await;
+    let operator = [("x-edge-sub", OPERATOR_SUBJECT)];
+    for (id, owner, label) in [
+        ("a1", "o1", "main"),
+        ("b1", "o1", "promo"),
+        ("x1", "o2", "main"),
+    ] {
+        ok(&headers_procedure(
+            &app,
+            "openAccount",
+            Some(&format!("h-open-{id}")),
+            &operator,
+            json!({"accountId": id, "owner": owner, "currency": "EUR", "label": label}),
+        )
+        .await);
+    }
     let person = [("x-account-id", "o1"), ("x-edge-sub", "m1")];
     ok(&headers_procedure(
         &app,
         "grantCredit",
         Some("h-grant"),
-        &[],
+        &operator,
         json!({"creditId": "h1", "source": "promotion", "owner": "o1", "currency": "EUR", "label": "main",
                "amountMicros": "5000000"}),
     )
@@ -1037,15 +1052,37 @@ async fn the_headers_mode_serves_the_same_ledger() {
         .unwrap();
     assert_eq!(held, 3_000_000, "{}", balance.text);
     // The member the usage was booked to is the subject header's.
-    let outcomes = call(
+    let outcomes = raw(
         &app,
-        Method::GET,
-        "/v1/usage_outcomes/h-e1",
-        None,
-        None,
-        None,
+        Request::builder()
+            .method(Method::GET)
+            .uri("/v1/usage_outcomes/h-e1")
+            .header("x-edge-sub", OPERATOR_SUBJECT)
+            .body(Body::empty())
+            .unwrap(),
     )
     .await;
     ok(&outcomes);
     assert_eq!(outcomes.body["member"], "m1", "{}", outcomes.text);
+    // The member is not an operator: no operator procedure, and no read of the outcome.
+    let refused = headers_procedure(
+        &app,
+        "grantCredit",
+        Some("h-grant-2"),
+        &person,
+        json!({"creditId": "h2", "source": "promotion", "owner": "o1", "currency": "EUR", "label": "main",
+               "amountMicros": "5000000"}),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+    // A caller that names owner o2 reads nothing of o1's.
+    let other = headers_procedure(
+        &app,
+        "getBalance",
+        None,
+        &[("x-account-id", "o2")],
+        json!({"owner": "o1", "currency": "EUR"}),
+    )
+    .await;
+    assert_eq!(other.status, StatusCode::FORBIDDEN, "{}", other.text);
 }

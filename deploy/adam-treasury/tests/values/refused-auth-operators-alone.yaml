@@ -1,0 +1,4 @@
+# expect: treasury.auth.operatorSubjects: needs treasury.auth.mode headers
+treasury:
+  auth:
+    operatorSubjects: [ops-alice]

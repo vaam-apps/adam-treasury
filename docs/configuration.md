@@ -104,7 +104,13 @@ auth:
   mode: headers
   owner_header: x-account-id
   subject_header: x-edge-sub
+  operator_subjects: [ops-alice]
 ```
+
+`auth.operator_subjects` (ADR 0018, proposed) lists the subjects that get the role `operator`. Every other caller is a
+producer for the owner its owner header names. The default is an empty list, so no caller is an operator and every
+operator procedure answers `403`. An entry is 1 to 255 visible ASCII characters, and the key is for the headers mode
+only. [Authentication](auth.md) says how to move to it.
 
 The headers mode takes no issuer key, and the token mode no header key. The service refuses a file that mixes them. It
 also refuses a name that is not a lower-case header name, one the service reads (`authorization`, `idempotency-key`, …),

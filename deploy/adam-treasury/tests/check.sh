@@ -145,6 +145,9 @@ step "the headers mode"
 headers_auth=$(config_of "$work/auth-headers.yaml" | awk '/^auth:/{f=1; print; next} f&&/^  /{print; next} {f=0}')
 [ "$headers_auth" = 'auth:
   mode: headers
+  operator_subjects:
+  - ops-alice
+  - ops-bob
   owner_header: x-tenant-id
   subject_header: x-user-sub' ] || die "auth-headers.yaml renders auth as: $headers_auth"
 config_of "$work/defaults.yaml" | grep -q 'mode: headers' && die "the defaults set the headers mode"

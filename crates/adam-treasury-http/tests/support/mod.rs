@@ -15,7 +15,7 @@ use adam_treasury_core::{
     UtcMonth,
 };
 use adam_treasury_http::auth::{BearerAuth, Principal, StaticTokens};
-use adam_treasury_http::headers::HeaderNames;
+use adam_treasury_http::headers::{HeaderNames, OperatorSubjects};
 use adam_treasury_http::{Services, router, router_trusting_headers};
 use adam_treasury_pg::{LedgerSettings, PgLedger, PgStore};
 use adam_treasury_vpay::VpayProvider;
@@ -229,11 +229,30 @@ pub fn app_with<L: PriceBook + TopUpLedger + 'static>(
     )
 }
 
-/// The router in the headers mode (ADR 0016), with the default header names and policy.
+/// The subject the headers tests list as the one operator.
+pub const OPERATOR_SUBJECT: &str = "ops-1";
+
+/// The router in the headers mode (ADR 0016, ADR 0018), with the default header names and policy, and
+/// [`OPERATOR_SUBJECT`] as the only operator.
 pub fn headers_app<L: PriceBook + TopUpLedger + 'static>(
     ledger: L,
     provider: Option<VpayProvider>,
     pool: sqlx::PgPool,
+) -> Router {
+    headers_app_with(
+        ledger,
+        provider,
+        pool,
+        OperatorSubjects::new([OPERATOR_SUBJECT]).unwrap(),
+    )
+}
+
+/// The same, with the operators `operators`.
+pub fn headers_app_with<L: PriceBook + TopUpLedger + 'static>(
+    ledger: L,
+    provider: Option<VpayProvider>,
+    pool: sqlx::PgPool,
+    operators: OperatorSubjects,
 ) -> Router {
     router_trusting_headers(
         Arc::new(Services {
@@ -244,6 +263,7 @@ pub fn headers_app<L: PriceBook + TopUpLedger + 'static>(
         }),
         pool,
         HeaderNames::default(),
+        operators,
     )
 }
 

@@ -10,10 +10,13 @@ use adam_treasury_http::headers::{PERSON_FIELDS, PersonFields};
 use adam_treasury_http::{MUTATIONS, READS};
 use cratestack::axum::http::{Method, StatusCode};
 use serde_json::json;
-use support::{DownLedger, OPERATOR, call, headers_app, headers_procedure, unreachable_pool};
+use support::{
+    DownLedger, OPERATOR, OPERATOR_SUBJECT, call, headers_app, headers_procedure, unreachable_pool,
+};
 
 const OWNER: (&str, &str) = ("x-account-id", "o1");
 const SUBJECT: (&str, &str) = ("x-edge-sub", "u1");
+const OPERATOR_HEADER: (&str, &str) = ("x-edge-sub", OPERATOR_SUBJECT);
 
 fn app() -> cratestack::axum::Router {
     headers_app(DownLedger, None, unreachable_pool())
@@ -49,7 +52,8 @@ async fn no_token_is_asked_for() {
         "{}",
         balance.text
     );
-    // A bearer token is not read: a token that would be refused in the token mode changes nothing.
+    // A bearer token is not read: a token that would be refused in the token mode is no `401` here. With no owner
+    // header the caller reads no owner (ADR 0018), so it is `403`, not a role it was given by default.
     let bearer = call(
         &app,
         Method::POST,
@@ -59,12 +63,7 @@ async fn no_token_is_asked_for() {
         Some(json!({"args": {"owner": "o1", "currency": "EUR"}})),
     )
     .await;
-    assert_eq!(
-        bearer.status,
-        StatusCode::SERVICE_UNAVAILABLE,
-        "{}",
-        bearer.text
-    );
+    assert_eq!(bearer.status, StatusCode::FORBIDDEN, "{}", bearer.text);
 }
 
 #[tokio::test]
@@ -161,7 +160,7 @@ async fn an_operators_procedure_reads_no_header() {
         &app,
         "openAccount",
         Some("k-open"),
-        &[OWNER],
+        &[OWNER, OPERATOR_HEADER],
         json!({"accountId": "a2", "owner": "o2", "currency": "EUR", "label": "main"}),
     )
     .await;
@@ -192,7 +191,10 @@ async fn resolving_a_top_up_needs_the_subject_header() {
         anonymous.text
     );
     assert!(anonymous.text.contains("x-edge-sub"), "{}", anonymous.text);
-    let named = headers_procedure(&app, "resolveTopUp", Some("k-r2"), &[SUBJECT], args).await;
+    // A listed subject passes the role check. The refusal of an unlisted one needs the database: `flow.rs` and the
+    // end-to-end headers test hold it.
+    let named =
+        headers_procedure(&app, "resolveTopUp", Some("k-r2"), &[OPERATOR_HEADER], args).await;
     assert_eq!(
         named.status,
         StatusCode::SERVICE_UNAVAILABLE,
@@ -229,4 +231,44 @@ async fn the_token_mode_is_unchanged() {
         "{}",
         operator.text
     );
+}
+
+#[tokio::test]
+async fn a_caller_with_no_role_header_is_a_producer_for_its_owner_only() {
+    let app = app();
+    // A producer sends usage and asks whether a member may spend.
+    let allowed = headers_procedure(
+        &app,
+        "getAllowed",
+        None,
+        &[OWNER, SUBJECT],
+        json!({"currency": "EUR"}),
+    )
+    .await;
+    assert_eq!(
+        allowed.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        allowed.text
+    );
+    // It reads the owner its owner header names ...
+    let own = headers_procedure(
+        &app,
+        "getBalance",
+        None,
+        &[OWNER],
+        json!({"currency": "EUR"}),
+    )
+    .await;
+    assert_eq!(own.status, StatusCode::SERVICE_UNAVAILABLE, "{}", own.text);
+    // ... never another owner, and nothing when no owner is named.
+    let other = headers_procedure(
+        &app,
+        "getBalance",
+        None,
+        &[("x-account-id", "o2")],
+        json!({"owner": "o1", "currency": "EUR"}),
+    )
+    .await;
+    assert_eq!(other.status, StatusCode::FORBIDDEN, "{}", other.text);
 }
