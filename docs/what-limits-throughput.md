@@ -35,6 +35,21 @@ The measurement points at that loop:
 So one drain loop is bound by the work of deciding events in order, mostly CPU in PostgreSQL. Where the limit sits on
 other hardware is not measured.
 
+## The drain batch
+
+One drain pass takes at most 500 events. The value is the constant `DRAIN_BATCH` in `bin/adam-treasury/src/serve.rs`.
+It is not a configuration key, so you cannot change it without a new build.
+
+- **What it is:** the number of events one pass claims and decides in one transaction. The span `drain.cycle` records it
+  as `treasury.batch.limit`.
+- **Why 500:** it bounds the transaction and the row locks of one pass. The study found no gain from a larger batch.
+  The original reasoning for 500 is not recorded here.
+- **The evidence:** a batch of 1 000 events decided 1 731 events/s, below the 2 100 to 2 400 events/s of a batch of 500.
+  One container produced both numbers.
+- **What changes it:** only a code change. To raise the total rate, run more services. See [size a deployment](size-a-deployment.md).
+
+Open follow-up: make the batch configurable. That adds a configuration key, which needs its own decision.
+
 ## Serialisation per owner
 
 The drain holds an owner's balance row while it decides that owner's events. Two services cannot decide events of
