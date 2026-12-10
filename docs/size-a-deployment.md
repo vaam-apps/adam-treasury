@@ -46,8 +46,11 @@ To shorten it, set `retention.margin` ([the configuration](configuration.md)).
    2 400 events/s. Treat that as a ceiling you must re-measure, not as a promise.
 3. Run the service and watch `treasury.queue.backlog` and `treasury.queue.oldest_age`. A backlog that returns to zero
    after a peak is fine. A backlog that only grows means the drain is too slow.
-4. If it is too slow, run more services against the same database. Each runs its own drain. On the container, three
-   services decided 5 034 events/s against 2 217 for one.
+4. If it is too slow, and your events come from many owners, run more services against the same database. Each runs
+   its own drain. On the container, three services decided 5 034 events/s against 2 217 for one, with 100 owners.
+5. If one owner, or a few, send most of your events, more services do not help. In a later test two services on one owner
+   decided 21% fewer events than one, and four decided 51% fewer. Two services on 2 owners and four on 4 owners gained
+   nothing. See [one owner, several services](what-limits-throughput.md#one-owner-several-services).
 
 ## Set the pool
 
@@ -66,8 +69,17 @@ Send up to 100 to 1 000 events per `recordUsage` call. On the container, one eve
 
 ## Keep reads cheap
 
-`getAllowed` took p95 484 ms for a member with 20 000 events in the month, against about 30 ms for members with 200. If
-one member can record many events a month, test the call with that load.
+`getAllowed` sums the member's applied events of the month, so its cost grows with them. Two things inflated it in the
+measurement:
+
+- **Statistics on a new database.** Until autovacuum has analysed `ob_event_outcome`, the planner picks a poor plan.
+  For a member with 20 000 to 60 000 events, p95 was 400 to 530 ms against 90 ms after an `ANALYZE`. In one run autovacuum
+  took 80 s to do this. On a new database you can run `ANALYZE ob_event_outcome` before you send load.
+- **The sum ran four times per call.** Migration `20261203000001` fixes it, but the service does not run it yet. See
+  [what limits throughput](what-limits-throughput.md#what-explains-the-gap).
+
+With statistics and one sum, a member of 60 000 events in the month had p95 29 ms under the drain. If one member can
+record more than about 100 000 events a month, test the call with that load.
 
 ## Not covered
 

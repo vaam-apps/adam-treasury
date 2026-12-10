@@ -17,7 +17,13 @@
 #   BENCH_BIN              the driver (default target/release/usage-bench)
 #   BENCH_PORT             the service's port on 127.0.0.1 (default 18090)
 #   BENCH_EVENTS           events per scenario (default 20000)
-#   BENCH_READS            getAllowed calls per scenario (default 5000)
+#   BENCH_READS            getAllowed calls per scenario (default 5000), sent after every event is decided
+#   BENCH_PRELOAD          events written and decided before the measured write, as a first round (default 0; 500 in --smoke). The owners'
+#                          members then hold this many events when the measured write starts
+#   BENCH_AFTER_PRELOAD_SQL  SQL to run on the database after the preload is decided and before the measured write, a statement
+#                          or several (for example "VACUUM (ANALYZE) ob_event_outcome") (default: none)
+#   BENCH_READ_DURING      getAllowed calls at a time while the measured write is being decided (default 0: none; 2 in --smoke). They run for
+#                          BENCH_READ_DURING_SECONDS (default 15; 2 in --smoke), so choose BENCH_EVENTS for a drain that lasts longer
 #   BENCH_SCENARIOS        one scenario per line: "OWNERS BATCH CONCURRENCY POOL [SERVICES]" (default: the matrix below)
 #   BENCH_DRAIN_TIMEOUT    seconds to wait for every event to be decided (default 600)
 #   BENCH_OUT              write the results, one JSON line per scenario, to this file
@@ -31,7 +37,7 @@ SMOKE=0
 for arg in "$@"; do
   case "$arg" in
     --smoke) SMOKE=1 ;;
-    -h | --help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -62,6 +68,11 @@ DRIVER=${BENCH_BIN:-$ROOT/target/release/usage-bench}
 PORT=${BENCH_PORT:-18090}
 PG_CONTAINER=${BENCH_PG_CONTAINER:-}
 DRAIN_TIMEOUT=${BENCH_DRAIN_TIMEOUT:-600}
+# The smoke run also preloads a few events and reads during the drain, so CI covers those paths.
+PRELOAD=${BENCH_PRELOAD:-$([ "$SMOKE" -eq 1 ] && echo 500 || echo 0)}
+AFTER_PRELOAD_SQL=${BENCH_AFTER_PRELOAD_SQL:-}
+READ_DURING=${BENCH_READ_DURING:-$([ "$SMOKE" -eq 1 ] && echo 2 || echo 0)}
+READ_DURING_SECONDS=${BENCH_READ_DURING_SECONDS:-$([ "$SMOKE" -eq 1 ] && echo 2 || echo 15)}
 API=http://127.0.0.1:$PORT
 
 die() { echo "bench: $*" >&2; exit 2; }
@@ -75,6 +86,7 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/adam-treasury-bench.XXXXXX")
 chmod 755 "$WORK"
 SERVICE_PIDS=""
 SAMPLER_PID=""
+READER_PID=""
 PG_STARTED=""
 DB=""
 
@@ -86,6 +98,7 @@ stop_service() {
   for pid in $SERVICE_PIDS; do kill "$pid" 2>/dev/null || true; done
   for pid in $SERVICE_PIDS; do wait "$pid" 2>/dev/null || true; done
   SERVICE_PIDS=""
+  if [ -n "$READER_PID" ]; then kill "$READER_PID" 2>/dev/null || true; wait "$READER_PID" 2>/dev/null || true; READER_PID=""; fi
   if [ -n "$SAMPLER_PID" ]; then kill "$SAMPLER_PID" 2>/dev/null || true; wait "$SAMPLER_PID" 2>/dev/null || true; SAMPLER_PID=""; fi
 }
 cleanup() {
@@ -125,6 +138,13 @@ sql() { # sql DB QUERY: one value per line, no headers, stops at the first error
     psql -X -q -At -v ON_ERROR_STOP=1 "$TOOL_BASE/$1" -c "$2"
   fi
 }
+sql_script() { # sql_script DB TEXT: run TEXT as a script, one statement at a time (so it may hold a VACUUM)
+  if [ -n "$PG_CONTAINER" ]; then
+    printf '%s\n' "$2" | docker exec -i "$PG_CONTAINER" psql -X -q -At -v ON_ERROR_STOP=1 "$TOOL_BASE/$1" -f -
+  else
+    printf '%s\n' "$2" | psql -X -q -At -v ON_ERROR_STOP=1 "$TOOL_BASE/$1" -f -
+  fi
+}
 server_num=$(sql postgres "SHOW server_version_num") || die "cannot reach PostgreSQL"
 [ "$server_num" -ge 190000 ] || die "PostgreSQL 19 or later is needed (the server says $server_num)"
 
@@ -143,7 +163,7 @@ echo "postgres:  $(sql postgres 'SHOW server_version')"
 for s in shared_buffers work_mem max_connections fsync synchronous_commit wal_sync_method max_wal_size checkpoint_timeout autovacuum; do
   echo "  $s = $(setting "$s")"
 done
-echo "events per scenario: $EVENTS; getAllowed calls: $READS; mode: $([ "$SMOKE" -eq 1 ] && echo smoke || echo full)"
+echo "events per scenario: $EVENTS (after $PRELOAD preloaded); getAllowed calls: $READS; reads during the drain: $READ_DURING at a time for ${READ_DURING_SECONDS}s; mode: $([ "$SMOKE" -eq 1 ] && echo smoke || echo full)"
 echo
 
 # ---- one scenario ----------------------------------------------------------------------------------------------------
@@ -200,6 +220,12 @@ scenario() { # scenario OWNERS BATCH CONCURRENCY POOL INSTANCES
   start_service "$DB" "$pool" "$inst"
   grep -q "database pool: at most $pool," "$WORK/serve-0.log" || die "the service did not start with a pool of $pool"
   "$DRIVER" --url "$URLS" --owners "$owners" seed >/dev/null || { echo "seed failed" >&2; FAILED=1; return 0; }
+  if [ "$PRELOAD" -gt 0 ]; then
+    "$DRIVER" --url "$URLS" --owners "$owners" write --events "$PRELOAD" --batch "$batch" --concurrency "$conc" --round pre \
+      --occurred-at "$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)" > /dev/null || { echo "the preload failed" >&2; FAILED=1; return 0; }
+    while [ "$(sql "$DB" "SELECT count(*) FROM ob_event_outcome WHERE state <> 'pending'")" -lt "$PRELOAD" ]; do sleep 0.2; done
+    [ -z "$AFTER_PRELOAD_SQL" ] || sql_script "$DB" "$AFTER_PRELOAD_SQL" > /dev/null
+  fi
   # Let the first autovacuum round and the checkpoint of the seed pass, then measure from a settled database.
   sql "$DB" "CHECKPOINT" >/dev/null 2>&1 || true
   table_sizes "$DB" > "$WORK/sizes.before"
@@ -218,23 +244,31 @@ scenario() { # scenario OWNERS BATCH CONCURRENCY POOL INSTANCES
 
   occurred=$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)
   t0=$(now)
+  if [ "$READ_DURING" -gt 0 ]; then
+    "$DRIVER" --url "$URLS" --owners "$owners" read --requests 100000000 --concurrency "$READ_DURING" \
+      --max-seconds "$READ_DURING_SECONDS" > "$WORK/read-during.json" &
+    READER_PID=$!
+  else
+    echo '{}' > "$WORK/read-during.json"
+  fi
   "$DRIVER" --url "$URLS" --owners "$owners" write --events "$EVENTS" --batch "$batch" --concurrency "$conc" \
     --occurred-at "$occurred" > "$WORK/write.json" || { echo "the write phase failed" >&2; FAILED=1; stop_service; sql postgres "DROP DATABASE IF EXISTS $DB WITH (FORCE)" >/dev/null; DB=""; return 0; }
   t1=$(now)
   decided=0
   while :; do
     decided=$(sql "$DB" "SELECT count(*) FROM ob_event_outcome WHERE state <> 'pending'")
-    [ "$decided" -ge "$EVENTS" ] && break
+    [ "$decided" -ge "$((PRELOAD + EVENTS))" ] && break
     awk -v a="$t0" -v b="$(now)" -v max="$DRAIN_TIMEOUT" 'BEGIN { exit !(b - a > max) }' && { echo "only $decided of $EVENTS events were decided in ${DRAIN_TIMEOUT}s" >&2; FAILED=1; break; }
     sleep 0.2
   done
   t2=$(now)
+  if [ -n "$READER_PID" ]; then wait "$READER_PID" || { echo "the reads during the drain failed" >&2; FAILED=1; }; READER_PID=""; fi
   kill "$SAMPLER_PID" 2>/dev/null || true; wait "$SAMPLER_PID" 2>/dev/null || true; SAMPLER_PID=""
 
   # What was booked: every event applied, and the ledger sums to zero.
   applied=$(sql "$DB" "SELECT count(*) FROM ob_event_outcome WHERE state = 'applied'")
   sum=$(sql "$DB" "SELECT coalesce(sum(amount), 0) FROM ob_entry")
-  [ "$applied" -eq "$EVENTS" ] || { echo "$applied of $EVENTS events were applied" >&2; FAILED=1; }
+  [ "$applied" -eq "$((PRELOAD + EVENTS))" ] || { echo "$applied of $((PRELOAD + EVENTS)) events were applied" >&2; FAILED=1; }
   [ "$sum" = 0 ] || { echo "the ledger's entries sum to $sum, not zero" >&2; FAILED=1; }
   table_sizes "$DB" > "$WORK/sizes.after"
 
@@ -247,13 +281,13 @@ scenario() { # scenario OWNERS BATCH CONCURRENCY POOL INSTANCES
     | sort -t "$(printf '\t')" -k2,2nr | head -n 6 | jq -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | {what: .[0], samples: (.[1] | tonumber), percent: (.[2] | tonumber)})')
   sizes=$(awk -F'|' -v e="$EVENTS" 'NR == FNR { b[$1] = $3; next } { printf "%s\t%d\t%d\t%.1f\n", $1, $2, $3 - b[$1], ($3 - b[$1]) * 1000 / e }' "$WORK/sizes.before" "$WORK/sizes.after" \
     | jq -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | {table: .[0], rows: (.[1] | tonumber), bytes_added: (.[2] | tonumber), bytes_per_1000_events: (.[3] | tonumber)})')
-  jq -c -n --argjson w "$(cat "$WORK/write.json")" --argjson r "$(cat "$WORK/read.json")" --argjson waits "$waits" --argjson sizes "$sizes" \
+  jq -c -n --argjson w "$(cat "$WORK/write.json")" --argjson r "$(cat "$WORK/read.json")" --argjson rd "$(cat "$WORK/read-during.json")" --argjson waits "$waits" --argjson sizes "$sizes" \
     --argjson owners "$owners" --argjson batch "$batch" --argjson pool "$pool" --argjson services "$inst" \
     --argjson write_s "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", b - a }')" --argjson all_s "$(awk -v a="$t0" -v b="$t2" 'BEGIN { printf "%.3f", b - a }')" \
-    --argjson events "$EVENTS" \
-    '{owners: $owners, batch: $batch, pool: $pool, services: $services, concurrency: $w.concurrency, events: $events,
+    --argjson events "$EVENTS" --argjson preload "$PRELOAD" \
+    '{owners: $owners, batch: $batch, pool: $pool, services: $services, concurrency: $w.concurrency, events: $events, preload: $preload,
       intake: $w, decided_events_per_s: (($events / $all_s) | round), seconds_to_decide_all: $all_s, seconds_to_accept_all: $write_s,
-      read: $r, waits: $waits, sizes: $sizes}' | tee -a "$RESULTS" > /dev/null
+      read_during_drain: $rd, read: $r, waits: $waits, sizes: $sizes}' | tee -a "$RESULTS" > /dev/null
   tail -n 1 "$RESULTS" | jq -r '"  accepted \(.intake.events_per_s) events/s, decided \(.decided_events_per_s) events/s end to end; call latency ms p50 \(.intake.p50_ms) p95 \(.intake.p95_ms) p99 \(.intake.p99_ms); getAllowed \(.read.requests_per_s) calls/s, p50 \(.read.p50_ms) p95 \(.read.p95_ms) p99 \(.read.p99_ms)"'
   sql postgres "DROP DATABASE IF EXISTS $DB WITH (FORCE)" >/dev/null; DB=""
 }
@@ -271,6 +305,13 @@ echo "== results (this box only; the driver, the service and PostgreSQL share it
 echo "| owners | batch | concurrency | pool | services | accepted events/s | decided events/s | call p50 ms | p95 ms | p99 ms | getAllowed calls/s | read p50 ms | p95 ms | p99 ms |"
 echo "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 jq -r '"| \(.owners) | \(.batch) | \(.concurrency) | \(.pool) | \(.services) | \(.intake.events_per_s) | \(.decided_events_per_s) | \(.intake.p50_ms) | \(.intake.p95_ms) | \(.intake.p99_ms) | \(.read.requests_per_s) | \(.read.p50_ms) | \(.read.p95_ms) | \(.read.p99_ms) |"' "$RESULTS"
+if [ "$READ_DURING" -gt 0 ]; then
+  echo
+  echo "== getAllowed while the events were being decided ($READ_DURING at a time), against the same calls after the drain"
+  echo "| owners | services | preloaded events | decide seconds | during: calls/s | p50 ms | p95 ms | p99 ms | after: calls/s | p50 ms | p95 ms | p99 ms |"
+  echo "|---|---|---|---|---|---|---|---|---|---|---|---|"
+  jq -r '"| \(.owners) | \(.services) | \(.preload) | \(.seconds_to_decide_all) | \(.read_during_drain.requests_per_s) | \(.read_during_drain.p50_ms) | \(.read_during_drain.p95_ms) | \(.read_during_drain.p99_ms) | \(.read.requests_per_s) | \(.read.p50_ms) | \(.read.p95_ms) | \(.read.p99_ms) |"' "$RESULTS"
+fi
 echo
 echo "== growth per 1 000 events, by scenario (bytes, pg_total_relation_size: heap, indexes and TOAST)"
 jq -r '"owners=\(.owners) batch=\(.batch) concurrency=\(.concurrency) pool=\(.pool) services=\(.services): " + ([.sizes[] | "\(.table) \(.bytes_per_1000_events | round)"] | join("; "))' "$RESULTS"

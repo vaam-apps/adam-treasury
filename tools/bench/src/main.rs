@@ -46,6 +46,10 @@ enum Phase {
         batch: usize,
         #[arg(long)]
         concurrency: usize,
+        /// A name for this round of writes, put in the event ids and idempotency keys. A second round with another
+        /// name sends new events for the same owners. Empty keeps the ids of a single round.
+        #[arg(long, default_value = "")]
+        round: String,
         /// Micro-units per event.
         #[arg(long, default_value_t = 1000)]
         amount_micros: i64,
@@ -59,11 +63,43 @@ enum Phase {
         requests: usize,
         #[arg(long)]
         concurrency: usize,
+        /// Stop sending new calls after this many seconds, even if `requests` calls were not sent. It lets the reads
+        /// run beside a write that is still being decided.
+        #[arg(long)]
+        max_seconds: Option<f64>,
     },
 }
 
 fn owner(prefix: &str, i: usize) -> String {
     format!("{prefix}-owner-{i:04}")
+}
+
+/// The id of event `n`. An empty `round` gives the ids of a single round, `<prefix>-ev-<n>`.
+fn event_id(prefix: &str, round: &str, n: usize) -> String {
+    if round.is_empty() {
+        format!("{prefix}-ev-{n:09}")
+    } else {
+        format!("{prefix}-{round}-ev-{n:09}")
+    }
+}
+
+/// The idempotency key of batch `b`, named like the event ids.
+fn batch_key(prefix: &str, round: &str, b: usize) -> String {
+    if round.is_empty() {
+        format!("{prefix}-key-{b:09}")
+    } else {
+        format!("{prefix}-{round}-key-{b:09}")
+    }
+}
+
+/// The owner of batch `b`: the batches go round the owners, so one owner takes all of them.
+fn batch_owner(prefix: &str, owners: usize, b: usize) -> String {
+    owner(prefix, b % owners)
+}
+
+/// The service that takes call `i`: the calls go round the services.
+fn service_for(urls: &[String], i: usize) -> &str {
+    &urls[i % urls.len()]
 }
 
 /// One call of a procedure; returns how long it took, or the refusal.
@@ -100,7 +136,13 @@ async fn call(
 }
 
 /// Runs `jobs` closures-by-index on `concurrency` tasks; worker `w` takes the jobs `w`, `w + concurrency`, ...
-async fn run<F, Fut>(jobs: usize, concurrency: usize, job: F) -> Result<(Vec<Duration>, Duration)>
+/// After `deadline` a worker starts no new job; the jobs it had started finish.
+async fn run<F, Fut>(
+    jobs: usize,
+    concurrency: usize,
+    deadline: Option<Instant>,
+    job: F,
+) -> Result<(Vec<Duration>, Duration)>
 where
     F: Fn(usize) -> Fut + Clone + Send + 'static,
     Fut: std::future::Future<Output = Result<Duration>> + Send + 'static,
@@ -113,7 +155,7 @@ where
             tokio::spawn(async move {
                 let mut took = Vec::new();
                 let mut i = w;
-                while i < jobs {
+                while i < jobs && deadline.is_none_or(|d| Instant::now() < d) {
                     took.push(job(i).await?);
                     i += step;
                 }
@@ -186,7 +228,7 @@ async fn main() -> Result<()> {
 
     let line = match cli.phase {
         Phase::Seed { credit_micros } => {
-            let (took, elapsed) = run(owners, 16, {
+            let (took, elapsed) = run(owners, 16, None, {
                 let (http, urls, prefix) = (http.clone(), urls.clone(), prefix.clone());
                 move |i| {
                     let (http, urls, prefix) = (http.clone(), urls.clone(), prefix.clone());
@@ -197,8 +239,8 @@ async fn main() -> Result<()> {
                         let grant = json!({"creditId": format!("{prefix}-credit-{i:04}"), "source": "adjustment",
                             "owner": who, "currency": "EUR", "label": "main",
                             "amountMicros": credit_micros.to_string()});
-                        let a = call(&http, &urls[i % urls.len()], "openAccount", &open, Some(&format!("{prefix}-open-{i:04}")), None).await?;
-                        let b = call(&http, &urls[i % urls.len()], "grantCredit", &grant, Some(&format!("{prefix}-grant-{i:04}")), None).await?;
+                        let a = call(&http, service_for(&urls, i), "openAccount", &open, Some(&format!("{prefix}-open-{i:04}")), None).await?;
+                        let b = call(&http, service_for(&urls, i), "grantCredit", &grant, Some(&format!("{prefix}-grant-{i:04}")), None).await?;
                         Ok(a + b)
                     }
                 }
@@ -210,6 +252,7 @@ async fn main() -> Result<()> {
             events,
             batch,
             concurrency,
+            round,
             amount_micros,
             occurred_at,
         } => {
@@ -217,25 +260,31 @@ async fn main() -> Result<()> {
                 bail!("--batch is 1 to 1000");
             }
             let batches = events.div_ceil(batch);
-            let (took, elapsed) = run(batches, concurrency, {
-                let (http, urls, prefix) = (http.clone(), urls.clone(), prefix.clone());
+            let (took, elapsed) = run(batches, concurrency, None, {
+                let (http, urls, prefix, round) =
+                    (http.clone(), urls.clone(), prefix.clone(), round.clone());
                 move |b| {
-                    let (http, urls, prefix, occurred_at) =
-                        (http.clone(), urls.clone(), prefix.clone(), occurred_at.clone());
+                    let (http, urls, prefix, round, occurred_at) = (
+                        http.clone(),
+                        urls.clone(),
+                        prefix.clone(),
+                        round.clone(),
+                        occurred_at.clone(),
+                    );
                     async move {
                         // A batch belongs to one owner (the owner header); the batches go round the owners.
-                        let who = owner(&prefix, b % owners);
+                        let who = batch_owner(&prefix, owners, b);
                         let first = b * batch;
                         let last = ((b + 1) * batch).min(events);
                         let list: Vec<Value> = (first..last)
                             .map(|n| {
-                                json!({"eventId": format!("{prefix}-ev-{n:09}"), "owner": who,
+                                json!({"eventId": event_id(&prefix, &round, n), "owner": who,
                                     "member": "member-bench", "currency": "EUR",
                                     "amountMicros": amount_micros.to_string(), "occurredAt": occurred_at})
                             })
                             .collect();
-                        call(&http, &urls[b % urls.len()], "recordUsage", &json!({ "events": list }),
-                            Some(&format!("{prefix}-key-{b:09}")), Some(&who)).await
+                        call(&http, service_for(&urls, b), "recordUsage", &json!({ "events": list }),
+                            Some(&batch_key(&prefix, &round, b)), Some(&who)).await
                     }
                 }
             })
@@ -245,8 +294,13 @@ async fn main() -> Result<()> {
         Phase::Read {
             requests,
             concurrency,
+            max_seconds,
         } => {
-            let (took, elapsed) = run(requests, concurrency, {
+            // A value that is not a time (infinite, too large) means no deadline.
+            let deadline = max_seconds
+                .and_then(|s| Duration::try_from_secs_f64(s.max(0.0)).ok())
+                .and_then(|d| Instant::now().checked_add(d));
+            let (took, elapsed) = run(requests, concurrency, deadline, {
                 let (http, urls, prefix) = (http.clone(), urls.clone(), prefix.clone());
                 move |i| {
                     let (http, urls, prefix) = (http.clone(), urls.clone(), prefix.clone());
@@ -256,7 +310,7 @@ async fn main() -> Result<()> {
                             json!({"owner": who, "currency": "EUR", "member": "member-bench"});
                         call(
                             &http,
-                            &urls[i % urls.len()],
+                            service_for(&urls, i),
                             "getAllowed",
                             &args,
                             None,
@@ -272,4 +326,75 @@ async fn main() -> Result<()> {
     };
     println!("{line}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_round_keeps_its_ids() {
+        assert_eq!(event_id("bench", "", 7), "bench-ev-000000007");
+        assert_eq!(batch_key("bench", "", 7), "bench-key-000000007");
+    }
+
+    #[test]
+    fn a_named_round_makes_new_ids() {
+        assert_eq!(event_id("bench", "pre", 7), "bench-pre-ev-000000007");
+        assert_eq!(batch_key("bench", "pre", 7), "bench-pre-key-000000007");
+        assert_ne!(event_id("bench", "pre", 7), event_id("bench", "", 7));
+    }
+
+    #[test]
+    fn batches_go_round_the_owners() {
+        assert_eq!(batch_owner("bench", 3, 4), "bench-owner-0001");
+        assert_eq!(batch_owner("bench", 1, 0), batch_owner("bench", 1, 9));
+    }
+
+    #[test]
+    fn calls_go_round_the_services() {
+        let urls = vec!["http://a".to_owned(), "http://b".to_owned()];
+        assert_eq!(service_for(&urls, 0), "http://a");
+        assert_eq!(service_for(&urls, 3), "http://b");
+    }
+
+    #[test]
+    fn percentiles_use_the_nearest_rank() {
+        let ms: Vec<Duration> = (1..=100).map(Duration::from_millis).collect();
+        assert_eq!(percentile(&ms, 50.0), 50.0);
+        assert_eq!(percentile(&ms, 95.0), 95.0);
+        assert_eq!(percentile(&ms, 100.0), 100.0);
+        assert_eq!(percentile(&[], 95.0), 0.0);
+    }
+
+    #[tokio::test]
+    async fn run_sends_every_job_without_a_deadline() {
+        let (took, _) = run(10, 3, None, |_| async { Ok(Duration::from_millis(1)) })
+            .await
+            .unwrap();
+        assert_eq!(took.len(), 10);
+    }
+
+    #[tokio::test]
+    async fn run_starts_no_job_after_the_deadline() {
+        let past = Instant::now();
+        let (took, _) = run(10, 3, Some(past), |_| async {
+            Ok(Duration::from_millis(1))
+        })
+        .await
+        .unwrap();
+        assert!(took.is_empty());
+    }
+
+    #[tokio::test]
+    async fn run_stops_part_way_at_the_deadline() {
+        let deadline = Instant::now() + Duration::from_millis(50);
+        let (took, _) = run(1_000_000, 2, Some(deadline), |_| async {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            Ok(Duration::from_millis(10))
+        })
+        .await
+        .unwrap();
+        assert!(!took.is_empty() && took.len() < 1_000_000);
+    }
 }
