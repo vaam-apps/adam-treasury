@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.0](https://github.com/vaam-apps/adam-treasury/compare/v0.16.0...v0.17.0) (2026-12-10)
+
+
+### Features
+
+* **chart:** render the alert routing as an AlertmanagerConfig (TRE-16) ([#113](https://github.com/vaam-apps/adam-treasury/issues/113)) ([9920fc4](https://github.com/vaam-apps/adam-treasury/commit/9920fc48e485c66fe737ca30116cfe9e59cf7146))
+
+
+### Performance
+
+* **pg:** let a draw update its lot in the heap only (TRE-15) ([#111](https://github.com/vaam-apps/adam-treasury/issues/111)) ([74c4161](https://github.com/vaam-apps/adam-treasury/commit/74c41617111e8bb8580684061e2fc4cd5e0b77c9))
+
 ## [0.16.0](https://github.com/vaam-apps/adam-treasury/compare/v0.15.0...v0.16.0) (2026-12-10)
 
 
