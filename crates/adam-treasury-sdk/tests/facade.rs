@@ -185,7 +185,7 @@ fn every_operation_has_a_call() {
     }
     calls.sort();
     assert_eq!(calls, procedures);
-    assert_eq!(procedures.len(), 16);
+    assert_eq!(procedures.len(), 17);
 
     if let Ok(ops) = std::fs::read_to_string(here.join("../../docs/api/ops.json")) {
         let ops: serde_json::Value = serde_json::from_str(&ops).unwrap();

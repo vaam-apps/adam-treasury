@@ -1,7 +1,7 @@
 # Resolve a payment mismatch
 
-To close a mismatched top-up, find it in the database, check the payment at the provider, and call `resolveTopUp` with
-`credit_recorded` or `dismiss`. Each choice is final.
+To close a mismatched top-up, list it with `listMismatchedTopUps`, check the payment at the provider, and call
+`resolveTopUp` with `credit_recorded` or `dismiss`. Each choice is final.
 
 A mismatch is a payment whose read-back from the provider differs from the top-up recorded for it. It is also a
 succeeded payment that no top-up was recorded for, under `payments.unrecorded: refuse`. The service credits nothing and
@@ -14,7 +14,8 @@ keeps the top-up in the state `mismatched`. Nothing the provider reports later c
   [authentication](auth.md).
 - The token needs a `sub` (the headers mode needs the subject header). The ledger keeps it as `resolved_by`, in the
   top-up table only. Without it the call is `401` or `400`.
-- You need read access to the database and access to the payment provider's records for the payment.
+- You need access to the payment provider's records for the payment. You need no access to the database: the service
+  lists the mismatches ([ADR 0019](architecture/09-architecture-decisions.md), proposed).
 - The service must have a payment provider configured. `credit_recorded` reads the payment back before it credits.
 
 ## Find the mismatch
@@ -23,19 +24,44 @@ keeps the top-up in the state `mismatched`. Nothing the provider reports later c
    Both read the counter `treasury.payments.mismatches` over one hour. See [the alerts](../deploy/alerts/README.md).
 2. Open the dashboard panels `Payment mismatches (1 h)` and `Payment mismatches by field`. The `field` label is
    `owner`, `label`, `currency`, `amount` or `unrecorded`. See [the dashboards](../deploy/dashboards/README.md).
-3. List the open mismatches. No API call lists them, and no metric or log line names the payment. Read the table:
+3. List the open mismatches with `listMismatchedTopUps`, as an `operator`. Replace the host and token with yours.
+
+   ```sh
+   curl -sS -X POST "$TREASURY_URL/v1/\$procs/listMismatchedTopUps" \
+     -H "Authorization: Bearer $OPERATOR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"args": {}}'
+   ```
+
+   The answer is `{"items": [...], "next": ...}`, the oldest mismatch first. Each item holds `payment`, `owner`,
+   `currency`, `label`, `amountMicros`, `field`, `recorded`, `createdAt` and `lastReadAt`. `currency` and `label` are
+   the code and the name the [configuration file](configuration.md) gives. For a mismatch of a recorded top-up, the item
+   holds the terms the service recorded, not what the provider reported. For an `unrecorded` one, `recorded` is false
+   and the item holds the values read back. The answer never holds the idempotency key or who resolved a top-up.
+
+   Narrow the list with these optional arguments:
+
+   | Argument | Effect |
+   |---|---|
+   | `field` | Only this kind: `owner`, `label`, `currency`, `amount` or `unrecorded` |
+   | `owner` | Only this owner's top-ups |
+   | `fromTime`, `toTime` | Only top-ups created at or after `fromTime` and before `toTime` |
+   | `limit` | The most items a page holds, 1 to 200. The default is 50 |
+   | `after` | The `next` of the page before |
+
+   A full page has a `next`. Send it as `after`, with the same filters, to read the following page. The last page has
+   `next` null. A top-up resolved between two pages never makes the walk skip or repeat another one. A resolved top-up
+   is no longer open, so it is not listed.
+
+   If you cannot call the API, this query reads the same rows. Use it as a fallback only: it needs read access to the
+   database, and it shows the currency and the label as numbers.
 
    ```sql
    SELECT payment_id, owner, currency, label, amount, mismatch_field,
           idem_key IS NULL AS unrecorded, created_at, last_read_at
    FROM ob_top_up
    WHERE state = 'mismatched'
-   ORDER BY last_read_at;
+   ORDER BY created_at, payment_id;
    ```
-
-   `currency` and `label` are numbers. The [configuration file](configuration.md) says which code and name each one
-   means. For a mismatch of a recorded top-up, the row holds the terms the service recorded, not what the provider
-   reported. For an `unrecorded` one, the row holds the values read back.
 
 ## Check the payment at the provider
 
@@ -126,7 +152,8 @@ sequenceDiagram
 
 ## Confirm it
 
-1. Read the row. The state is `resolved_credited` or `resolved_dismissed`, with `resolved_at` and `resolved_by` set:
+1. List the mismatches again. The payment is gone from the list. To see its state, `resolved_at` and `resolved_by`, read
+   the row:
 
    ```sql
    SELECT state, mismatch_field, resolved_at, resolved_by FROM ob_top_up WHERE payment_id = '<payment_id>';

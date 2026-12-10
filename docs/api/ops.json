@@ -173,6 +173,20 @@
       "contract_digest": "5c4ddfaf28017049b8972a6fc1c42f1214b40d7a47935c43469f2a6a3ed51601"
     },
     {
+      "key": "POST /$procs/listMismatchedTopUps",
+      "kind": "procedure",
+      "allow": [
+        "hasRole(\"operator\")"
+      ],
+      "deny": [],
+      "roles": [
+        "operator"
+      ],
+      "requires_principal": true,
+      "unanalysed": [],
+      "contract_digest": "55ba4e4a19e684e8acd2c93365194cdd94ecb03c2687b452c956fcb9ab27b4db"
+    },
+    {
       "key": "POST /$procs/loadPriceList",
       "kind": "procedure",
       "allow": [

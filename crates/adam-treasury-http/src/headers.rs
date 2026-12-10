@@ -292,12 +292,13 @@ pub enum PersonFields {
 }
 
 /// Every procedure of the schema, and what the headers mode reads for it. A test holds it to the schema.
-pub const PERSON_FIELDS: [(&str, PersonFields); 16] = [
+pub const PERSON_FIELDS: [(&str, PersonFields); 17] = [
     ("getBalance", PersonFields::Owner),
     ("getAllowed", PersonFields::OwnerAndMember),
     ("listCredits", PersonFields::Owner),
     ("getStatement", PersonFields::Owner),
     ("getUsageSeries", PersonFields::Owner),
+    ("listMismatchedTopUps", PersonFields::None),
     ("startTopUp", PersonFields::Owner),
     ("recordUsage", PersonFields::Events),
     ("recordRawUsage", PersonFields::Events),

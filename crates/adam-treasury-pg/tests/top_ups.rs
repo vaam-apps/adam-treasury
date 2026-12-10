@@ -691,3 +691,169 @@ async fn simultaneous_resolutions_credit_once() {
             .unwrap();
     assert!(by.starts_with("op"));
 }
+
+/// The open mismatches as `ob_open_mismatches` lists them: `(payment id, owner, field, recorded)` per row, with the
+/// cursor of the last one.
+async fn open_mismatches(
+    pool: &sqlx::PgPool,
+    filters: &str,
+    after: Option<&str>,
+    limit: i32,
+) -> (Vec<(String, String, String, bool)>, Option<String>) {
+    let (micros, payment) = after.map_or((None, None), |cursor| {
+        let (micros, payment) = cursor.split_once(':').unwrap();
+        (
+            Some(micros.parse::<i64>().unwrap()),
+            Some(payment.to_owned()),
+        )
+    });
+    let rows: Vec<(String, String, String, bool, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT o_payment_id, o_owner, o_field, o_recorded, o_cursor \
+         FROM ob_open_mismatches({filters}, $1, $2, $3)"
+        )))
+        .bind(micros)
+        .bind(payment)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    let last = rows.last().map(|row| row.4.clone());
+    (
+        rows.into_iter().map(|r| (r.0, r.1, r.2, r.3)).collect(),
+        last,
+    )
+}
+
+/// Only an unresolved mismatch is listed, oldest first, with what the table recorded: a recorded one says so, one no
+/// top-up was recorded for does not. The filters narrow it, and a page bound holds.
+#[tokio::test]
+async fn the_open_mismatches_are_listed_oldest_first_and_only_the_open_ones() {
+    let Some(store) = support::fresh_store().await else {
+        return;
+    };
+    let _ledger = mismatched_rows(&store).await;
+    let pool = store.pool();
+    // A pending, a credited, a canceled and a resolved top-up are not open mismatches.
+    sqlx::query("SELECT ob_record_top_up('pend', 'kp', 'o1', 1::smallint, 1::smallint, 10)")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(resolve_sql(
+        "resolved_dismissed",
+        "r2",
+        "",
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
+
+    let row = |id: &str, field: &str, recorded: bool| {
+        (id.to_owned(), "o1".to_owned(), field.to_owned(), recorded)
+    };
+    let (all, _) = open_mismatches(pool, "NULL, NULL, NULL, NULL", None, 50).await;
+    assert_eq!(
+        all,
+        [row("r1", "amount", true), row("u1", "unrecorded", false)]
+    );
+    let (unrecorded, _) = open_mismatches(pool, "'unrecorded', NULL, NULL, NULL", None, 50).await;
+    assert_eq!(unrecorded, [row("u1", "unrecorded", false)]);
+    let (other_owner, _) = open_mismatches(pool, "NULL, 'o2', NULL, NULL", None, 50).await;
+    assert!(other_owner.is_empty());
+    let (none_of_kind, _) = open_mismatches(pool, "'label', NULL, NULL, NULL", None, 50).await;
+    assert!(none_of_kind.is_empty());
+
+    // The creation window: from included, to excluded.
+    let (r1_at,): (String,) =
+        sqlx::query_as("SELECT created_at::text FROM ob_top_up WHERE payment_id = 'r1'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let from = format!("'{}'::timestamptz, NULL", r1_at);
+    let (from_r1, _) = open_mismatches(pool, &format!("NULL, NULL, {from}"), None, 50).await;
+    assert_eq!(from_r1.len(), 2, "from is included");
+    let to = format!("NULL, '{}'::timestamptz", r1_at);
+    let (before_r1, _) = open_mismatches(pool, &format!("NULL, NULL, {to}"), None, 50).await;
+    assert!(before_r1.is_empty(), "to is excluded");
+}
+
+/// Keyset paging over rows that share a creation time, while a row is resolved and another arrives: no row is
+/// skipped or repeated, and a limit of nothing, nothing at all or too much is bounded.
+#[tokio::test]
+async fn open_mismatches_page_by_keyset_and_the_limit_is_bounded() {
+    let Some(store) = support::fresh_store().await else {
+        return;
+    };
+    let pool = store.pool();
+    sqlx::query(
+        "INSERT INTO ob_top_up (payment_id, idem_key, owner, currency, label, amount, created_at, state, \
+                                mismatch_field, last_read_at) \
+         SELECT 'z' || n, 'k' || n, 'o3', 1, 1, 5, timestamptz '2026-01-01 00:00:00+00', 'mismatched', 'owner', now() \
+         FROM generate_series(1, 5) n",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+
+    let (first, cursor) = open_mismatches(pool, "NULL, NULL, NULL, NULL", None, 2).await;
+    let ids = |rows: &[(String, String, String, bool)]| {
+        rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&first),
+        ["z1", "z2"],
+        "the same creation time: by payment id"
+    );
+    // A row resolved and a row recorded between two pages change nothing about the rest of the walk.
+    sqlx::query(sqlx::AssertSqlSafe(resolve_sql(
+        "resolved_dismissed",
+        "z3",
+        "",
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO ob_top_up (payment_id, idem_key, owner, currency, label, amount, state, mismatch_field) \
+         VALUES ('late', 'kl', 'o3', 1, 1, 5, 'mismatched', 'amount')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let (second, cursor) =
+        open_mismatches(pool, "NULL, NULL, NULL, NULL", cursor.as_deref(), 2).await;
+    assert_eq!(ids(&second), ["z4", "z5"]);
+    let (third, cursor) =
+        open_mismatches(pool, "NULL, NULL, NULL, NULL", cursor.as_deref(), 2).await;
+    assert_eq!(ids(&third), ["late"]);
+    let (end, _) = open_mismatches(pool, "NULL, NULL, NULL, NULL", cursor.as_deref(), 2).await;
+    assert!(end.is_empty());
+
+    // A limit under one is one row; none given is one row; no caller gets more than 500.
+    let (one, _) = open_mismatches(pool, "NULL, NULL, NULL, NULL", None, 0).await;
+    assert_eq!(one.len(), 1);
+    let (negative, _) = open_mismatches(pool, "NULL, NULL, NULL, NULL", None, -7).await;
+    assert_eq!(negative.len(), 1);
+    sqlx::query(
+        "INSERT INTO ob_top_up (payment_id, idem_key, owner, currency, label, amount, state, mismatch_field) \
+         SELECT 'bulk' || n, 'kb' || n, 'o4', 1, 1, 5, 'mismatched', 'owner' FROM generate_series(1, 600) n",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let (bounded, _) = open_mismatches(pool, "NULL, NULL, NULL, NULL", None, 100_000).await;
+    assert_eq!(bounded.len(), 500);
+    let missing: Option<i32> = None;
+    let unbound: Vec<(String,)> = sqlx::query_as(
+        "SELECT o_payment_id FROM ob_open_mismatches(NULL, NULL, NULL, NULL, NULL, NULL, $1)",
+    )
+    .bind(missing)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        unbound.len(),
+        1,
+        "a NULL limit is one row, never all of them"
+    );
+}

@@ -23,3 +23,4 @@ This page lists their titles and states. A code comment or a page that cites "AD
 | 0016 | An auth mode that trusts headers: no token, the network decides who calls, the person comes from two headers | Accepted |
 | 0017 | The ledger chooses the currency a caller leaves out, by one rule for the check and the charge | Accepted |
 | 0018 | In the headers mode the role `operator` is never a default: only a subject on `auth.operator_subjects` has it, and every other caller is a producer for its own owner | Proposed |
+| 0019 | An operator lists the open payment mismatches through the API: the procedure `listMismatchedTopUps`, read-only, operator only, keyset pages | Proposed |

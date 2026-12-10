@@ -204,6 +204,40 @@ async fn resolving_a_top_up_needs_the_subject_header() {
 }
 
 #[tokio::test]
+async fn listing_mismatched_top_ups_is_for_a_listed_operator_only() {
+    let app = app();
+    // In the headers mode every caller is a producer for its own owner, and only a listed subject is an operator
+    // (ADR 0018): neither an owner header nor an unlisted subject lists the mismatches.
+    for headers in [&[][..], &[OWNER][..], &[OWNER, SUBJECT][..], &[SUBJECT][..]] {
+        let refused =
+            headers_procedure(&app, "listMismatchedTopUps", None, headers, json!({})).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+    }
+    // A listed subject passes the role check and reaches the database, which is down here.
+    let named = headers_procedure(
+        &app,
+        "listMismatchedTopUps",
+        None,
+        &[OPERATOR_HEADER],
+        json!({}),
+    )
+    .await;
+    assert_eq!(
+        named.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        named.text
+    );
+    assert_eq!(
+        PERSON_FIELDS
+            .iter()
+            .find(|(n, _)| *n == "listMismatchedTopUps")
+            .map(|(_, f)| *f),
+        Some(PersonFields::None)
+    );
+}
+
+#[tokio::test]
 async fn the_token_mode_is_unchanged() {
     // The same calls with no token on the token mode's router are 401, as they always were.
     let app = support::app(DownLedger, None, unreachable_pool());
