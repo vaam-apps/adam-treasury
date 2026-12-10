@@ -1,0 +1,11 @@
+# expect: alertmanagerConfig.receivers.ticket.url: name the Secret and the key
+treasury:
+  database:
+    existingSecret: billing-db-app
+    key: uri
+alertmanagerConfig:
+  enabled: true
+  receivers:
+    page:
+      url: {name: example-page, key: url}
+      bearer: {name: example-page, key: token}

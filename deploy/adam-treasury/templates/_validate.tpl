@@ -476,3 +476,16 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- fail (printf "controllers.main.containers.main.image.tag: %q is not a fixed version; name a release (X.Y.Z) or a sha-<7> build, or set image.digest" $tag) -}}
   {{- end -}}
 {{- end -}}
+
+{{- /*
+One Alertmanager matcher, `label="value"`, as the operator's {name, value, matchType}. The operators are the four of
+Alertmanager's matcher syntax. Anything else fails the render.
+*/ -}}
+{{- define "treasury.amMatchers" -}}
+{{- range . }}
+{{- if not (regexMatch "^[A-Za-z_][A-Za-z0-9_]*(=~|!~|!=|=)\".*\"$" .) }}{{ fail (printf "alerts/alertmanager.example.yaml: the matcher %s is not label=\"value\" (operators =, !=, =~, !~)" .) }}{{ end }}
+- name: {{ regexReplaceAll "^([A-Za-z_][A-Za-z0-9_]*)(=~|!~|!=|=)\"(.*)\"$" . "${1}" | quote }}
+  value: {{ regexReplaceAll "^([A-Za-z_][A-Za-z0-9_]*)(=~|!~|!=|=)\"(.*)\"$" . "${3}" | quote }}
+  matchType: {{ regexReplaceAll "^([A-Za-z_][A-Za-z0-9_]*)(=~|!~|!=|=)\"(.*)\"$" . "${2}" | quote }}
+{{- end }}
+{{- end }}

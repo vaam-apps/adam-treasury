@@ -128,9 +128,11 @@ standard library only) **generates** both and writes the two copies identically.
 and `crates/adam-treasury-telemetry/tests/dashboards.rs` fails when they differ. Edit `tools/dashboards/`, never the
 JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unverified*).
 
-## Alert rules
+## Alert rules and routing
 
-`prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator. The cluster provides its CRDs. `prometheusRule.labels` go on the object for a Prometheus whose `ruleSelector` asks for some. Off by default. `alerts/` in this chart is a copy a chart can read. `tools/dashboards/generate.sh` **generates** it with the dashboards from `tools/dashboards/thresholds.toml`. A test and CI hold it equal. Your own thresholds: `python3 tools/dashboards/alerts.py --thresholds mine.toml --out DIR`. `tests/check.sh` checks the render (`tests/values/alerts.yaml`; kubeconform on the vendored `PrometheusRule` schema).
+`prometheusRule.enabled: true` renders [`deploy/alerts`](../alerts/README.md) as a `PrometheusRule` for the Prometheus Operator, whose CRDs the cluster provides. `prometheusRule.labels` go on the object. Off by default. `alerts/` is a copy a chart can read; CI holds it equal. `tests/check.sh` checks the render (`tests/values/alerts.yaml`, kubeconform on the vendored schema).
+
+`alertmanagerConfig.enabled: true` renders the [routing](../alerts/README.md#with-the-prometheus-operator) as an `AlertmanagerConfig`. Off by default. Each receiver names Secret keys in `alertmanagerConfig.receivers`. The chart holds no value. `tests/check.sh` holds `alerts/alertmanager.example.yaml` equal to the example and checks the render.
 
 **Refused** (the render fails, naming the value):
 
@@ -167,6 +169,6 @@ sh deploy/adam-treasury/tests/check.sh    # helm (v4) and kubeconform on PATH; t
 | `tests/check.sh` | The versions of `Cargo.toml` and `Chart.yaml` agree; the common library's archive has the pinned sha256; `helm lint --strict` and `helm template` of each accepted values file, then `render-check.sh` and kubeconform (strict, Kubernetes 1.35.0). The defaults have no `auth` (every `/v1` call refused) and a known file (listen address, database file, one currency, one label, default checks and retention). Each render runs `--config` on the mounted file, with the ConfigMap's checksum on the pod and no variable of the service; the price book is mounted only when asked. With `TREASURY_BIN`, a built `adam-treasury serve` accepts each file. Each refused file fails with its message. CI's `chart` job runs it |
 | `tests/render-check.sh` | On a render: no Secret, no credential in a URL, no `TREASURY_` variable, `serve --config`, the database URL a file from a Secret volume, every image a fixed version or a digest, `--require-digest` for a digest on every image |
 | `tests/values/` | `accounts.yaml` (numbered currencies and labels, a lot order and a role map), `price-book.yaml` (a price book ConfigMap), `vpay.yaml` (the payment provider's keys and a Secret mounted for it), `full.yaml` (everything on, the token verifier and a configuration file that is not the defaults included), `edge-with-digest.yaml`, `otel.yaml` (OpenTelemetry and the dashboards' ConfigMap on), `alerts.yaml` (the PrometheusRule on), and `refused-*.yaml`, each with the message it must be refused with on its `# expect:` line |
-| `tests/schemas/` | The ServiceMonitor and PrometheusRule JSON schemas, vendored from datreeio/CRDs-catalog at `b50f3fb` (ADR 0005, *Agent notes*) |
+| `tests/schemas/` | The ServiceMonitor, PrometheusRule and AlertmanagerConfig JSON schemas, vendored from datreeio/CRDs-catalog at `b50f3fb` (ADR 0005, *Agent notes*) |
 
 `Chart.yaml`'s `version` and `appVersion` are written by release-please. Never edit them by hand.

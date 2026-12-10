@@ -4,7 +4,7 @@
 #   sh deploy/adam-treasury/tests/check.sh
 #
 # Needs helm (v4; CI pins the version) and kubeconform on PATH, and the network once: the common library is pulled
-# from ghcr.io, and kubeconform reads the Kubernetes schemas from GitHub. The ServiceMonitor and PrometheusRule schemas are vendored.
+# from ghcr.io, and kubeconform reads the Kubernetes schemas from GitHub. The ServiceMonitor, PrometheusRule and AlertmanagerConfig schemas are vendored.
 #
 #   1. the versions agree: Cargo.toml's workspace version, Chart.yaml's version and appVersion;
 #   2. the common library is the archive Chart.yaml pins, by sha256;
@@ -75,6 +75,7 @@ otel|$here/values/otel.yaml|
 vpay-token|$here/values/vpay-token.yaml|
 payments|$here/values/payments.yaml|
 alerts|$here/values/alerts.yaml|
+alertmanager-config|$here/values/alertmanager-config.yaml|
 auth-internal|$here/values/auth-internal.yaml|
 auth-headers|$here/values/auth-headers.yaml|
 pooler|$here/values/pooler.yaml|
@@ -114,6 +115,41 @@ pr=$(awk '/^kind: PrometheusRule/{f=1} f&&/^spec:/{exit} f' "$work/alerts.yaml")
 [ "$(printf '%s\n' "$pr" | grep -c '^    app.kubernetes.io/instance:')" = 1 ] || die "the PrometheusRule repeats a label key"
 printf '%s\n' "$pr" | grep -q '^    app.kubernetes.io/instance: overlaps-a-fixed-label$' || die "prometheusRule.labels does not win over a fixed label"
 printf 'a PrometheusRule with the %s shipped alerts, only when asked\n' "$got"
+
+step "the alert routing"
+# An AlertmanagerConfig renders only when asked, and from the routing example: the chart's copy equals the file in
+# deploy/alerts, and every receiver, route matcher and inhibit matcher of that file is in the render.
+if grep -q '^kind: AlertmanagerConfig' "$work/defaults.yaml"; then
+    die "the defaults render an AlertmanagerConfig; alertmanagerConfig.enabled is off by default"
+fi
+cmp -s "$chart/alerts/alertmanager.example.yaml" "$root/deploy/alerts/alertmanager.example.yaml" \
+    || die "alerts/alertmanager.example.yaml is not a copy of deploy/alerts/alertmanager.example.yaml"
+# Only the AlertmanagerConfig document: the ConfigMap beside it names files of its own.
+awk '/^---/{f=0} /^# Source: .*\/alertmanagerconfig\.yaml$/{f=1} f' "$work/alertmanager-config.yaml" > "$work/amc-only.yaml"
+amc=$work/amc-only.yaml
+grep -q '^kind: AlertmanagerConfig' "$amc" || die "alertmanager-config.yaml renders no AlertmanagerConfig"
+grep -q '^apiVersion: monitoring.coreos.com/v1alpha1$' "$amc" || die "the AlertmanagerConfig is not monitoring.coreos.com/v1alpha1"
+grep -q '^    alertmanagerConfig: treasury$' "$amc" || die "the AlertmanagerConfig lacks alertmanagerConfig.labels"
+example=$chart/alerts/alertmanager.example.yaml
+for name in $(sed -n 's/^  - name: \(.*\)$/\1/p' "$example"); do
+    grep -q "^    - name: $name\$" "$amc" || die "the example's receiver $name is not in the AlertmanagerConfig"
+done
+sed -n "s/^ *- matchers: \['\([a-z_]*\)=\"\(.*\)\"'\]\$/\1 \2/p; s/^ *source_matchers: \['\([a-z_]*\)=\"\(.*\)\"'\]\$/\1 \2/p; s/^ *target_matchers: \['\([a-z_]*\)=\"\(.*\)\"'\]\$/\1 \2/p" "$example" \
+    | while read -r label value; do
+        grep -q "name: \"$label\"" "$amc" && grep -q "value: \"$value\"" "$amc" \
+            || die "the example's matcher $label=\"$value\" is not in the AlertmanagerConfig"
+    done
+# The example sets four of the route's own keys and its receivers; the render carries each as given.
+for key in group_wait:groupWait group_interval:groupInterval repeat_interval:repeatInterval; do
+    want=$(sed -n "s/^  ${key%%:*}: \(.*\)\$/\1/p" "$example")
+    grep -q "^    ${key##*:}: $want\$" "$amc" || die "the example's ${key%%:*} $want is not in the AlertmanagerConfig"
+done
+# Nothing is inline: a target and a token are references to a Secret, and no file path of the example is left.
+grep -q 'urlSecret:' "$amc" || die "the AlertmanagerConfig has no urlSecret"
+if grep -Eq '^ *-? *url:|url_file|credentials_file|/etc/alertmanager|https?://' "$amc"; then
+    die "the AlertmanagerConfig holds a URL or a file path; targets and tokens must be Secret references"
+fi
+printf 'an AlertmanagerConfig from the routing example, only when asked, with Secret references and no value\n'
 
 step "the defaults keep every /v1 call refused"
 # Without `treasury.auth` the file has no `auth` section, which the binary reads as no issuer: RefuseAll.
