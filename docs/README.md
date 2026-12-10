@@ -22,6 +22,7 @@ to it. The README at the root is the front door for people. Each crate has its o
 | Try a release in a k3d cluster | [tools/k3d/README.md](../tools/k3d/README.md) |
 | Size the disk and the drain for N events a day | [size-a-deployment.md](size-a-deployment.md) |
 | See what limits throughput | [what-limits-throughput.md](what-limits-throughput.md) |
+| See why one owner's drain was costly | [drain-buffers-with-one-owner.md](drain-buffers-with-one-owner.md) |
 | Read the benchmark's numbers and machine | [benchmark-results.md](benchmark-results.md) |
 | Run the usage benchmark | [tools/bench/README.md](../tools/bench/README.md) |
 | Read the rules every change is checked against | [rules.md](rules.md) |

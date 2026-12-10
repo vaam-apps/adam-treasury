@@ -57,7 +57,8 @@ The drain holds an owner's balance row while it decides that owner's events. Two
 one owner at the same moment. One waits for the other.
 
 The study did not isolate this cost. It ran one service on one owner, and that run decided 26% fewer events than the
-runs with 100 owners. Several services on one owner were measured on 2026-12-10, as the next section shows.
+runs with 100 owners. Several services on one owner were measured on 2026-12-10, as the next section shows. The lot row,
+updated 500 times a pass, was part of it: see [drain buffers](drain-buffers-with-one-owner.md).
 
 ## One owner, several services
 
@@ -189,5 +190,6 @@ partitioned and are kept for good.
 ## Related
 
 - [Size a deployment](size-a-deployment.md)
+- [Drain buffers with one owner](drain-buffers-with-one-owner.md): why one owner's passes were costly, and the fix
 - [Configuration](configuration.md), for the pool and the retention margin
 - [The ledger](ledger.md)

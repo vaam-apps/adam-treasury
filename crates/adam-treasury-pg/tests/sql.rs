@@ -55,7 +55,7 @@ async fn migrations_apply_once_and_every_function_answers() {
     migrator().run(&pool).await.expect("a second run");
     assert_eq!(
         scalar(&pool, "SELECT count(*) FROM _sqlx_migrations").await,
-        19
+        20
     );
     // The flag of owners past their debt limit is a view, read as a plain query (ADR 0001, amended, E3).
     assert_eq!(
@@ -654,6 +654,64 @@ async fn the_reads_over_a_whole_table_have_an_index_to_answer_from() {
         let plan = plan.join("\n");
         assert!(plan.contains(index), "{query}\n{plan}");
     }
+}
+
+/// TRE-15: a draw changes the lot's `remaining`, so no index may read that column, or no update of a lot can be
+/// heap-only. A pass of 500 events on one owner then touched about 620 buffers per event. The results stay what they were.
+#[tokio::test]
+async fn a_drain_updates_the_lot_in_the_heap_only() {
+    let Some((ledger, pool)) = ledger_and_pool().await else {
+        return;
+    };
+    open(&ledger, "a1", "o1", eur(), "main").await;
+    pay(&ledger, "p1", "a1", 1_000_000).await;
+    let t = now(&ledger).await;
+    let events: Vec<_> = (0..200)
+        .map(|i| event(&format!("e{i}"), "o1", "m1", 100, t))
+        .collect();
+    take(&ledger, &events).await;
+    let report = drain_all(&ledger, 500).await;
+    assert_eq!(report.applied(), 200);
+    // The same results as before the migration: the lot holds what is left, and the projection matches the entries.
+    assert_eq!(
+        scalar(&pool, "SELECT sum(remaining)::bigint FROM ob_lot").await,
+        1_000_000 - 200 * 100
+    );
+    assert_eq!(scalar(&pool, "SELECT count(*) FROM ob_lot_drift").await, 0);
+    // No index of `ob_lot` reads `remaining`: not as a column, and not in a predicate.
+    assert_eq!(
+        scalar(
+            &pool,
+            "SELECT count(*) FROM pg_indexes WHERE tablename = 'ob_lot' AND indexdef ~ 'remaining'"
+        )
+        .await,
+        0
+    );
+    // Fifty draws in one transaction, as a pass does: the transaction's own counters say how many were heap-only. A page
+    // that fills moves a row version to another page, so not every update is. Before the change none was.
+    let mut tx = pool.begin().await.unwrap();
+    for _ in 0..50 {
+        sqlx::query("UPDATE ob_lot SET remaining = remaining - 1")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    let updates: i64 =
+        sqlx::query_scalar("SELECT pg_stat_get_xact_tuples_updated('ob_lot'::regclass)")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    let heap_only: i64 =
+        sqlx::query_scalar("SELECT pg_stat_get_xact_tuples_hot_updated('ob_lot'::regclass)")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(updates, 50);
+    assert!(
+        heap_only >= 45,
+        "{heap_only} of {updates} updates were heap-only"
+    );
 }
 
 /// A closed pool is `unavailable`.
