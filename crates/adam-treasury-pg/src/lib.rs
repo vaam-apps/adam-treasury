@@ -29,7 +29,7 @@ pub use ledger::{
 };
 
 /// The migrations, in order: hand-written SQL, embedded in the binary.
-const MIGRATIONS: [(i64, &str, &str); 16] = [
+const MIGRATIONS: [(i64, &str, &str); 18] = [
     (
         20_261_127_000_001,
         "configuration and accounts",
@@ -109,6 +109,16 @@ const MIGRATIONS: [(i64, &str, &str); 16] = [
         20_261_202_000_001,
         "spend currency",
         include_str!("../migrations/20261202000001_spend_currency.sql"),
+    ),
+    (
+        20_261_203_000_001,
+        "allowed single sum",
+        include_str!("../migrations/20261203000001_allowed_single_sum.sql"),
+    ),
+    (
+        20_261_210_000_001,
+        "allowed checks every comparison",
+        include_str!("../migrations/20261210000001_allowed_checks_every_comparison.sql"),
     ),
 ];
 
@@ -484,6 +494,34 @@ fn is_transient_sqlstate(code: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every file in `migrations/` is in [`MIGRATIONS`], in version order. A file left out never runs: no
+    /// service and no database test would see it.
+    #[test]
+    fn every_migration_file_is_listed() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
+        let mut files: Vec<i64> = std::fs::read_dir(dir)
+            .expect("the migrations folder")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .into_string()
+                    .expect("UTF-8")
+            })
+            .filter(|name| name.ends_with(".sql"))
+            .map(|name| {
+                name.split('_')
+                    .next()
+                    .and_then(|version| version.parse().ok())
+                    .unwrap_or_else(|| panic!("{name} starts with its version"))
+            })
+            .collect();
+        files.sort_unstable();
+        let listed: Vec<i64> = MIGRATIONS.iter().map(|(version, _, _)| *version).collect();
+        assert!(listed.is_sorted(), "MIGRATIONS is in version order");
+        assert_eq!(listed, files, "every file in migrations/ is in MIGRATIONS");
+    }
 
     #[test]
     fn an_unreachable_database_is_unavailable() {
