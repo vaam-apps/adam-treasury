@@ -149,9 +149,9 @@ Their order of weight is the order below.
    `ob_event_outcome_day`. It fetched all 60 000 heap rows to test the member there, with 1 519 buffer hits and
    120 to 200 ms. After `ANALYZE` the plan changed to a sequential scan, and the p95 under the drain fell by a factor of 5.
 2. **The sum ran four times.** The plan of the service's query holds four index scans of the month, each 45 to 80 ms
-   under load. Migration `20261203000001` (#103) was meant to make it one. The file is in the folder, but
-   `MIGRATIONS` in `crates/adam-treasury-pg/src/lib.rs` does not list it, so a service built from this commit never
-   runs it. The database tests use the same list, so they ran the older function. Applied by hand, the migration cut the p95 after the
+   under load. Migration `20261203000001` (#103) was meant to make it one. It was missing from `MIGRATIONS` in
+   `crates/adam-treasury-pg/src/lib.rs`, so no service and no database test ran it before the release after 0.15.0.
+   A test now fails if a file in `migrations/` is not listed. Applied by hand, the migration cut the p95 after the
    drain from about 190 ms to 56 ms. This is the largest fix that is in the repository already.
 3. **Heap fetches and the visibility map.** After the drain and before any vacuum, the visibility map held 642 of
    2 000 pages. Forcing `ob_event_outcome_member` (by hiding the day index in a scratch database) gave an index-only scan

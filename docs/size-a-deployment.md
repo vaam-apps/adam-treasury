@@ -75,7 +75,7 @@ measurement:
 - **Statistics on a new database.** Until autovacuum has analysed `ob_event_outcome`, the planner picks a poor plan.
   For a member with 20 000 to 60 000 events, p95 was 400 to 530 ms against 90 ms after an `ANALYZE`. In one run autovacuum
   took 80 s to do this. On a new database you can run `ANALYZE ob_event_outcome` before you send load.
-- **The sum ran four times per call.** Migration `20261203000001` fixes it, but the service does not run it yet. See
+- **The sum ran four times per call.** Migration `20261203000001` fixes it. The service runs it from the release after 0.15.0. See
   [what limits throughput](what-limits-throughput.md#what-explains-the-gap).
 
 With statistics and one sum, a member of 60 000 events in the month had p95 29 ms under the drain. If one member can
