@@ -29,7 +29,7 @@ pub use ledger::{
 };
 
 /// The migrations, in order: hand-written SQL, embedded in the binary.
-const MIGRATIONS: [(i64, &str, &str); 19] = [
+const MIGRATIONS: [(i64, &str, &str); 20] = [
     (
         20_261_127_000_001,
         "configuration and accounts",
@@ -124,6 +124,11 @@ const MIGRATIONS: [(i64, &str, &str); 19] = [
         20_261_210_000_002,
         "open mismatches",
         include_str!("../migrations/20261210000002_open_mismatches.sql"),
+    ),
+    (
+        20_261_210_000_003,
+        "lot hot updates",
+        include_str!("../migrations/20261210000003_lot_hot_updates.sql"),
     ),
 ];
 
