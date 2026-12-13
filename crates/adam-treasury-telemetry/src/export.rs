@@ -80,6 +80,9 @@ impl adam_treasury_core::Classify for StartError {
 
 fn client(settings: &Settings) -> Result<reqwest::blocking::Client, StartError> {
     // reqwest is built with no crypto provider of its own: rustls uses the process default, ring.
+    // rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange. ring is the one provider this
+    // workspace allows (no aws-lc-rs, see Cargo.toml), and rustls has no other public way to build it.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut builder = reqwest::blocking::Client::builder()
         .redirect(reqwest::redirect::Policy::none())

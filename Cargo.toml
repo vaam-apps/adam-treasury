@@ -77,7 +77,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 # The YAML price list (ADR 0004): pure Rust, no panic on input, a budget on what a document may cost, duplicate keys
 # refused, and `Spanned` values that carry their line and column. Deserializing only.
-serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 serde_json = "1.0.154"
 sha2 = "0.11.2"
 subtle = "2.6.1"
