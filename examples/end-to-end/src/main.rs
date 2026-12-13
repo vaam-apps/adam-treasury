@@ -267,6 +267,9 @@ async fn healthz() -> &'static str {
 #[tokio::main]
 async fn main() -> Result<()> {
     // reqwest is built without a crypto provider of its own; rustls uses ring.
+    // rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange. ring is the one provider this
+    // workspace allows (no aws-lc-rs, see Cargo.toml), and rustls has no other public way to build it.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args = Args::parse();
     let bind = |port: u16| format!("{}:{port}", args.bind);
