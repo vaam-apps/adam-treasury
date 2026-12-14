@@ -60,4 +60,4 @@ Before this change, every request in the headers mode was an operator. Now none 
 ## Related
 
 - [The configuration keys](configuration.md) · [The API contract](api/README.md)
-- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0003, ADR 0016 and ADR 0018 (proposed).
+- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0003, ADR 0016 and ADR 0018 (accepted 2026-12-12).

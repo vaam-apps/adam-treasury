@@ -33,7 +33,7 @@ resolved a top-up. [The runbook](../resolve-a-payment-mismatch.md) shows its use
 **Two ways to authenticate.** By default every call carries a bearer token. In the headers mode
 ([ADR 0016](../architecture/09-architecture-decisions.md)) no token is read. The owner and the subject come from two
 request headers. `ops.json` lists the token mode's rules. The headers mode applies them to the roles it gives: every caller is a producer.
-Only a subject in `auth.operator_subjects` is an operator ([ADR 0018](../architecture/09-architecture-decisions.md), proposed).
+Only a subject in `auth.operator_subjects` is an operator ([ADR 0018](../architecture/09-architecture-decisions.md), accepted 2026-12-12).
 
 Typed clients come from the same schema. **Rust:** [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md),
 which generates its client from a copy of the schema with `include_client_schema!`. A release publishes it to crates.io

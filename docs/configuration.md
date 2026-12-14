@@ -107,10 +107,14 @@ auth:
   operator_subjects: [ops-alice]
 ```
 
-`auth.operator_subjects` (ADR 0018, proposed) lists the subjects that get the role `operator`. Every other caller is a
+`auth.operator_subjects` (ADR 0018, accepted 2026-12-12) lists the subjects that get the role `operator`. Every other caller is a
 producer for the owner its owner header names. The default is an empty list, so no caller is an operator and every
 operator procedure answers `403`. An entry is 1 to 255 visible ASCII characters, and the key is for the headers mode
 only. [Authentication](auth.md) says how to move to it.
+
+A number in the file is a number, not text. The service refuses a number written as a quoted string, for example
+`maxConnections: "20"`: it names the line and column and starts nothing. Write `20`. This follows the YAML parser,
+serde-saphyr 3, which does not turn a quoted string into a number.
 
 The headers mode takes no issuer key, and the token mode no header key. The service refuses a file that mixes them. It
 also refuses a name that is not a lower-case header name, one the service reads (`authorization`, `idempotency-key`, …),

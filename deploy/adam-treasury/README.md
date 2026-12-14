@@ -76,7 +76,7 @@ see [values.yaml](values.yaml)), plus:
 | `treasury.auth.mode` | empty (`token`) | `token`: a bearer token of `issuer`. `headers`: no token is verified, and the person comes from the two headers below (ADR 0016). Takes no issuer key |
 | `treasury.auth.ownerHeader` | empty (`x-account-id`) | In the headers mode, the header that names the owner |
 | `treasury.auth.subjectHeader` | empty (`x-edge-sub`) | In the headers mode, the header that names the subject: the member, and who resolves a top-up |
-| `treasury.auth.operatorSubjects` | empty (no operator) | The headers mode's operators (ADR 0018, proposed): subjects with the role `operator`. Empty: none |
+| `treasury.auth.operatorSubjects` | empty (no operator) | The headers mode's operators (ADR 0018, accepted 2026-12-12): subjects with the role `operator`. Empty: none |
 | `treasury.auth.issuer` | empty | The token issuer, exactly as `iss` names it (`https`, or `http` to a loopback address). Empty: every `/v1` call is a `401` |
 | `treasury.auth.audience` | empty | The audience a token's `aud` must hold. Set with `issuer`, or neither |
 | `treasury.auth.issuerInternal` | empty | Where the issuer is reached inside the cluster (`http://another-idp.<namespace>.svc:8080`): discovery and the keys are read there, never from the public `issuer`, which `iss` must still equal. `https`, or `http` to a loopback or cluster-local host. Not with `jwksUrl` |
