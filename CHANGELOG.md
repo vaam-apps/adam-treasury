@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.18.0](https://github.com/vaam-apps/adam-treasury/compare/v0.17.0...v0.18.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* adam-treasury-jwt drops the `provider` module and `SetupError::Provider`.
+
+### Features
+
+* TLS and JWT signatures on aws-lc-rs with hybrid X25519MLKEM768 ([#123](https://github.com/vaam-apps/adam-treasury/issues/123)) ([c81ef3f](https://github.com/vaam-apps/adam-treasury/commit/c81ef3f7e4466fc233a64a6a6af0411c15ac91b6))
+
+
+### Build System
+
+* **deps:** Bump anstream from 1.0.0 to 1.0.1 ([#114](https://github.com/vaam-apps/adam-treasury/issues/114)) ([458d6b4](https://github.com/vaam-apps/adam-treasury/commit/458d6b4a7406f4b1a06b01fd96297c745102739c))
+* **deps:** Bump anstyle from 1.0.14 to 1.0.15 ([#120](https://github.com/vaam-apps/adam-treasury/issues/120)) ([6a2804e](https://github.com/vaam-apps/adam-treasury/commit/6a2804e5df0e928136e35300f95b23dee6cdf013))
+* **deps:** Bump cratestack-client from 0.21.2 to 0.23.1 ([#118](https://github.com/vaam-apps/adam-treasury/issues/118)) ([42ab5ff](https://github.com/vaam-apps/adam-treasury/commit/42ab5ff37d36de78e9f451384e705570f291a782))
+* **deps:** bump rustls to 0.23.48 and serde-saphyr to 3.0.0 ([#122](https://github.com/vaam-apps/adam-treasury/issues/122)) ([ca60d73](https://github.com/vaam-apps/adam-treasury/commit/ca60d738fd1797a713b4c97d6f80aa7fe45096f9))
+
+
+### Continuous Integration
+
+* **deps:** Bump dtolnay/rust-toolchain ([#115](https://github.com/vaam-apps/adam-treasury/issues/115)) ([3a4606d](https://github.com/vaam-apps/adam-treasury/commit/3a4606dbbab626cf556719d006ba73512585d865))
+* **deps:** Bump EmbarkStudios/cargo-deny-action from 2.1.4 to 2.1.5 ([#117](https://github.com/vaam-apps/adam-treasury/issues/117)) ([d7c161d](https://github.com/vaam-apps/adam-treasury/commit/d7c161d46e8905a605d2e8885879370e31ba0f38))
+
 ## [0.17.0](https://github.com/vaam-apps/adam-treasury/compare/v0.16.0...v0.17.0) (2026-12-10)
 
 
