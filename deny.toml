@@ -41,7 +41,11 @@ allow-wildcard-paths = true
 # One TLS and crypto provider, aws-lc-rs (ADR draft, 2026-12-13): `ring` has no hybrid X25519MLKEM768 group, so it would
 # open a path without post-quantum key exchange. Neither OpenSSL nor native-tls may come in by a side door.
 deny = [
-    { crate = "ring", reason = "TLS and signatures run on aws-lc-rs only" },
+    # `wrappers`: the one way ring still comes in is the `ring` feature of rustls, which CrateStack 0.21.2 and 0.23.1
+    # switch on in `cratestack-client-rust` and, for sqlx, in `cratestack-sqlx` (upstream cratestack#334). So only
+    # rustls and rustls-webpki may depend on it: any other crate that names ring directly fails. Remove `wrappers` when
+    # CrateStack lets the workspace choose aws-lc-rs.
+    { crate = "ring", wrappers = ["rustls", "rustls-webpki"], reason = "TLS and signatures run on aws-lc-rs only" },
     { crate = "openssl", reason = "TLS is rustls" },
     { crate = "openssl-sys", reason = "TLS is rustls" },
     { crate = "native-tls", reason = "TLS is rustls" },

@@ -9,7 +9,7 @@ use adam_treasury_http::auth::{TokenRefusal, TokenVerifier};
 use adam_treasury_jwt::test_issuer::{
     AUDIENCE, KID_ES256, KID_RS256, Signer, TestIssuer, now_secs, rfc7515_a2, rfc8037_a4,
 };
-use adam_treasury_jwt::{JwtConfig, JwtRefusal, JwtVerifier, RoleMap, SetupError, provider};
+use adam_treasury_jwt::{JwtConfig, JwtRefusal, JwtVerifier, RoleMap, SetupError};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jsonwebtoken::{Algorithm, DecodingKey};
@@ -74,11 +74,11 @@ async fn a_refused_algorithm_is_refused_whatever_it_is_signed_with() {
         encode(&json!({"alg": "HS256", "kid": KID_RS256})),
         encode(&claims)
     );
-    let key = ring::hmac::Key::new(
-        ring::hmac::HMAC_SHA256,
+    let key = aws_lc_rs::hmac::Key::new(
+        aws_lc_rs::hmac::HMAC_SHA256,
         &URL_SAFE_NO_PAD.decode(rfc7515_a2::N).unwrap(),
     );
-    let tag = ring::hmac::sign(&key, input.as_bytes());
+    let tag = aws_lc_rs::hmac::sign(&key, input.as_bytes());
     let hs256 = format!("{input}.{}", URL_SAFE_NO_PAD.encode(tag.as_ref()));
     assert_eq!(verifier.check(&hs256).await, Err(JwtRefusal::Algorithm));
 
@@ -431,8 +431,7 @@ fn the_internal_address_follows_the_scheme_rules_and_excludes_a_jwks_url() {
 }
 
 #[test]
-fn the_provider_verifies_the_rfc_examples_and_refuses_hmac() {
-    assert!(provider::install());
+fn the_backend_verifies_the_rfc_examples() {
     let verify = |jws: &str, key: &DecodingKey, alg| {
         let (message, signature) = jws.rsplit_once('.').unwrap();
         jsonwebtoken::crypto::verify(signature, message.as_bytes(), key, alg)
@@ -447,9 +446,4 @@ fn the_provider_verifies_the_rfc_examples_and_refuses_hmac() {
     flipped[at] = if flipped[at] == 'A' { 'B' } else { 'A' };
     let flipped: String = flipped.into_iter().collect();
     assert!(!verify(&flipped, &ed, Algorithm::EdDSA).unwrap());
-    // The right key with another algorithm, and HMAC with anything, are refused before any signature is checked.
-    assert!(verify(rfc7515_a2::JWS, &rsa, Algorithm::RS512).is_err());
-    assert!(verify(rfc7515_a2::JWS, &rsa, Algorithm::ES256).is_err());
-    let secret = DecodingKey::from_secret(b"secret").expect("a non-empty HMAC secret");
-    assert!(verify(rfc7515_a2::JWS, &secret, Algorithm::HS256).is_err());
 }

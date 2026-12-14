@@ -156,8 +156,9 @@ the trace of the span they happened in. The price book file's loads log the same
 *Verified 2026-11-27 (crates.io and each crate's `Cargo.toml`).* `opentelemetry` 0.33.1, `opentelemetry_sdk` 0.33.1,
 `opentelemetry-otlp` 0.33.1 (features `http-json` and `reqwest-blocking-client`: message types and a blocking client, no
 `tonic`) and `tracing-opentelemetry` 0.34.0, which move together. The HTTP client is the workspace's `reqwest` 0.13 on
-rustls with ring. This crate supplies it and does not use the SDK's own client builder. So the static binary stays free
-of OpenSSL, `aws-lc-rs`, `tonic` and any new `-sys` crate. `cargo tree` on both musl targets, before and after, shows
+rustls with aws-lc-rs, the workspace's one TLS provider (hybrid X25519MLKEM768 first). This crate supplies it and does
+not use the SDK's own client builder. So the static binary stays free of OpenSSL, `tonic` and any new `-sys`
+crate beyond `aws-lc-sys`. `cargo tree` on both musl targets, before and after, shows
 the new packages ([ADR 0007](../../docs/architecture/09-architecture-decisions.md), after ADR 0006). They are the four
 crates, `opentelemetry-http`, `opentelemetry-proto`, `prost`, `rand` 0.9 and its parts, `getrandom` 0.3,
 `futures-executor`, `const-hex`, `itertools`, `zerocopy` and `ppv-lite86`. `adam-treasury-metrics` depends on none of

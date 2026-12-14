@@ -207,11 +207,10 @@ fn report(
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // reqwest is built without a crypto provider of its own; rustls uses ring.
-    // rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange. ring is the one provider this
-    // workspace allows (no aws-lc-rs, see Cargo.toml), and rustls has no other public way to build it.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // reqwest is built without a crypto provider of its own: rustls uses the process default, aws-lc-rs, whose
+    // default key-exchange groups put the hybrid X25519MLKEM768 first. Installing it again, or after another crate did,
+    // changes nothing.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let cli = Cli::parse();
     if cli.owners == 0 {
         bail!("--owners must be at least 1");

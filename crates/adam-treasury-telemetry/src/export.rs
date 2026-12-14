@@ -1,5 +1,5 @@
 //! Starts the OpenTelemetry SDK: a tracer provider, a meter provider and a logger provider, each exporting over
-//! OTLP/HTTP with JSON bodies through one caller-supplied `reqwest` client (rustls on ring; the CA bundle of
+//! OTLP/HTTP with JSON bodies through one caller-supplied `reqwest` client (rustls on aws-lc-rs; the CA bundle of
 //! `OTEL_EXPORTER_OTLP_CERTIFICATE` is then the only trust), and installs the `tracing` subscriber that feeds them.
 //!
 //! Recording never blocks: spans and logs wait in a bounded queue (a full one drops and counts, [`crate::filter`]),
@@ -79,11 +79,10 @@ impl adam_treasury_core::Classify for StartError {
 }
 
 fn client(settings: &Settings) -> Result<reqwest::blocking::Client, StartError> {
-    // reqwest is built with no crypto provider of its own: rustls uses the process default, ring.
-    // rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange. ring is the one provider this
-    // workspace allows (no aws-lc-rs, see Cargo.toml), and rustls has no other public way to build it.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // reqwest is built without a crypto provider of its own: rustls uses the process default, aws-lc-rs, whose
+    // default key-exchange groups put the hybrid X25519MLKEM768 first. Installing it again, or after another crate did,
+    // changes nothing.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let mut builder = reqwest::blocking::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(settings.timeout);

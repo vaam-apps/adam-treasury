@@ -5,7 +5,7 @@
 //!
 //! - it is a compact JWS whose header names `RS256`, `ES256` or `EdDSA` (never `none`, never an `HS*` algorithm),
 //!   carries a `kid`, and carries no `crit`;
-//! - the `kid` is a signature key of the issuer's JWKS, of the header's algorithm, and the signature verifies (ring);
+//! - the `kid` is a signature key of the issuer's JWKS, of the header's algorithm, and the signature verifies (aws-lc-rs);
 //! - `iss` is exactly the configured issuer and `aud` holds exactly the configured audience;
 //! - `exp` is there and has not passed, and `nbf`, when there, has (60 seconds of leeway, both ways);
 //! - `sub` is there and is an owner id (1 to 255 bytes of printable ASCII).
@@ -26,13 +26,12 @@
 //! (`iss` exact). The discovery document read there must name the public issuer, and its `jwks_uri` must have the
 //! public issuer's origin, which is replaced by the internal one (path and query kept); otherwise no keys are read.
 //!
-//! The signature is ring's, through a jsonwebtoken crypto provider of this crate's ([`provider`]); jsonwebtoken
-//! checks the claims. With the feature `test-issuer`, [`test_issuer`] is an issuer on a loopback port for tests.
+//! The signature is aws-lc-rs's, through jsonwebtoken's own `aws_lc_rs` backend; only [`ALGORITHMS`] are ever tried.
+//! jsonwebtoken checks the claims. With the feature `test-issuer`, [`test_issuer`] is an issuer on a loopback port for tests.
 //!
 //! [ADR 0003]: https://github.com/vaam-apps/adam-treasury/blob/main/docs/architecture/09-architecture-decisions.md
 
 pub mod jwks;
-pub mod provider;
 #[cfg(feature = "test-issuer")]
 pub mod test_issuer;
 
@@ -44,13 +43,17 @@ use adam_treasury_core::{Classify, ErrorClass, OwnerId};
 use adam_treasury_http::auth::{Principal, TokenRefusal, TokenVerifier};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use jsonwebtoken::Validation;
 use jsonwebtoken::errors::ErrorKind;
+use jsonwebtoken::{Algorithm, Validation};
 use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 use url::Url;
 
 use crate::jwks::Key;
+
+/// The algorithms a token may be signed with. Nothing else is ever verified: `HS*` and `none` are refused before any
+/// key is read, and so is any other algorithm, whatever the JWKS holds.
+pub const ALGORITHMS: [Algorithm; 3] = [Algorithm::RS256, Algorithm::ES256, Algorithm::EdDSA];
 
 /// The longest token looked at; a longer one is refused unread.
 pub const MAX_TOKEN_BYTES: usize = 16 * 1024;
@@ -200,9 +203,6 @@ pub enum SetupError {
     /// The role map has an entry that is not `value=operator` or `value=producer`.
     #[error("the role map is not a list of value=operator or value=producer")]
     RoleMap,
-    /// Another jsonwebtoken crypto provider was installed in this process.
-    #[error("another jsonwebtoken crypto provider is installed")]
-    Provider,
     /// The HTTP client could not be built.
     #[error("the HTTP client could not be built")]
     Client,
@@ -211,7 +211,7 @@ pub enum SetupError {
 impl Classify for SetupError {
     fn class(&self) -> ErrorClass {
         match self {
-            Self::Provider | Self::Client => ErrorClass::Internal,
+            Self::Client => ErrorClass::Internal,
             _ => ErrorClass::Invalid,
         }
     }
@@ -327,7 +327,7 @@ fn refusal_of(error: &jsonwebtoken::errors::Error) -> JwtRefusal {
 }
 
 /// The header's own JSON, read before jsonwebtoken reads it: a header with `crit` is refused (nothing here
-/// understands an extension), and so is an `alg` outside [`provider::ALGORITHMS`], `none` among them.
+/// understands an extension), and so is an `alg` outside [`ALGORITHMS`], `none` among them.
 fn check_header(token: &str) -> Result<(), JwtRefusal> {
     let encoded = token.split('.').next().ok_or(JwtRefusal::Malformed)?;
     let bytes = URL_SAFE_NO_PAD
@@ -368,14 +368,10 @@ impl JwtVerifier {
             return Err(SetupError::InternalWithJwksUrl);
         }
         let claim_path = claim_path(&config.roles_claim).ok_or(SetupError::RolesClaim)?;
-        if !provider::install() {
-            return Err(SetupError::Provider);
-        }
-        // reqwest is built without a crypto provider of its own: rustls uses the process default, ring.
-        // rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange. ring is the one provider this
-        // workspace allows (no aws-lc-rs, see Cargo.toml), and rustls has no other public way to build it.
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // reqwest is built without a crypto provider of its own: rustls uses the process default, aws-lc-rs, whose
+        // default key-exchange groups put the hybrid X25519MLKEM768 first. Installing it again, or after another crate did,
+        // changes nothing.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let http = reqwest::Client::builder()
             .timeout(config.timeout)
             .redirect(reqwest::redirect::Policy::none())
@@ -413,7 +409,7 @@ impl JwtVerifier {
         }
         check_header(token)?;
         let header = jsonwebtoken::decode_header(token).map_err(|_| JwtRefusal::Malformed)?;
-        if !provider::ALGORITHMS.contains(&header.alg) {
+        if !ALGORITHMS.contains(&header.alg) {
             return Err(JwtRefusal::Algorithm);
         }
         let kid = header.kid.as_deref().ok_or(JwtRefusal::UnknownKey)?;

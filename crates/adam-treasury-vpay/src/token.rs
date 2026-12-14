@@ -22,9 +22,7 @@
 //! - The answer is `{access_token, token_type: "Bearer", expires_in, scope}`; no refresh token (ADR 0010): the next
 //!   token is a new assertion.
 //!
-//! The signature is made with ring, directly. jsonwebtoken's crypto provider is process-wide, and
-//! `adam-treasury-jwt` installs one that verifies and refuses to sign: a second provider here would make one of the
-//! two refuse to start. Nothing else of jsonwebtoken is needed to build a three-part JWS.
+//! The signature is made with aws-lc-rs, directly. Nothing of jsonwebtoken is needed to build a three-part JWS.
 //!
 //! The token is minted on first use, refreshed before it expires (by a configured margin, at most half its
 //! lifetime), minted by one caller while the others wait for it, and a transient failure is retried with a bounded
@@ -37,11 +35,11 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adam_treasury_core::{ErrorClass, PaymentError};
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
+use aws_lc_rs::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use reqwest::Url;
-use ring::rand::{SecureRandom, SystemRandom};
-use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Mutex;
@@ -168,7 +166,7 @@ fn scope_text(value: &str) -> bool {
         && !value.ends_with(' ')
 }
 
-/// A private key in PEM, PKCS#8 or PKCS#1, as ring reads it.
+/// A private key in PEM, PKCS#8 or PKCS#1, as aws-lc-rs reads it.
 pub(crate) fn parse_key(pem: &str) -> Option<RsaKeyPair> {
     for (label, pkcs8) in [("PRIVATE KEY", true), ("RSA PRIVATE KEY", false)] {
         let begin = format!("-----BEGIN {label}-----");
@@ -224,7 +222,7 @@ pub(crate) fn sign_jwt(
             .map_err(|_| ())
     };
     let signing_input = format!("{}.{}", part(&header)?, part(claims)?);
-    let mut signature = vec![0; key.public().modulus_len()];
+    let mut signature = vec![0; key.public_modulus_len()];
     key.sign(
         &RSA_PKCS1_SHA256,
         &SystemRandom::new(),

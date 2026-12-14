@@ -33,7 +33,7 @@ ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c8918
 FROM ${RUST_IMAGE} AS chef
 ARG CARGO_CHEF_VERSION=0.1.78
 ARG TARGETARCH
-# The image already has gcc and musl-dev, which `ring` needs to compile its C and assembly. `file`: the static check.
+# The image already has gcc and musl-dev, which `aws-lc-sys` (under aws-lc-rs, the one TLS provider) needs to compile its C and assembly. `file`: the static check.
 RUN apk add --no-cache file \
     && cargo install cargo-chef --locked --version "${CARGO_CHEF_VERSION}" \
     && case "${TARGETARCH}" in \
