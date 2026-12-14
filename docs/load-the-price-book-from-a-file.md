@@ -10,6 +10,8 @@ adds no rule.
 ## Before you start
 
 - A price list in the YAML form `loadPriceList` takes. The form is in `crates/adam-treasury-pg/src/price_list.rs`.
+- Numbers written as numbers. A quoted number such as `price_micros: "150"` is refused as a malformed price list, at its
+  line and column. Write `150`. The YAML parser, serde-saphyr 3, does not turn a quoted string into a number.
 - Its `effective_from` must be later than now. The database refuses a back-dated version.
 - The file is at most 1 MiB, the same limit as `loadPriceList`.
 
