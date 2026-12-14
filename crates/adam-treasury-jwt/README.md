@@ -39,7 +39,7 @@ Ed25519 are left out. Documents are read up to 256 KiB, with no redirect.
 
 jsonwebtoken 12 checks the claims, and its `aws_lc_rs` backend checks the signature: the one crypto provider of the
 workspace (rustls and reqwest use it too). Its RustCrypto backend is not used (it brings `rsa` 0.9, RUSTSEC-2023-0071).
-`ALGORITHMS` is the allow-list: `RS256`, `ES256` and `EdDSA`. Any other `alg`, `HS*` and `none` among them, is refused
+`ALGORITHMS` is the allow-list: `RS256`, `ES256` and `EdDSA`. The verifier refuses any other `alg`, `HS*` and `none` among them,
 before a key is read. Algorithms and tokens stay classical; a post-quantum signature waits on an owner decision.
 
 ## API
