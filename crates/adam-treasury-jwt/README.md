@@ -14,7 +14,7 @@ Fail closed: a token is accepted only when every check below holds, and refused 
 | A compact JWS of at most 16 KiB, with no `crit` header | `malformed` |
 | `alg` is `RS256`, `ES256` or `EdDSA` (Ed25519); never `none`, never `HS*`; and it is the algorithm of the key its `kid` names | `algorithm` |
 | A `kid` that is a signature key of the issuer's JWKS | `unknown_key` |
-| The signature verifies (ring) | `signature` |
+| The signature verifies (aws-lc-rs) | `signature` |
 | `exp` has not passed; `nbf`, when there, has come (60 s of leeway) | `expired`, `not_yet_valid` |
 | `iss` is exactly the issuer; `aud` holds exactly the audience | `issuer`, `audience` |
 | `exp`, `iss`, `aud` and `sub` are there | `missing_claim` |
@@ -37,10 +37,10 @@ Ed25519 are left out. Documents are read up to 256 KiB, with no redirect.
 
 ## Crypto
 
-jsonwebtoken 12 checks the claims; its signature backends (aws-lc-rs, or the RustCrypto crates with `rsa`) are not
-used. `provider` is a jsonwebtoken `CryptoProvider` on ring, the provider rustls already uses here: it verifies the
-three algorithms, signs nothing, and refuses everything else. `JwtVerifier::new` installs it process-wide and refuses
-to start if another provider was installed first.
+jsonwebtoken 12 checks the claims, and its `aws_lc_rs` backend checks the signature: the one crypto provider of the
+workspace (rustls and reqwest use it too). Its RustCrypto backend is not used (it brings `rsa` 0.9, RUSTSEC-2023-0071).
+`ALGORITHMS` is the allow-list: `RS256`, `ES256` and `EdDSA`. The verifier refuses any other `alg`, `HS*` and `none` among them,
+before a key is read. Algorithms and tokens stay classical; a post-quantum signature waits on an owner decision.
 
 ## API
 

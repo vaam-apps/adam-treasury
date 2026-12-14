@@ -18,6 +18,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use adam_treasury_cell::Cell;
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::rsa::{KeyPair as RsaKeyPair, KeyPairComponents, PublicKeyComponents};
+use aws_lc_rs::signature::{
+    ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair, RSA_PKCS1_SHA256,
+};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -25,11 +30,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ring::rand::SystemRandom;
-use ring::rsa::{KeyPair as RsaKeyPair, KeyPairComponents, PublicKeyComponents};
-use ring::signature::{
-    ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair, RSA_PKCS1_SHA256,
-};
 use serde_json::{Value, json};
 
 /// The audience the issuer's tokens name by default.
@@ -155,7 +155,7 @@ impl TestIssuer {
         let ec = |rng: &SystemRandom| {
             let pkcs8 =
                 EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, rng).unwrap();
-            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), rng).unwrap()
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref()).unwrap()
         };
         let es256 = ec(&rng);
         let unpublished = ec(&rng);
@@ -271,7 +271,7 @@ impl TestIssuer {
                 .to_vec(),
             Signer::EdDsa => keys.eddsa.sign(input.as_bytes()).as_ref().to_vec(),
             Signer::Rs256 => {
-                let mut out = vec![0; keys.rs256.public().modulus_len()];
+                let mut out = vec![0; keys.rs256.public_modulus_len()];
                 keys.rs256
                     .sign(&RSA_PKCS1_SHA256, &keys.rng, input.as_bytes(), &mut out)
                     .unwrap();

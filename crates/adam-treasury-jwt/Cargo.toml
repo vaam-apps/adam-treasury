@@ -1,6 +1,6 @@
 [package]
 name = "adam-treasury-jwt"
-description = "A JWT bearer verifier for adam-treasury's API: an issuer's JWKS, on ring."
+description = "A JWT bearer verifier for adam-treasury's API: an issuer's JWKS, on aws-lc-rs."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -16,7 +16,7 @@ adam-treasury-cell.workspace = true
 adam-treasury-core.workspace = true
 adam-treasury-http.workspace = true
 reqwest.workspace = true
-ring.workspace = true
+aws-lc-rs.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

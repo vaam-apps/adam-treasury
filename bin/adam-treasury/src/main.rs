@@ -110,6 +110,16 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         Command::Serve { config } => {
+            // One TLS provider for the process, aws-lc-rs, installed before anything dials: its default groups put the
+            // hybrid X25519MLKEM768 first (tests/pq_tls.rs). A provider installed earlier is a bug, so this stops.
+            if rustls::crypto::aws_lc_rs::default_provider()
+                .install_default()
+                .is_err()
+            {
+                return refuse(&anyhow::anyhow!(
+                    "a TLS provider was installed before start"
+                ));
+            }
             // The one variable: the path of the file, as the argument is.
             let path = config.or_else(|| {
                 std::env::var("TREASURY_CONFIG")

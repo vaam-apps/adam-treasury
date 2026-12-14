@@ -64,7 +64,7 @@ fn key(jwk: Jwk) -> Option<Key> {
     let (algorithm, decoding) = match (jwk.kty.as_str(), jwk.crv.as_deref()) {
         ("RSA", None) => {
             let (n, e) = (jwk.n?, jwk.e?);
-            // ring verifies moduli of 2048 to 8192 bits only; a shorter one is refused here, not at the first token.
+            // aws-lc-rs verifies moduli of 2048 to 8192 bits only; a shorter one is refused here, not at the first token.
             if !(256..=1024).contains(&decoded_len(&n)?) || decoded_len(&e)? == 0 {
                 return None;
             }

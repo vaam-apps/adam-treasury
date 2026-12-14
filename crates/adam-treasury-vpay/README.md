@@ -15,21 +15,21 @@ with the vpay revision and file it was read in, in ADR 0003's *Agent notes* and 
   (0 to 6). A top-up with no exact minor-unit value is refused, `inexact_amount`, before vpay is asked.
 - **Requests** are bracket-nested form bodies written as vpay's own SDK writes them (`src/form.rs`): literal
   brackets, `encodeURIComponent` escaping. An id is escaped the same way as a path segment.
-- **Authentication** is a bearer token for vpay's `/v1`; the vpay deployment must permit `machine_tokens`. Either
-  `Credential::TokenFile`, read on every call, so whatever mints and rotates it needs no restart; or
-  `Credential::ClientCredentials`, where **the adapter mints it** (`src/token.rs`): an OAuth 2.0 `client_credentials`
-  grant at `{base}/v1/oauth/token` with `audience=vpay:v1`, the client authenticating with an RS256 `private_key_jwt`
-  (RFC 7523) signed by ring. The token is minted on first use, replaced before it expires (by `refresh_skew`, at most
-  half its life), minted by one caller while the others wait, and a transient failure (network, `408`, `429`, `5xx`) is
-  retried with a doubling, bounded backoff; each retry is a new assertion. A refusal (`400`, `401`) is not retried:
+- **Authentication** is a bearer token for vpay's `/v1`; the vpay deployment must permit `machine_tokens`. Use
+  `Credential::TokenFile`, which is read on every call, so whatever rotates it needs no restart. Or use
+  `Credential::ClientCredentials`, where **the adapter mints the token** (`src/token.rs`). It sends an OAuth 2.0
+  `client_credentials` grant at `{base}/v1/oauth/token` with `audience=vpay:v1`, and the client authenticates with an RS256 `private_key_jwt`
+  (RFC 7523) signed by aws-lc-rs. The adapter mints the token on first use and replaces it before it expires (by `refresh_skew`, at most
+  half its life). One caller mints while the others wait. A transient failure (network, `408`, `429`, `5xx`) is
+  retried with a doubling, bounded backoff, and each retry is a new assertion. A refusal (`400`, `401`) is not retried:
   an `internal` error that names vpay's RFC 6749 error code and nothing else. A `401` from `/v1` drops the cached token.
-  The private key is a PEM file (PKCS#8 or PKCS#1), checked at start and read again at each mint; the token type has
-  no `Display` and a hidden `Debug`. vpay's signed transport (COSE_Sign1) is not built.
+  The private key is a PEM file (PKCS#8 or PKCS#1). The adapter checks it at start and reads it again at each mint.
+  The token type has no `Display` and a hidden `Debug`. vpay's signed transport (COSE_Sign1) is not built.
 - **Errors** carry a class: vpay's `400` is `invalid_request` (`idempotency_error` is `conflict`), `404`
   `not_found`, `409` `conflict`, `429` and `502`–`504` and a network failure `unavailable`, `401`/`403` and other
   statuses `internal`. No message holds the token, a secret or a response body; `Debug` hides them too.
-- **HTTP** is reqwest 0.13, as CrateStack's client builds it: rustls with ring, no redirect followed, a timeout per
-  call, `https` only (or `http` to a loopback address), no user name or password in the base URL.
+- **HTTP** is reqwest 0.13, as CrateStack's client builds it, on rustls with aws-lc-rs. It follows no redirect and sets
+  a timeout per call. It allows `https` only (or `http` to a loopback address), no user name or password in the base URL.
 
 ## API
 

@@ -27,6 +27,7 @@ use crate::{
 use adam_treasury_cell::Cell;
 use adam_treasury_core::{Amount, CreditId, CurrencyCode, RefundStatus, Timestamp, WebhookHeaders};
 use adam_treasury_testkit::payments::{Alteration, ProviderFixture, SignedWebhook};
+use aws_lc_rs::signature::{KeyPair as _, RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -35,7 +36,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ring::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
 use serde_json::{Value, json};
 
 /// A token the stand-in accepts without minting: one an operator provisioned elsewhere (`Credential::TokenFile`).
@@ -219,9 +219,12 @@ fn verify_assertion(
     let signature = URL_SAFE_NO_PAD
         .decode(signature)
         .map_err(|_| "invalid_client")?;
-    UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, registered.public().as_ref())
-        .verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature)
-        .map_err(|_| "invalid_client")?;
+    UnparsedPublicKey::new(
+        &RSA_PKCS1_2048_8192_SHA256,
+        registered.public_key().as_ref(),
+    )
+    .verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature)
+    .map_err(|_| "invalid_client")?;
     let claims = decode_json(claims).ok_or("invalid_client")?;
     let base = &vpay.base_url;
     let audiences = [format!("{base}/v1/oauth/token"), format!("{base}/v1/oauth")];

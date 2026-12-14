@@ -38,7 +38,7 @@ flowchart TB
 | [`adam-treasury-vpay`](../../crates/adam-treasury-vpay/README.md) | The vpay adapter of `PaymentProvider`, and a stand-in for vpay's API for tests |
 | [`adam-treasury-telemetry`](../../crates/adam-treasury-telemetry/README.md) | OpenTelemetry: the SDK pipeline over OTLP/HTTP JSON, the allowlist that cleans every span, the log layer, and the bridge from the closed metrics |
 | [`adam-treasury-http`](../../crates/adam-treasury-http/README.md) | The external API: a CrateStack schema over the ledger's tables, its procedures, bearer authentication, and the payment provider's webhook |
-| [`adam-treasury-jwt`](../../crates/adam-treasury-jwt/README.md) | The API's token verifier: a JWT against an issuer's keys, on ring |
+| [`adam-treasury-jwt`](../../crates/adam-treasury-jwt/README.md) | The API's token verifier: a JWT against an issuer's keys, on aws-lc-rs |
 | [`adam-treasury-sdk`](../../crates/adam-treasury-sdk/README.md) | The Rust client, generated from the API's schema, on crates.io |
 | [`adam-treasury-cell`](../../crates/adam-treasury-cell/README.md) | State that code with no `await` changes in place, with no lock of `std`'s (ADR 0012) |
 | [`adam-treasury-metrics`](../../crates/adam-treasury-metrics/README.md) | The registry every crate records its metrics into, and nothing else |
