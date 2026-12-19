@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.18.1](https://github.com/vaam-apps/adam-treasury/compare/v0.18.0...v0.18.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **bench:** pass the throwaway server's options the same way as root and as a user ([#135](https://github.com/vaam-apps/adam-treasury/issues/135)) ([ca34288](https://github.com/vaam-apps/adam-treasury/commit/ca34288e9b842223c986047f781647ea474ebae1))
+
+
+### Documentation
+
+* mark ADR 0018 accepted and say a quoted number is refused ([#124](https://github.com/vaam-apps/adam-treasury/issues/124)) ([239d8f1](https://github.com/vaam-apps/adam-treasury/commit/239d8f1fe4b10191823bdb42ed0d648a6548f130))
+* refresh the roadmap against release 0.18.0 ([#126](https://github.com/vaam-apps/adam-treasury/issues/126)) ([a7a9d41](https://github.com/vaam-apps/adam-treasury/commit/a7a9d41111b7565f11d1901ed17c420b48142bae))
+* **roadmap:** say listMismatchedTopUps is built ([#133](https://github.com/vaam-apps/adam-treasury/issues/133)) ([7ed13ab](https://github.com/vaam-apps/adam-treasury/commit/7ed13ab6a8662bdf6047743f05d90028cf626052))
+
+
+### Tests
+
+* **bench:** run the usage benchmark through PgBouncer in session mode ([#134](https://github.com/vaam-apps/adam-treasury/issues/134)) ([bab6ca5](https://github.com/vaam-apps/adam-treasury/commit/bab6ca597e1989180438ac9dfef4cce1d4723e0b))
+
+
+### Build System
+
+* **deps:** bump rustls to 0.23.49 and build the test client as reqwest does ([#136](https://github.com/vaam-apps/adam-treasury/issues/136)) ([6b1d4ed](https://github.com/vaam-apps/adam-treasury/commit/6b1d4edb9d10cebfa026babdeea09c4120e73904))
+* **deps:** Bump serde-saphyr from 3.0.0 to 3.1.0 ([#132](https://github.com/vaam-apps/adam-treasury/issues/132)) ([2501e8f](https://github.com/vaam-apps/adam-treasury/commit/2501e8ff5ce235840896028eb692a822b76e969d))
+* **deps:** Bump tokio from 1.54.1 to 1.54.2 ([#131](https://github.com/vaam-apps/adam-treasury/issues/131)) ([99b2d8e](https://github.com/vaam-apps/adam-treasury/commit/99b2d8e6e68c83eec9e1e67874785fbfeeba6fee))
+* **deps:** Bump tracing from 0.1.44 to 0.1.45 ([#129](https://github.com/vaam-apps/adam-treasury/issues/129)) ([296abbc](https://github.com/vaam-apps/adam-treasury/commit/296abbcf073880777cf4558fe409d66cdcd60f14))
+* **deps:** Bump tracing-subscriber from 0.3.23 to 0.3.24 ([#127](https://github.com/vaam-apps/adam-treasury/issues/127)) ([1a35a99](https://github.com/vaam-apps/adam-treasury/commit/1a35a99ad1d7585c5231a156ab764acf74686ef9))
+
+
+### Continuous Integration
+
+* **deps:** Bump googleapis/release-please-action from 5.0.0 to 5.0.3 ([#128](https://github.com/vaam-apps/adam-treasury/issues/128)) ([ddd5335](https://github.com/vaam-apps/adam-treasury/commit/ddd533582365faadb467c3521cfda1a28995be09))
+
 ## [0.18.0](https://github.com/vaam-apps/adam-treasury/compare/v0.17.0...v0.18.0) (2026-12-14)
 
 
