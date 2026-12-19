@@ -105,7 +105,10 @@ PG_STARTED=""
 DB=""
 
 pg_as() { # run a command as the postgres user when this script is root (PostgreSQL refuses to run as root)
-  if [ "$(id -u)" -eq 0 ]; then su postgres -s /bin/sh -c "$(printf '%s ' "$@")"; else "$@"; fi
+  if [ "$(id -u)" -eq 0 ]; then su postgres -s /bin/sh -c "$(sh_quote "$@")"; else "$@"; fi
+}
+sh_quote() { # each argument single-quoted, so `su -c` gets the same arguments a direct call does
+  for arg in "$@"; do printf "'%s' " "$(printf '%s' "$arg" | sed "s/'/'\\\\''/g")"; done
 }
 
 stop_service() {
@@ -140,7 +143,7 @@ if [ -z "$ADMIN" ]; then
   # shellcheck disable=SC2086
   opts="-p 54331 -k $WORK/pg -c listen_addresses=127.0.0.1"
   for o in ${BENCH_PG_ARGS:-}; do opts="$opts -c $o"; done
-  pg_as "$PG_BIN/pg_ctl" -D "$WORK/pg/data" -o "'$opts'" -l "$WORK/pg/postgres.log" -w start >/dev/null
+  pg_as "$PG_BIN/pg_ctl" -D "$WORK/pg/data" -o "$opts" -l "$WORK/pg/postgres.log" -w start >/dev/null
   PG_STARTED=1
   ADMIN=postgres://postgres@127.0.0.1:54331/postgres
 fi
