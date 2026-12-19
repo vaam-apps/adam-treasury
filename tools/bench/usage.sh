@@ -27,6 +27,12 @@
 #   BENCH_SCENARIOS        one scenario per line: "OWNERS BATCH CONCURRENCY POOL [SERVICES]" (default: the matrix below)
 #   BENCH_DRAIN_TIMEOUT    seconds to wait for every event to be decided (default 600)
 #   BENCH_OUT              write the results, one JSON line per scenario, to this file
+#   BENCH_POOLER           "session": start PgBouncer in session pool mode between the service and PostgreSQL, and run the same
+#                          scenarios through it (default: none, the service connects to PostgreSQL itself). Needs `pgbouncer` on
+#                          PATH (1.21 or later) and a BENCH_DATABASE_URL, or the throwaway server, with no password. The
+#                          script's own queries still go to PostgreSQL directly. Only session mode: the service's drain holds a
+#                          `LISTEN` connection, which transaction mode cannot carry (ADR 0010)
+#   BENCH_POOLER_PORT      PgBouncer's port on 127.0.0.1 (default 54332)
 #
 # Exit status: 0 completed, 1 a scenario failed (an error, an event not applied, the ledger not summing to zero), 2 it could
 # not start. No database URL is printed: it can hold a password.
@@ -37,7 +43,7 @@ SMOKE=0
 for arg in "$@"; do
   case "$arg" in
     --smoke) SMOKE=1 ;;
-    -h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -67,6 +73,8 @@ BIN=${TREASURY_BIN:-$ROOT/target/release/adam-treasury}
 DRIVER=${BENCH_BIN:-$ROOT/target/release/usage-bench}
 PORT=${BENCH_PORT:-18090}
 PG_CONTAINER=${BENCH_PG_CONTAINER:-}
+POOLER=${BENCH_POOLER:-}
+POOLER_PORT=${BENCH_POOLER_PORT:-54332}
 DRAIN_TIMEOUT=${BENCH_DRAIN_TIMEOUT:-600}
 # The smoke run also preloads a few events and reads during the drain, so CI covers those paths.
 PRELOAD=${BENCH_PRELOAD:-$([ "$SMOKE" -eq 1 ] && echo 500 || echo 0)}
@@ -81,10 +89,16 @@ for tool in curl jq awk; do command -v "$tool" >/dev/null 2>&1 || die "$tool is 
 [ -x "$BIN" ] || die "the service $BIN is missing: cargo build --release -p adam-treasury --locked"
 [ -x "$DRIVER" ] || die "the driver $DRIVER is missing: cargo build --release -p adam-treasury-bench --locked"
 case "$ADMIN" in *\?*) die "BENCH_DATABASE_URL must have no query string" ;; esac
+case "$POOLER" in
+  "" | session) ;;
+  *) die "BENCH_POOLER is \"session\" or unset, not \"$POOLER\"" ;;
+esac
+[ -z "$POOLER" ] || command -v pgbouncer >/dev/null 2>&1 || die "pgbouncer is needed for BENCH_POOLER and not on PATH"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/adam-treasury-bench.XXXXXX")
 chmod 755 "$WORK"
 SERVICE_PIDS=""
+POOLER_STARTED=""
 SAMPLER_PID=""
 READER_PID=""
 PG_STARTED=""
@@ -107,6 +121,7 @@ cleanup() {
   stop_service
   if [ "$status" -ne 0 ] && [ -f "$WORK/serve-0.log" ]; then echo "--- the first service's log (last lines) ---" >&2; tail -n 20 "$WORK/serve-0.log" >&2; fi
   if [ -n "$DB" ]; then sql postgres "DROP DATABASE IF EXISTS $DB WITH (FORCE)" >/dev/null 2>&1 || true; fi
+  if [ -n "$POOLER_STARTED" ] && [ -f "$WORK/pgbouncer/pgbouncer.pid" ]; then kill "$(cat "$WORK/pgbouncer/pgbouncer.pid")" 2>/dev/null || true; fi
   if [ -n "$PG_STARTED" ]; then pg_as "$PG_BIN/pg_ctl" -D "$WORK/pg/data" -m immediate stop >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
   exit "$status"
@@ -145,6 +160,54 @@ sql_script() { # sql_script DB TEXT: run TEXT as a script, one statement at a ti
     printf '%s\n' "$2" | psql -X -q -At -v ON_ERROR_STOP=1 "$TOOL_BASE/$1" -f -
   fi
 }
+# ---- PgBouncer (BENCH_POOLER=session) --------------------------------------------------------------------------------
+
+SERVICE_BASE=$HOST_BASE
+if [ -n "$POOLER" ]; then
+  # HOST_BASE is postgres://USER@HOST:PORT. The service connects to PgBouncer, which connects here. No password: PgBouncer
+  # trusts its local clients, and the upstream must trust PgBouncer.
+  upstream=${HOST_BASE#*://}
+  case "$upstream" in *:*@*) die "BENCH_POOLER needs a BENCH_DATABASE_URL with no password" ;; esac
+  pg_user=${upstream%@*}
+  pg_addr=${upstream#*@}
+  pg_host=${pg_addr%:*}
+  pg_port=${pg_addr##*:}
+  case "$pg_port" in '' | *[!0-9]*) pg_port=5432 ;; esac
+  mkdir -p "$WORK/pgbouncer"
+  if [ "$(id -u)" -eq 0 ]; then chown postgres "$WORK/pgbouncer"; fi
+  printf '"%s" ""\n' "$pg_user" > "$WORK/pgbouncer/userlist.txt"
+  # Session mode holds one server connection per client connection, so the pool must cover every service's pool.
+  # `*` passes each scenario's fresh database through. No `ignore_startup_parameters`: the service sends only the ones
+  # PgBouncer tracks (crates/adam-treasury-pg/src/lib.rs).
+  cat > "$WORK/pgbouncer/pgbouncer.ini" <<INI
+[databases]
+* = host=$pg_host port=$pg_port
+[pgbouncer]
+listen_addr = 127.0.0.1
+listen_port = $POOLER_PORT
+auth_type = trust
+auth_file = $WORK/pgbouncer/userlist.txt
+pool_mode = session
+max_client_conn = 1000
+default_pool_size = 90
+unix_socket_dir =
+logfile = $WORK/pgbouncer/pgbouncer.log
+pidfile = $WORK/pgbouncer/pgbouncer.pid
+INI
+  pg_as "$(command -v pgbouncer)" -d "$WORK/pgbouncer/pgbouncer.ini" || die "PgBouncer did not start"
+  POOLER_STARTED=1
+  if command -v pg_isready >/dev/null 2>&1; then
+    n=0
+    until pg_isready -q -h 127.0.0.1 -p "$POOLER_PORT"; do
+      n=$((n + 1)); [ "$n" -le 30 ] || die "PgBouncer did not answer on port $POOLER_PORT"
+      sleep 1
+    done
+  else
+    sleep 3
+  fi
+  SERVICE_BASE=postgres://$pg_user@127.0.0.1:$POOLER_PORT
+fi
+
 server_num=$(sql postgres "SHOW server_version_num") || die "cannot reach PostgreSQL"
 [ "$server_num" -ge 190000 ] || die "PostgreSQL 19 or later is needed (the server says $server_num)"
 
@@ -163,6 +226,11 @@ echo "postgres:  $(sql postgres 'SHOW server_version')"
 for s in shared_buffers work_mem max_connections fsync synchronous_commit wal_sync_method max_wal_size checkpoint_timeout autovacuum; do
   echo "  $s = $(setting "$s")"
 done
+if [ -n "$POOLER" ]; then
+  echo "pooler:    $(pgbouncer --version | head -n 1) in $POOLER pool mode, between the service and PostgreSQL"
+else
+  echo "pooler:    none (the service connects to PostgreSQL)"
+fi
 echo "events per scenario: $EVENTS (after $PRELOAD preloaded); getAllowed calls: $READS; reads during the drain: $READ_DURING at a time for ${READ_DURING_SECONDS}s; mode: $([ "$SMOKE" -eq 1 ] && echo smoke || echo full)"
 echo
 
@@ -173,7 +241,7 @@ RESULTS="$WORK/results.jsonl"
 : > "$RESULTS"
 
 start_service() { # start_service DB POOL INSTANCES: INSTANCES services on one database, on ports PORT, PORT+1, ...
-  printf '%s' "$HOST_BASE/$1" > "$WORK/database-url"
+  printf '%s' "$SERVICE_BASE/$1" > "$WORK/database-url"
   k=0
   while [ "$k" -lt "$3" ]; do
     port=$((PORT + k))
@@ -284,8 +352,8 @@ scenario() { # scenario OWNERS BATCH CONCURRENCY POOL INSTANCES
   jq -c -n --argjson w "$(cat "$WORK/write.json")" --argjson r "$(cat "$WORK/read.json")" --argjson rd "$(cat "$WORK/read-during.json")" --argjson waits "$waits" --argjson sizes "$sizes" \
     --argjson owners "$owners" --argjson batch "$batch" --argjson pool "$pool" --argjson services "$inst" \
     --argjson write_s "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", b - a }')" --argjson all_s "$(awk -v a="$t0" -v b="$t2" 'BEGIN { printf "%.3f", b - a }')" \
-    --argjson events "$EVENTS" --argjson preload "$PRELOAD" \
-    '{owners: $owners, batch: $batch, pool: $pool, services: $services, concurrency: $w.concurrency, events: $events, preload: $preload,
+    --argjson events "$EVENTS" --argjson preload "$PRELOAD" --arg pooler "${POOLER:-none}" \
+    '{pooler: $pooler, owners: $owners, batch: $batch, pool: $pool, services: $services, concurrency: $w.concurrency, events: $events, preload: $preload,
       intake: $w, decided_events_per_s: (($events / $all_s) | round), seconds_to_decide_all: $all_s, seconds_to_accept_all: $write_s,
       read_during_drain: $rd, read: $r, waits: $waits, sizes: $sizes}' | tee -a "$RESULTS" > /dev/null
   tail -n 1 "$RESULTS" | jq -r '"  accepted \(.intake.events_per_s) events/s, decided \(.decided_events_per_s) events/s end to end; call latency ms p50 \(.intake.p50_ms) p95 \(.intake.p95_ms) p99 \(.intake.p99_ms); getAllowed \(.read.requests_per_s) calls/s, p50 \(.read.p50_ms) p95 \(.read.p95_ms) p99 \(.read.p99_ms)"'

@@ -14,6 +14,17 @@ sh tools/bench/usage.sh             # the matrix; a few minutes
 `usage.sh` starts the service on a fresh database for each scenario, calls this driver, reads the database's sizes and
 prints the report. How to read the report, and what it measured: [size a deployment](../../docs/size-a-deployment.md).
 
+## Through PgBouncer
+
+`BENCH_POOLER=session sh tools/bench/usage.sh` starts PgBouncer in session pool mode between the service and PostgreSQL,
+and runs the same scenarios through it. It needs `pgbouncer` (1.21 or later) on `PATH`, and a database URL with no
+password. The script's own queries and sampling still go to PostgreSQL directly. `BENCH_POOLER_PORT` sets its port
+(default 54332). Each result line has a `pooler` field: `session` or `none`.
+
+Only session mode. PgBouncer's [feature table](https://www.pgbouncer.org/features.html) says transaction pooling never
+carries `LISTEN`, and the service's drain holds a `LISTEN` connection. The service sends only startup parameters that
+PgBouncer tracks, so it needs no `ignore_startup_parameters`. CI's job `bench-smoke` runs the smoke scenario both ways.
+
 ## Phases
 
 | Command | What it sends | Reports |
