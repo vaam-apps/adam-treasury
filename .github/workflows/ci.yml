@@ -388,6 +388,16 @@ jobs:
       - run: cargo build -p adam-treasury -p adam-treasury-bench --locked
       - name: Benchmark smoke
         run: sh tools/bench/usage.sh --smoke
+      # The same smoke run through PgBouncer in session pool mode (the script starts it: BENCH_POOLER). Transaction mode
+      # cannot carry the drain's LISTEN connection. Ubuntu 24.04's package, as the Test job installs it.
+      - name: PgBouncer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pgbouncer
+          pgbouncer --version
+          sudo systemctl stop pgbouncer 2>/dev/null || true
+      - name: Benchmark smoke through PgBouncer (session mode)
+        run: BENCH_POOLER=session sh tools/bench/usage.sh --smoke
 
   deny:
     name: Dependencies (cargo deny)

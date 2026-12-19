@@ -23,6 +23,7 @@ sh deploy/adam-treasury/tests/check.sh                            # the chart (h
 actionlint                                                      # not in CI; run it on any workflow change
 sh tools/dashboards/generate.sh && git diff --exit-code -- deploy tools/dashboards/tests   # the dashboards' and alerts' drift check
 sh tools/bench/usage.sh --smoke        # the usage benchmark, small (job `bench-smoke`; needs `cargo build -p adam-treasury -p adam-treasury-bench --locked`, TREASURY_BIN and BENCH_BIN for the debug build, and a database); no speed threshold
+BENCH_POOLER=session sh tools/bench/usage.sh --smoke   # the same, through PgBouncer in session pool mode (also in `bench-smoke`; needs `pgbouncer` on PATH)
 sh tools/observability/routing-check.sh # the shipped Alertmanager routing example against a real Alertmanager and two local receivers (job `routing`; fetches Alertmanager once)
 sh tools/observability/run.sh          # the real Collector, Prometheus and Grafana against `serve` (a database as below; fetches ~700 MB once); OBS_LEG=otlp for Prometheus's native OTLP receiver
 ```
