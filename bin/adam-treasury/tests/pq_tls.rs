@@ -92,8 +92,10 @@ fn a_client_from_the_default_provider_negotiates_the_hybrid_group_with_a_server_
         .expect("server certificate");
     let mut roots = RootCertStore::empty();
     roots.add(cert).expect("trust the test certificate");
-    // `builder()` is what reqwest calls: it reads the process-wide provider.
-    let client = ClientConfig::builder()
+    // This is what reqwest does: it reads the process-wide provider and builds on it.
+    let client = ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
         .with_root_certificates(roots)
         .with_no_client_auth();
     assert_eq!(
