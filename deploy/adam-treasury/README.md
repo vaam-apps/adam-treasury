@@ -83,7 +83,7 @@ see [values.yaml](values.yaml)), plus:
 | `treasury.auth.jwksUrl` | empty | The issuer's JWKS URL, in place of its discovery document |
 | `treasury.auth.rolesClaim` | empty (`roles`) | The claim with the roles, a dotted path (`realm_access.roles`) |
 | `treasury.auth.roleMap` | empty | `{admin: operator, meter: producer}`: the issuer's role values for adam-treasury's two roles |
-| `treasury.config` | `allowed:` with `debt_limit`, `balance` and `member_cap` all `at_or_above`, and `retention:` with `margin: 90d` and `timeout: 5m` | The rest of the configuration file: the policy, the pool, the reconciler, `vpay` and `telemetry`'s other keys. A `*_file` key names a file you mount from a Secret of your own; never a secret itself |
+| `treasury.config` | `allowed:` with `debt_limit`, `balance`, `member_cap` and `budget_cap` all `at_or_above`, and `retention:` with `margin: 90d` and `timeout: 5m` | The rest of the configuration file: the policy, the pool, the reconciler, `vpay` and `telemetry`'s other keys. A `*_file` key names a file you mount from a Secret of your own; never a secret itself |
 | `treasury.config.database` | unset (the defaults below) | The pool, in the configuration file: `pool.maxConnections` (10; 1 to 1000), `pool.minConnections` (0; at most `maxConnections`), `pool.acquireTimeoutMs` (5000; 1 to 3600000), `pool.idleTimeoutMs` (600000; 0 is never), `pool.maxLifetimeMs` (1800000; 0 is never) and `statementTimeoutMs` (0 is none; at most 86400000), whole numbers; a statement timeout is set `LOCAL` to each statement's transaction. The URLs are never here: they are secrets |
 | `treasury.priceBook.configMap` | empty (off) | An existing ConfigMap holding the price list, mounted read-only in `/etc/adam-treasury/price-book/` (`price_book.file`) and loaded at start and on each change. `loadPriceList` still works |
 | `treasury.priceBook.key`, `.every` | `price-book.yaml`, empty (30s) | Its key; how often it is read, `5s` to `1h` |
@@ -153,7 +153,7 @@ JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unv
   `maxConnections`. A `payments` key other than `unrecorded`, or a value other than `refuse` and `credit`.
 - `reconcile`: a key other than its five. A span outside its range or not written like `15m`, `2h` or `7d`. A `batch` outside 1 to 1000. A `stop_after` not longer than `pending_after`.
 - `retention`: a key other than `margin` and `timeout`. A margin that is not days written like `90d`, from `1d` to `3650d` with no leading zero. A timeout outside `1s` to `1h`.
-- `allowed`: a check other than `debt_limit`, `balance` and `member_cap`, or a mode other than `at_or_above`, `above` and
+- `allowed`: an unknown check, or a mode other than `at_or_above`, `above` and
   `never`. The binary refuses the same at start.
 - `treasury.priceBook`: an `every` outside `5s` to `1h` or without a `configMap`; an empty `key`; any `treasury.config.price_book`.
 - The image: a tag of `latest`. A tag that is not a fixed version without a digest; a fixed version is `X.Y.Z`, a pre-release of one, or `sha-<7>`. A digest that is not `sha256:` and 64 hex digits.

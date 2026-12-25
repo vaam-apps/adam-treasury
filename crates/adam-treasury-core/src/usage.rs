@@ -9,7 +9,7 @@
 //! PostgreSQL's (`ob_intake`, agent guide, rule 12).
 
 use crate::amount::Amount;
-use crate::id::{CurrencyCode, EventId, MemberId, OwnerId};
+use crate::id::{BudgetId, CurrencyCode, EventId, MemberId, OwnerId};
 use crate::time::Timestamp;
 
 /// One priced usage event. The owner and the currency say whose accounts it debits (ADR 0002); the member, whose
@@ -24,6 +24,8 @@ pub struct UsageEvent {
     pub currency: CurrencyCode,
     /// The member who caused it.
     pub member: MemberId,
+    /// The budget it counts against, if any (ADR 0020). It is debited from `owner` either way.
+    pub budget: Option<BudgetId>,
     /// What it costs, in micro-units. The store refuses a negative one.
     pub amount: Amount,
     /// When it occurred.

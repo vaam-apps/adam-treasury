@@ -550,10 +550,11 @@ async fn run(settings: Settings) -> Result<()> {
         settings.retention_margin.days()
     );
     anstream::eprintln!(
-        "{ACCENT}adam-treasury:{ACCENT:#} getAllowed refuses on debt_limit {}, balance {}, member_cap {}",
+        "{ACCENT}adam-treasury:{ACCENT:#} getAllowed refuses on debt_limit {}, balance {}, member_cap {}, budget_cap {}",
         allowed.debt_limit.as_str(),
         allowed.balance.as_str(),
-        allowed.member_cap.as_str()
+        allowed.member_cap.as_str(),
+        allowed.budget_cap.as_str()
     );
     let services = Arc::new(Services {
         ledger: ledger.clone(),

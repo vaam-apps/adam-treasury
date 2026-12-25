@@ -8,32 +8,35 @@
 use std::sync::Arc;
 
 use adam_treasury_core::{
-    AccountId, AccountLabel, AllowedPolicy, Amount, CreditId, CreditSource, CreditTarget, Credited,
-    CurrencyCode, CurrencyNumber, IdempotencyKey, LabelNumber, LedgerConfig, MemberId, NewAccount,
-    OwnerId, PaymentProvider, PaymentRequest, PaymentTarget, PriceBook, Resolution, ReturnUrls,
-    Settled, TopUp, TopUpLedger, settle_payment, settle_refund,
+    AccountId, AccountLabel, AllowedPolicy, Amount, Budget, BudgetId, BudgetLedger,
+    BudgetReference, CreditId, CreditSource, CreditTarget, Credited, CurrencyCode, CurrencyNumber,
+    IdempotencyKey, LabelNumber, LedgerConfig, MemberId, NewAccount, OwnerId, PaymentProvider,
+    PaymentRequest, PaymentTarget, PriceBook, Resolution, ReturnUrls, Settled, TopUp, TopUpLedger,
+    settle_payment, settle_refund,
 };
 use adam_treasury_core::{LedgerError, Refusal, Rule};
 use cratestack::{BigInt, CratestackContext, CratestackError};
 
 use crate::errors::{invalid, ledger, payment, settle};
 use crate::generated::cratestack_schema::{
-    AccountOpened, Cratestack, CreditBooked, Done, MismatchField, MismatchedTopUp,
+    AccountOpened, BudgetSet, Cratestack, CreditBooked, Done, MismatchField, MismatchedTopUp,
     MismatchedTopUpPage, OperatorCreditSource, PriceListLoaded, Settlement, TopUpResolution,
     TopUpResolved, TopUpStarted, procedures, queries,
 };
 use crate::intake;
 use crate::time::{date_time, timestamp};
 
-/// Counts a `getAllowed` verdict by the check that decided it and the mode (the deployer's comparison) that check
-/// ran under. `refused` is the ledger's own word (`debt_limit`, `balance`, `member_cap`); anything else is `other`,
-/// so no value of the database becomes a label. An allowed answer has no deciding check: `none`.
+/// Counts a `getAllowed` or `getBudgetAllowed` verdict by the check that decided it and the mode (the deployer's comparison) that check
+/// ran under. `refused` is the ledger's own word (`debt_limit`, `balance`, `member_cap`, `budget_cap`,
+/// `budget_member_cap`); anything else is `other`, so no value of the database becomes a label. An allowed answer has no deciding check: `none`.
 fn verdict(allowed: bool, refused: Option<&str>, policy: AllowedPolicy) {
     let (check, mode) = match (allowed, refused) {
         (true, _) => ("none", "none"),
         (false, Some("debt_limit")) => ("debt_limit", policy.debt_limit.as_str()),
         (false, Some("balance")) => ("balance", policy.balance.as_str()),
         (false, Some("member_cap")) => ("member_cap", policy.member_cap.as_str()),
+        (false, Some("budget_cap")) => ("budget_cap", policy.budget_cap.as_str()),
+        (false, Some("budget_member_cap")) => ("budget_member_cap", policy.budget_cap.as_str()),
         (false, _) => ("other", "none"),
     };
     adam_treasury_metrics::global().add(
@@ -173,7 +176,7 @@ impl<L, P> Procedures<L, P> {
 
 impl<L, P> procedures::ProcedureRegistry for Procedures<L, P>
 where
-    L: PriceBook + TopUpLedger + 'static,
+    L: PriceBook + TopUpLedger + BudgetLedger + 'static,
     P: PaymentProvider + 'static,
 {
     async fn get_balance(
@@ -234,6 +237,49 @@ where
         };
         verdict(row.allowed, row.refused.as_deref(), policy);
         Ok(row)
+    }
+
+    async fn get_budget_allowed(
+        &self,
+        db: &Cratestack,
+        ctx: &CratestackContext,
+        args: procedures::get_budget_allowed::Args,
+        _authorized: procedures::get_budget_allowed::Authorized,
+    ) -> Result<procedures::get_budget_allowed::Output, CratestackError> {
+        let policy = self.0.allowed;
+        let args = args.args;
+        let query = queries::budget_allowed_row::Args {
+            budget: args.budget,
+            owner: args.owner,
+            currency: self.0.currency_text(&args.currency),
+            revision: args.revision,
+            reference: args.reference,
+            member: args.member,
+            debtLimitMode: policy.debt_limit.as_str().to_owned(),
+            balanceMode: policy.balance.as_str().to_owned(),
+            memberCapMode: policy.member_cap.as_str().to_owned(),
+            budgetCapMode: policy.budget_cap.as_str().to_owned(),
+        };
+        let row = db.queries().budget_allowed_row(&query, ctx).await?;
+        verdict(row.allowed, row.refused.as_deref(), policy);
+        Ok(row)
+    }
+
+    async fn get_budget_usage(
+        &self,
+        db: &Cratestack,
+        ctx: &CratestackContext,
+        args: procedures::get_budget_usage::Args,
+        _authorized: procedures::get_budget_usage::Authorized,
+    ) -> Result<procedures::get_budget_usage::Output, CratestackError> {
+        let args = queries::budget_usage_rows::Args {
+            budget: args.args.budget,
+            owner: args.args.owner,
+            currency: self.0.currency_text(&args.args.currency),
+            year: args.args.year,
+            month: args.args.month,
+        };
+        db.queries().budget_usage_rows(&args, ctx).await
     }
 
     async fn list_credits(
@@ -506,6 +552,41 @@ where
             .await
             .map_err(|e| ledger(&e))?;
         Ok(Done { done: true })
+    }
+
+    async fn set_budget(
+        &self,
+        _db: &Cratestack,
+        _ctx: &CratestackContext,
+        args: procedures::set_budget::Args,
+        _authorized: procedures::set_budget::Authorized,
+    ) -> Result<procedures::set_budget::Output, CratestackError> {
+        let args = args.args;
+        let budget = Budget {
+            id: BudgetId::new(args.budget.as_str()).map_err(|e| invalid("budget", &e))?,
+            owner: owner(&args.owner)?,
+            currency: currency(&args.currency)?,
+            revision: args.revision.get(),
+            cap: micros(args.capMicros, "capMicros")?,
+            member_cap: args
+                .memberCapMicros
+                .map(|cap| micros(cap, "memberCapMicros"))
+                .transpose()?,
+            reference: BudgetReference::new(args.reference.as_str())
+                .map_err(|e| invalid("reference", &e))?,
+        };
+        if budget.revision < 1 {
+            return Err(CratestackError::Validation(
+                "revision: at least 1".to_owned(),
+            ));
+        }
+        let replayed = self
+            .0
+            .ledger
+            .set_budget(&budget)
+            .await
+            .map_err(|e| ledger(&e))?;
+        Ok(BudgetSet { replayed })
     }
 
     async fn load_price_list(

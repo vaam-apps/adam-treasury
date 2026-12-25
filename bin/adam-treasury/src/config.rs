@@ -45,6 +45,7 @@
 //!   debt_limit: at_or_above
 //!   balance: at_or_above
 //!   member_cap: at_or_above
+//!   budget_cap: at_or_above
 //! retention:
 //!   margin: 90d               # drop a day's usage partition this long after the intake window; 1d to 3650d
 //!   timeout: 5m               # the longest a run waits for a lock; 1s to 1h
@@ -806,6 +807,8 @@ struct AllowedFile {
     balance: Mode,
     #[serde(default)]
     member_cap: Mode,
+    #[serde(default)]
+    budget_cap: Mode,
 }
 
 /// A comparison as the file names it; [`RefuseWhen`] in the core.
@@ -843,7 +846,7 @@ fn parse_file(yaml: &str) -> Result<File> {
              direct_url_file, pool: maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs and \
              maxLifetimeMs in whole milliseconds, and statementTimeoutMs), `currencies` (id, code and exponent), \
              `labels` (id and name), `lots` (kind and within), `auth` (mode, token or headers; owner_header and \
-             subject_header and operator_subjects; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
+             subject_header and operator_subjects; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance, member_cap and budget_cap, each at_or_above, above or \
              never), `retention` (margin, a number of days written like 90d, and timeout, like 300s or 5m), `payments` \
              (unrecorded, refuse or credit), `reconcile` (pending_after, read_again_after, stop_after, last_read_for and \
              every, spans written like 15m, 2h or 7d, and batch), `price_book` (file and every, like 30s), `vpay` (base_url, token_file, client, token, \
@@ -954,6 +957,7 @@ impl Settings {
                 debt_limit: file.allowed.debt_limit.into(),
                 balance: file.allowed.balance.into(),
                 member_cap: file.allowed.member_cap.into(),
+                budget_cap: file.allowed.budget_cap.into(),
             },
             retention_margin,
             retention_timeout,
@@ -1627,6 +1631,7 @@ mod tests {
             debt_limit,
             balance,
             member_cap,
+            budget_cap: RefuseWhen::AtOrAbove,
         }
     }
 
@@ -1648,6 +1653,13 @@ mod tests {
             (
                 "allowed: {debt_limit: never, balance: never, member_cap: never}\n",
                 policy(Never, Never, Never),
+            ),
+            (
+                "allowed: {budget_cap: above}\n",
+                AllowedPolicy {
+                    budget_cap: Above,
+                    ..AllowedPolicy::default()
+                },
             ),
         ] {
             assert_eq!(with(extra).unwrap().allowed, expected, "{extra:?}");

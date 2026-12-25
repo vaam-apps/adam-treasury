@@ -74,6 +74,12 @@ minutes.
 `fixtures` holds the helpers the cases share, and `price_cases` the price book's (`example_list`, `raw`); a store's
 own tests may use them too.
 
+## The budgets' cases
+
+`budget_conformance!(factory)` runs the cases of `BudgetLedger` (ADR 0020, proposed) on a store that is also a
+`PriceBook`. Each case in `src/budgets.rs` says what it holds: the caps, revisions, hand-over, months, currencies and
+replays.
+
 ## The partition retention suite
 
 `retention` is the conformance suite of `PartitionRetention` (ADR 0001, point 10, amended 2026-11-28):

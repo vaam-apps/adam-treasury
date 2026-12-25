@@ -113,6 +113,9 @@ treasury:
       balance: at_or_above
       # -- A member's applied usage this month against their cap.
       member_cap: at_or_above
+      # -- A budget's applied usage this month against its cap, and a member's part of it against the budget's cap for
+      # each member (`getBudgetAllowed`). A budget with a cap of 0 is ended and refuses whatever the comparison.
+      budget_cap: at_or_above
     retention:
       # -- How long after the intake window (7 days) a day's usage partition is detached and dropped, as digits and a
       # `d`: `1d` to `3650d`. The owner's decision of 2026-11-28: "drop after W plus a margin, default 90 days,

@@ -319,6 +319,42 @@ query mismatchedTopUpRows(field: String, owner: String, fromTime: String, toTime
   """)
   @allow(hasRole("operator"))
 
+type BudgetAllowedRow {
+  allowed           Boolean
+  refused           String?
+  spentMicros       BigInt
+  capMicros         BigInt?
+  memberSpentMicros BigInt
+  memberCapMicros   BigInt?
+}
+
+// May the member spend on the budget now? The rule is the ledger's read `ob_budget_allowed` (ADR 0020). The caller names
+// the owner, currency, revision and reference it believes the budget has. `refused` is, in this order: `budget_unset`
+// (no such budget, or an older revision: set it and ask again), `budget_superseded` (a higher revision, or this one with
+// another owner, currency or reference), `unknown_account`, `budget_cap`, `budget_member_cap`, then the owner's own
+// checks, those of `getAllowed`: `debt_limit`, `balance`, `member_cap`. Both caps are null for a budget the caller does
+// not know the terms of. `currency` is the currency's number; the procedure passes it and the modes.
+query budgetAllowedRow(budget: String, owner: String, currency: String, revision: BigInt, reference: String, member: String, debtLimitMode: String, balanceMode: String, memberCapMode: String, budgetCapMode: String): BudgetAllowedRow
+  @@sql("""
+    SELECT a.o_refused IS NULL AS "allowed", a.o_refused AS "refused", a.o_spent AS "spentMicros",
+           a.o_cap AS "capMicros", a.o_member_spent AS "memberSpentMicros", a.o_member_cap AS "memberCapMicros"
+    FROM ob_budget_allowed($1, $2, $3::smallint, $4, $5, $6, ob_micros(now()), $7, $8, $9, $10) a
+  """)
+  @allow(owner == auth().sub || hasRole("operator") || hasRole("producer"))
+
+type BudgetUsageRow {
+  member       String
+  amountMicros BigInt
+}
+
+// What each member spent on a budget in a UTC month, debited from `owner`, most first (`ob_budget_usage`, ADR 0020).
+query budgetUsageRows(budget: String, owner: String, currency: String, year: Int, month: Int): BudgetUsageRow[]
+  @@sql("""
+    SELECT u.o_member AS "member", u.o_amount AS "amountMicros"
+    FROM ob_budget_usage($1, $2, $3::smallint, $4::integer, $5::integer) u
+  """)
+  @allow(owner == auth().sub || hasRole("operator") || hasRole("producer"))
+
 type OwnerCurrency {
   owner    String @length(min: 1, max: 255)
   currency String @length(min: 1, max: 16)
@@ -349,6 +385,29 @@ procedure getBalance(args: OwnerCurrency): BalanceRow[]
   @allow(args.owner == auth().sub || hasRole("operator"))
 
 procedure getAllowed(args: AllowedInput): AllowedRow
+  @allow(args.owner == auth().sub || hasRole("operator") || hasRole("producer"))
+
+type BudgetAllowedInput {
+  budget    String @length(min: 1, max: 128)
+  owner     String @length(min: 1, max: 255)
+  currency  String @length(min: 1, max: 16)
+  revision  BigInt
+  reference String @length(min: 1, max: 128)
+  member    String @length(min: 1, max: 128)
+}
+
+procedure getBudgetAllowed(args: BudgetAllowedInput): BudgetAllowedRow
+  @allow(args.owner == auth().sub || hasRole("operator") || hasRole("producer"))
+
+type BudgetUsageInput {
+  budget   String @length(min: 1, max: 128)
+  owner    String @length(min: 1, max: 255)
+  currency String @length(min: 1, max: 16)
+  year     Int    @range(min: 1970, max: 9999)
+  month    Int    @range(min: 1, max: 12)
+}
+
+procedure getBudgetUsage(args: BudgetUsageInput): BudgetUsageRow[]
   @allow(args.owner == auth().sub || hasRole("operator") || hasRole("producer"))
 
 procedure listCredits(args: OwnerCurrency): CreditRow[]
@@ -438,10 +497,13 @@ type CreditBooked {
 mutation procedure grantCredit(args: CreditInput): CreditBooked
   @allow(hasRole("operator"))
 
+// `budget` names what the usage counts against, if anything (ADR 0020). It is part of the event's payload, and the event
+// is debited from `owner` either way.
 type UsageEventInput {
   eventId      String   @length(min: 1, max: 128)
   owner        String   @length(min: 1, max: 255)
   member       String   @length(min: 1, max: 128)
+  budget       String?  @length(min: 1, max: 128)
   currency     String   @length(min: 1, max: 16)
   amountMicros BigInt
   occurredAt   DateTime
@@ -473,10 +535,12 @@ type DimensionInput {
 
 // `currency` may be left out: the ledger then chooses it when it takes the event in, by the rule `getAllowed` answers
 // with (ADR 0017), and charges it there. A meter with no price in that currency is refused, never charged zero.
+// An event with a `budget` (ADR 0020) must give its currency, or it is a 422: a budget has one.
 type RawUsageEventInput {
   eventId    String           @length(min: 1, max: 128)
   owner      String           @length(min: 1, max: 255)
   member     String           @length(min: 1, max: 128)
+  budget     String?          @length(min: 1, max: 128)
   currency   String?          @length(min: 1, max: 16)
   meter      String           @length(min: 1, max: 64)
   quantity   BigInt
@@ -517,6 +581,28 @@ type MemberCapInput {
 // Sets, or with no `capMicros` removes, a member's monthly cap for an owner in a currency (`ob_set_member_cap`).
 mutation procedure setMemberCap(args: MemberCapInput): Done
   @allow(hasRole("operator"))
+
+type BudgetInput {
+  budget          String  @length(min: 1, max: 128)
+  owner           String  @length(min: 1, max: 255)
+  currency        String  @length(min: 1, max: 16)
+  revision        BigInt
+  capMicros       BigInt
+  memberCapMicros BigInt?
+  reference       String  @length(min: 1, max: 128)
+}
+
+type BudgetSet {
+  replayed Boolean
+}
+
+// Sets a budget, once per revision (`ob_set_budget`, ADR 0020): `owner` pays what every member spends on it, up to
+// `capMicros` a UTC month together and `memberCapMicros` each, if given. The highest revision wins; a lower one, or the
+// same with other terms, is a 409. A cap of zero ends the budget. The caller checks the owner's consent and names its
+// proof in `reference`; the ledger only compares it. An owner may not set one with a token of its own: a budget's id
+// belongs to the service that checks the consent.
+mutation procedure setBudget(args: BudgetInput): BudgetSet
+  @allow(hasRole("producer") || hasRole("operator"))
 
 type PriceListInput {
   yaml String @length(min: 1, max: 1048576)

@@ -21,6 +21,8 @@
 //!   [`settle_refund`], which book what a provider, read back, says succeeded;
 //! - top-ups (ADR 0003, amended 2026-11-28): [`TopUp`] and its port [`TopUpLedger`], [`MismatchField`],
 //!   [`UnrecordedTopUps`], and [`reconcile_pending`], which reads the pending ones back;
+//! - budgets (ADR 0020): [`Budget`] and its port [`BudgetLedger`], what one owner pays for several members, with a cap a
+//!   month;
 //! - the price book (ADR 0004): [`RawEvent`], [`Quantity`], [`Dimensions`], [`MeterId`], [`Rated`], [`Loaded`],
 //!   and its port, [`PriceBook`];
 //! - [`Error`], [`ErrorClass`] and [`Classify`], errors that tell a caller what to do.
@@ -29,6 +31,7 @@
 //! guide, rule 12); this crate names what goes in and out of them.
 
 mod amount;
+mod budget;
 mod config;
 mod error;
 mod id;
@@ -44,15 +47,16 @@ mod top_up;
 mod usage;
 
 pub use amount::Amount;
+pub use budget::{Budget, BudgetAllowed, BudgetLedger, BudgetQuestion, BudgetRefused};
 pub use config::{
     ConfigError, CreditSource, CurrencyEntry, CurrencyNumber, LabelEntry, LabelNumber,
     LedgerConfig, LotKind, LotOrder, MAX_EXPONENT, MAX_NUMBER, ReversalKind, Window, WithinKind,
 };
 pub use error::{Classify, Error, ErrorClass, IdKind, IdProblem};
 pub use id::{
-    AccountId, AccountLabel, CreditId, CurrencyCode, DimensionKey, DimensionValue, EventId,
-    MAX_CURRENCY_LEN, MAX_ID_LEN, MAX_LABEL_LEN, MAX_NAME_LEN, MAX_OWNER_LEN, MemberId, MeterId,
-    OwnerId,
+    AccountId, AccountLabel, BudgetId, BudgetReference, CreditId, CurrencyCode, DimensionKey,
+    DimensionValue, EventId, MAX_CURRENCY_LEN, MAX_ID_LEN, MAX_LABEL_LEN, MAX_NAME_LEN,
+    MAX_OWNER_LEN, MemberId, MeterId, OwnerId,
 };
 pub use outcome::{EventOutcome, RefusalReason};
 pub use payment::{

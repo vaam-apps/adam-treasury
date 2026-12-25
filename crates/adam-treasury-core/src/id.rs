@@ -161,6 +161,24 @@ caller_id!(
 );
 
 caller_id!(
+    /// The caller-given id of a budget: what several members of one owner spend on together, such as a shared project
+    /// (ADR 0020).
+    BudgetId,
+    IdKind::Budget,
+    MAX_ID_LEN,
+    printable
+);
+
+caller_id!(
+    /// What the caller proves the owner's consent to a budget with, for example the digest of a statement the owner
+    /// signed (ADR 0020). The ledger compares it and never reads it.
+    BudgetReference,
+    IdKind::BudgetReference,
+    MAX_ID_LEN,
+    printable
+);
+
+caller_id!(
     /// The caller-given id of a credit or a reversal: an external payment id, a grant id, an adjustment id, a refund
     /// or a chargeback id. Once-only within its source or kind (ADR 0002).
     CreditId,

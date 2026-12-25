@@ -243,6 +243,9 @@ pub struct AllowedPolicy {
     pub balance: RefuseWhen,
     /// The member's applied usage in the UTC month against their cap. With no cap, this check never refuses.
     pub member_cap: RefuseWhen,
+    /// A budget's applied usage in the UTC month against its cap, and a member's part of it against the budget's cap for
+    /// each member (ADR 0020). Only [`BudgetLedger::budget_allowed`](crate::BudgetLedger::budget_allowed) reads it.
+    pub budget_cap: RefuseWhen,
 }
 
 /// May the member spend for the owner in this currency now? A read for whoever serves the usage; the ledger itself
@@ -453,8 +456,13 @@ mod tests {
         }
         let policy = AllowedPolicy::default();
         assert_eq!(
-            [policy.debt_limit, policy.balance, policy.member_cap],
-            [RefuseWhen::AtOrAbove; 3]
+            [
+                policy.debt_limit,
+                policy.balance,
+                policy.member_cap,
+                policy.budget_cap
+            ],
+            [RefuseWhen::AtOrAbove; 4]
         );
     }
 

@@ -44,7 +44,7 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   the pooled pool that runs each statement of `PgLedger` in a transaction whose first statement is
   `set_config('statement_timeout', '<n>ms', true)`; with none, a statement runs as before, with no transaction. The
   retention run and the listener are not wrapped (they use the direct pool).
-- `migrator()`: the nineteen migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
+- `migrator()`: the twenty-one migrations, embedded. sqlx sends each file whole as one simple-protocol query, so no
   `BEGIN ATOMIC` body is split on `;`.
 - `PgLedger::new(&store, LedgerSettings, LedgerConfig)` takes the deployer's currencies, labels and lot order (ADR 0013). It
   implements `adam_treasury_core::LedgerStore` and `adam_treasury_core::PriceBook`. `load_price_list` parses the YAML
@@ -56,6 +56,8 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   file does not list is sent as `0`, which no row has, so the SQL refuses it by its own rules. The ledger passes the
   configuration to each function that needs it as `p_config jsonb` (`LedgerConfig::to_json`). `verify_config()` returns
   `Error::UnlistedNumbers` when the database holds a currency or label number the file does not list.
+- `PgLedger` implements `adam_treasury_core::BudgetLedger` (ADR 0020, proposed): `set_budget`, `budget_allowed` and
+  `budget_usage` call `ob_set_budget`, `ob_budget_allowed` and `ob_budget_usage`.
 - `PgLedger` implements `adam_treasury_core::PartitionRetention` (ADR 0001, point 10, amended 2026-11-28).
   `drop_expired_partitions(margin)` drops every partition whose whole day is older than the window plus the margin, and
   answers the days it dropped. `run_retention()` does so with `LedgerSettings::retention_margin` (default 90 days; the

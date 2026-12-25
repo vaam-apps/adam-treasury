@@ -66,6 +66,10 @@ pub enum IdKind {
     DimensionKey,
     /// A [`DimensionValue`](crate::DimensionValue).
     DimensionValue,
+    /// A [`BudgetId`](crate::BudgetId).
+    Budget,
+    /// A [`BudgetReference`](crate::BudgetReference).
+    BudgetReference,
 }
 
 impl fmt::Display for IdKind {
@@ -81,6 +85,8 @@ impl fmt::Display for IdKind {
             Self::Meter => "meter",
             Self::DimensionKey => "dimension key",
             Self::DimensionValue => "dimension value",
+            Self::Budget => "budget",
+            Self::BudgetReference => "budget reference",
         })
     }
 }

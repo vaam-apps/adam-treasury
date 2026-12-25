@@ -76,11 +76,13 @@ pub enum Rule {
     /// A mismatched top-up no top-up was recorded for can only be dismissed, never credited (ADR 0003, amended
     /// 2026-11-28).
     NoRecordedTerms,
+    /// A budget set at a revision that is not higher than the one kept, with other terms (ADR 0020).
+    BudgetRevision,
 }
 
 impl Rule {
     /// Every rule, in declaration order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::TooManyEvents,
         Self::NegativeAmount,
         Self::DifferingDuplicate,
@@ -109,6 +111,7 @@ impl Rule {
         Self::TopUpNotMismatched,
         Self::ResolutionConflict,
         Self::NoRecordedTerms,
+        Self::BudgetRevision,
     ];
 
     /// The rule's stable name, for logs and metrics.
@@ -143,6 +146,7 @@ impl Rule {
             Self::TopUpNotMismatched => "top_up_not_mismatched",
             Self::ResolutionConflict => "resolution_conflict",
             Self::NoRecordedTerms => "no_recorded_terms",
+            Self::BudgetRevision => "budget_revision",
         }
     }
 
@@ -186,6 +190,7 @@ impl Rule {
             Self::NoRecordedTerms => {
                 "no top-up was recorded for the payment: a mismatch like it can only be dismissed"
             }
+            Self::BudgetRevision => "the budget is already at this revision or a higher one",
         }
     }
 }
@@ -200,7 +205,8 @@ impl Classify for Rule {
             | Self::VersionConflict
             | Self::TopUpConflict
             | Self::TopUpNotMismatched
-            | Self::ResolutionConflict => ErrorClass::Conflict,
+            | Self::ResolutionConflict
+            | Self::BudgetRevision => ErrorClass::Conflict,
             Self::TooManyEvents
             | Self::NegativeAmount
             | Self::DifferingDuplicate

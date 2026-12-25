@@ -231,6 +231,10 @@ impl Client {
         get_balance,
         /// `getAllowed`: whether a member may spend now, with the numbers the verdict was made from.
         get_allowed,
+        /// `getBudgetAllowed`: whether a member may spend on a budget now (ADR 0020).
+        get_budget_allowed,
+        /// `getBudgetUsage`: what each member spent on a budget in a month.
+        get_budget_usage,
         /// `listCredits`: an owner's credit lots.
         list_credits,
         /// `getStatement`: a month's statement lines.
@@ -254,6 +258,8 @@ impl Client {
         set_debt_limit,
         /// `setMemberCap`: a member's monthly cap.
         set_member_cap,
+        /// `setBudget`: a budget's owner and caps at a revision (ADR 0020).
+        set_budget,
         /// `loadPriceList`: loads a YAML price list as a new version.
         load_price_list,
         /// `startTopUp`: asks the payment provider for a payment and its checkout.

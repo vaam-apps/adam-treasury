@@ -62,6 +62,7 @@ allowed:
   debt_limit: at_or_above   # refuse when debt >= limit; above: debt > limit; never: report only
   balance: at_or_above      # refuse when debt >= the drawable credit (net <= 0); above: net < 0; never
   member_cap: at_or_above   # refuse when the member's usage this month >= cap; above; never
+  budget_cap: at_or_above   # refuse when a budget's usage this month >= its cap, together or per member; above; never
 retention:
   margin: 90d               # drop a day's usage partition this long after the intake window (7 days); 1d to 3650d
   timeout: 5m               # the longest a retention run waits for a lock or runs a statement; 1s to 1h

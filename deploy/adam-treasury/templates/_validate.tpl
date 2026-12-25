@@ -217,12 +217,12 @@ The refusals values cannot say. Each names the value to change. Run before the c
   {{- end -}}
   {{- $allowed := dig "allowed" dict $config -}}
   {{- if not (kindIs "map" $allowed) -}}
-    {{- fail "treasury.config.allowed: a map of debt_limit, balance and member_cap" -}}
+    {{- fail "treasury.config.allowed: a map of debt_limit, balance, member_cap and budget_cap" -}}
   {{- end -}}
-  {{- $checks := list "debt_limit" "balance" "member_cap" -}}
+  {{- $checks := list "debt_limit" "balance" "member_cap" "budget_cap" -}}
   {{- range $key, $mode := $allowed -}}
     {{- if not (has $key $checks) -}}
-      {{- fail (printf "treasury.config.allowed.%s: not a check; the checks are debt_limit, balance and member_cap" $key) -}}
+      {{- fail (printf "treasury.config.allowed.%s: not a check; the checks are debt_limit, balance, member_cap and budget_cap" $key) -}}
     {{- end -}}
     {{- if not (has (toString $mode) (list "at_or_above" "above" "never")) -}}
       {{- fail (printf "treasury.config.allowed.%s: at_or_above, above or never" $key) -}}

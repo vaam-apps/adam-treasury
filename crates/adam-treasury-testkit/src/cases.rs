@@ -1244,6 +1244,7 @@ pub async fn allowed_compares_as_the_policy_says<S: LedgerStore>(store: S) {
         debt_limit,
         balance,
         member_cap,
+        budget_cap: RefuseWhen::Never,
     };
     let t = now(&store).await;
     let verdicts = async |who: &str, by: &str, policies: [AllowedPolicy; 3]| {

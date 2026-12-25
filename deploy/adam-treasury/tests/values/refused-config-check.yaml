@@ -1,4 +1,4 @@
-# expect: treasury.config.allowed.debt_limt: not a check; the checks are debt_limit, balance and member_cap
+# expect: treasury.config.allowed.debt_limt: not a check; the checks are debt_limit, balance, member_cap and budget_cap
 treasury:
   config:
     allowed:

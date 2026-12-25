@@ -63,7 +63,7 @@ A secret is never in the file: it names a file that holds it (a key ending in _f
     issuer, audience, issuer_internal (where the issuer is reached from here, never the public issuer; https, or
     http to a loopback or cluster-local host), jwks_url, roles_claim (a dotted path; default roles), role_map
     ({admin: operator, meter: producer}; default operator and producer as themselves)
-  allowed: {debt_limit, balance, member_cap}   each at_or_above (default), above or never
+  allowed: {debt_limit, balance, member_cap, budget_cap}   each at_or_above (default), above or never
   retention: {margin: 90d, timeout: 5m}        margin 1d to 3650d; timeout 1s to 1h
   payments: {unrecorded: refuse}               or credit
   reconcile: {pending_after: 15m, read_again_after: 15m, stop_after: 7d, last_read_for: 1d, every: 1m, batch: 100}

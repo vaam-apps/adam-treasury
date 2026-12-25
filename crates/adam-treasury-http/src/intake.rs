@@ -8,8 +8,8 @@
 //! differing repeat, an unpriced meter) it refuses itself, naming the events.
 
 use adam_treasury_core::{
-    Amount, CurrencyCode, DimensionKey, DimensionValue, Dimensions, EventId, Intake, IntakeReport,
-    MemberId, MeterId, OwnerId, Quantity, RawEvent, UsageEvent,
+    Amount, BudgetId, CurrencyCode, DimensionKey, DimensionValue, Dimensions, EventId, Intake,
+    IntakeReport, MemberId, MeterId, OwnerId, Quantity, RawEvent, UsageEvent,
 };
 use cratestack::CratestackError;
 
@@ -19,6 +19,12 @@ use crate::time::timestamp;
 
 /// The most events one call may carry: the ledger takes a batch of at most this many in one transaction.
 pub const MAX_EVENTS: usize = 1000;
+
+/// The budget an event names, if any.
+fn budget(id: Option<&str>) -> Result<Option<BudgetId>, CratestackError> {
+    id.map(|id| BudgetId::new(id).map_err(|e| invalid("budget", &e)))
+        .transpose()
+}
 
 /// The batch, read into the ledger's events.
 ///
@@ -41,6 +47,7 @@ pub fn events(batch: &UsageBatch) -> Result<Vec<UsageEvent>, CratestackError> {
                 currency: CurrencyCode::new(event.currency.as_str())
                     .map_err(|e| invalid("currency", &e))?,
                 member: MemberId::new(event.member.as_str()).map_err(|e| invalid("member", &e))?,
+                budget: budget(event.budget.as_deref())?,
                 amount: Amount::from_micros(event.amountMicros.get())
                     .map_err(|e| invalid("amountMicros", &e))?,
                 occurred_at: timestamp(&event.occurredAt, "occurredAt")?,
@@ -53,7 +60,7 @@ pub fn events(batch: &UsageBatch) -> Result<Vec<UsageEvent>, CratestackError> {
 ///
 /// # Errors
 ///
-/// `422` naming the field the ledger's types refuse, a dimension key given twice, or more than [`MAX_EVENTS`]
+/// `422` naming the field the ledger's types refuse, a dimension key given twice, a budget without a currency, or more than [`MAX_EVENTS`]
 /// events.
 pub fn raw_events(batch: &RawUsageBatch) -> Result<Vec<RawEvent>, CratestackError> {
     if batch.events.len() > MAX_EVENTS {
@@ -65,6 +72,12 @@ pub fn raw_events(batch: &RawUsageBatch) -> Result<Vec<RawEvent>, CratestackErro
         .events
         .iter()
         .map(|event| {
+            // The ledger may choose a currency its budget does not count (ADR 0020).
+            if event.budget.is_some() && event.currency.is_none() {
+                return Err(CratestackError::Validation(
+                    "currency: an event with a budget names its currency".to_owned(),
+                ));
+            }
             let mut dimensions = Dimensions::none();
             for dimension in &event.dimensions {
                 let key = DimensionKey::new(dimension.key.as_str())
@@ -89,6 +102,7 @@ pub fn raw_events(batch: &RawUsageBatch) -> Result<Vec<RawEvent>, CratestackErro
                     .map(|code| CurrencyCode::new(code).map_err(|e| invalid("currency", &e)))
                     .transpose()?,
                 member: MemberId::new(event.member.as_str()).map_err(|e| invalid("member", &e))?,
+                budget: budget(event.budget.as_deref())?,
                 meter: MeterId::new(event.meter.as_str()).map_err(|e| invalid("meter", &e))?,
                 quantity: Quantity::new(event.quantity.get())
                     .map_err(|e| invalid("quantity", &e))?,

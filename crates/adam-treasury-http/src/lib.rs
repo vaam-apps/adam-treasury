@@ -40,7 +40,7 @@ pub mod generated {
 use std::sync::Arc;
 use std::time::Duration;
 
-use adam_treasury_core::{LedgerStore, PaymentProvider, PriceBook, TopUpLedger};
+use adam_treasury_core::{BudgetLedger, LedgerStore, PaymentProvider, PriceBook, TopUpLedger};
 use cratestack::axum::Router;
 use cratestack::axum::extract::{Request, State};
 use cratestack::axum::http::{Method, StatusCode};
@@ -61,7 +61,7 @@ pub const API_PREFIX: &str = "/v1";
 pub const WEBHOOK_PATH: &str = "/webhooks/payments";
 
 /// The mutation procedures: each needs an `Idempotency-Key` header. Held equal to the schema by a test.
-pub const MUTATIONS: [&str; 11] = [
+pub const MUTATIONS: [&str; 12] = [
     "openAccount",
     "grantCredit",
     "recordUsage",
@@ -72,13 +72,16 @@ pub const MUTATIONS: [&str; 11] = [
     "recordRawUsage",
     "setDebtLimit",
     "setMemberCap",
+    "setBudget",
     "loadPriceList",
 ];
 
 /// The read procedures, which need none.
-pub const READS: [&str; 6] = [
+pub const READS: [&str; 8] = [
     "getBalance",
     "getAllowed",
+    "getBudgetAllowed",
+    "getBudgetUsage",
     "listCredits",
     "getStatement",
     "getUsageSeries",
@@ -247,7 +250,7 @@ pub fn router<L, P, A>(
     auth: A,
 ) -> Router
 where
-    L: PriceBook + TopUpLedger + 'static,
+    L: PriceBook + TopUpLedger + BudgetLedger + 'static,
     P: PaymentProvider + 'static,
     A: cratestack::AuthProvider,
 {
@@ -265,7 +268,7 @@ pub fn router_trusting_headers<L, P>(
     operators: headers::OperatorSubjects,
 ) -> Router
 where
-    L: PriceBook + TopUpLedger + 'static,
+    L: PriceBook + TopUpLedger + BudgetLedger + 'static,
     P: PaymentProvider + 'static,
 {
     let auth = headers::HeaderAuth::new(names.clone(), operators);
@@ -279,7 +282,7 @@ fn build<L, P, A>(
     person: Option<Arc<headers::HeaderNames>>,
 ) -> Router
 where
-    L: PriceBook + TopUpLedger + 'static,
+    L: PriceBook + TopUpLedger + BudgetLedger + 'static,
     P: PaymentProvider + 'static,
     A: cratestack::AuthProvider,
 {

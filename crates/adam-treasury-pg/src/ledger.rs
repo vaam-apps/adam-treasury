@@ -9,14 +9,14 @@ use std::time::{Duration, Instant};
 
 use adam_treasury_cell::Cell;
 use adam_treasury_core::{
-    AccountBalance, AccountId, AccountLabel, Allowed, AllowedPolicy, Amount, Balance, CreditId,
-    CreditTarget, Credited, CurrencyCode, Decided, DrainReport, EventId, EventOutcome, Intake,
-    IntakeReport, LabelNumber, LedgerConfig, LedgerError, LedgerStore, Loaded, LotKind, LotView,
-    MemberId, MismatchField, NewAccount, NotAllowed, Opened, OutcomeView, OwnerId,
-    PartitionRetention, PaymentView, PriceBook, PriceVersionId, PriceVersionView, Rated, RawEvent,
-    ReconcileSettings, RefusalReason, Resolution, Resolved, RetentionMargin, RetentionReport,
-    Reversal, Timestamp, TopUp, TopUpLedger, TopUpSettled, UnrecordedTopUps, UsageEvent, UtcDay,
-    UtcMonth, Window,
+    AccountBalance, AccountId, AccountLabel, Allowed, AllowedPolicy, Amount, Balance, Budget,
+    BudgetAllowed, BudgetId, BudgetLedger, BudgetQuestion, BudgetRefused, CreditId, CreditTarget,
+    Credited, CurrencyCode, Decided, DrainReport, EventId, EventOutcome, Intake, IntakeReport,
+    LabelNumber, LedgerConfig, LedgerError, LedgerStore, Loaded, LotKind, LotView, MemberId,
+    MismatchField, NewAccount, NotAllowed, Opened, OutcomeView, OwnerId, PartitionRetention,
+    PaymentView, PriceBook, PriceVersionId, PriceVersionView, Rated, RawEvent, ReconcileSettings,
+    RefusalReason, Resolution, Resolved, RetentionMargin, RetentionReport, Reversal, Timestamp,
+    TopUp, TopUpLedger, TopUpSettled, UnrecordedTopUps, UsageEvent, UtcDay, UtcMonth, Window,
 };
 use adam_treasury_metrics::{Counter, Gauge, Histogram, global};
 use sqlx::PgPool;
@@ -386,6 +386,7 @@ struct IntakeBatch<'a> {
     owners: Vec<&'a str>,
     currencies: Vec<Option<i16>>,
     members: Vec<&'a str>,
+    budgets: Vec<Option<&'a str>>,
     amounts: Vec<Option<i64>>,
     occurred: Vec<i64>,
     meters: Vec<Option<&'a str>>,
@@ -405,6 +406,7 @@ impl<'a> IntakeBatch<'a> {
                 Some(ledger.currency_no(&e.currency)),
                 e.member.as_str(),
             );
+            batch.budgets.push(e.budget.as_ref().map(BudgetId::as_str));
             batch.amounts.push(Some(e.amount.micros()));
             batch.occurred.push(e.occurred_at.unix_micros());
             batch.meters.push(None);
@@ -423,6 +425,7 @@ impl<'a> IntakeBatch<'a> {
                 e.currency.as_ref().map(|code| ledger.currency_no(code)),
                 e.member.as_str(),
             );
+            batch.budgets.push(e.budget.as_ref().map(BudgetId::as_str));
             batch.amounts.push(None);
             batch.occurred.push(e.occurred_at.unix_micros());
             batch.meters.push(Some(e.meter.as_str()));
@@ -556,7 +559,7 @@ impl PgLedger {
             // The currencies a raw event leaves out are chosen first, in the same statement (ADR 0017).
             "SELECT o_event_id, o_answer \
              FROM ob_intake($1, $2, ob_spend_currencies($1, $2, $3, $6, $14::jsonb), $4, $5, $6, $7, $8, $9, $10, \
-                            $11, $12, $13, $14::jsonb)",
+                            $11, $12, $13, $14::jsonb, $15)",
         )
         .bind(batch.ids)
         .bind(batch.owners)
@@ -572,6 +575,7 @@ impl PgLedger {
         .bind(i32::from(window.days()))
         .bind(window.skew_micros())
         .bind(self.config_arg())
+        .bind(batch.budgets)
         .fetch_all(&self.pool)
         .await
         .map_err(ledger_error)?;
@@ -993,6 +997,94 @@ impl PriceBook for PgLedger {
     #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "intake_raw"))]
     async fn intake_raw(&self, events: &[RawEvent]) -> Result<IntakeReport, LedgerError> {
         self.take_in(IntakeBatch::raw(events, self)).await
+    }
+}
+
+impl BudgetLedger for PgLedger {
+    #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "set_budget"))]
+    async fn set_budget(&self, budget: &Budget) -> Result<bool, LedgerError> {
+        sqlx::query_scalar("SELECT ob_set_budget($1, $2, $3, $4, $5, $6, $7, $8::jsonb)")
+            .bind(budget.id.as_str())
+            .bind(budget.owner.as_str())
+            .bind(self.currency_no(&budget.currency))
+            .bind(budget.revision)
+            .bind(budget.cap.micros())
+            .bind(budget.member_cap.map(Amount::micros))
+            .bind(budget.reference.as_str())
+            .bind(self.config_arg())
+            .fetch_one(&self.pool)
+            .await
+            .map_err(ledger_error)
+    }
+
+    #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "budget_allowed"))]
+    async fn budget_allowed(
+        &self,
+        question: &BudgetQuestion,
+        at: Timestamp,
+        policy: AllowedPolicy,
+    ) -> Result<BudgetAllowed, LedgerError> {
+        let (refused, spent, cap, member_spent, member_cap): (
+            Option<String>,
+            i64,
+            Option<i64>,
+            i64,
+            Option<i64>,
+        ) = sqlx::query_as(
+            "SELECT o_refused, o_spent, o_cap, o_member_spent, o_member_cap \
+             FROM ob_budget_allowed($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(question.id.as_str())
+        .bind(question.owner.as_str())
+        .bind(self.currency_no(&question.currency))
+        .bind(question.revision)
+        .bind(question.reference.as_str())
+        .bind(question.member.as_str())
+        .bind(at.unix_micros())
+        .bind(policy.debt_limit.as_str())
+        .bind(policy.balance.as_str())
+        .bind(policy.member_cap.as_str())
+        .bind(policy.budget_cap.as_str())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(ledger_error)?;
+        Ok(BudgetAllowed {
+            refused: refused
+                .map(|name| BudgetRefused::parse(&name).ok_or_else(corrupt))
+                .transpose()?,
+            spent: amount(spent)?,
+            cap: cap.map(amount).transpose()?,
+            member_spent: amount(member_spent)?,
+            member_cap: member_cap.map(amount).transpose()?,
+        })
+    }
+
+    #[tracing::instrument(name = "db.query", skip_all, fields(db.system = "postgresql", db.operation = "budget_usage"))]
+    async fn budget_usage(
+        &self,
+        budget: &BudgetId,
+        owner: &OwnerId,
+        currency: &CurrencyCode,
+        month: UtcMonth,
+    ) -> Result<Vec<(MemberId, Amount)>, LedgerError> {
+        let rows: Vec<(String, i64)> =
+            sqlx::query_as("SELECT o_member, o_amount FROM ob_budget_usage($1, $2, $3, $4, $5)")
+                .bind(budget.as_str())
+                .bind(owner.as_str())
+                .bind(self.currency_no(currency))
+                .bind(month.year())
+                .bind(i32::from(month.month()))
+                .fetch_all(&self.pool)
+                .await
+                .map_err(ledger_error)?;
+        rows.into_iter()
+            .map(|(member, micros)| {
+                Ok((
+                    MemberId::new(member).map_err(|_| corrupt())?,
+                    amount(micros)?,
+                ))
+            })
+            .collect()
     }
 }
 

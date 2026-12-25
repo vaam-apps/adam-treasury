@@ -543,7 +543,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "getAllowed verdicts",
-      "description": "getAllowed answers per second by verdict, the deciding check (debt_limit, balance, member_cap) and the mode it ran under: a rise of refusals is usage being stopped.",
+      "description": "getAllowed answers per second by verdict, the deciding check (debt_limit, balance, member_cap, budget_cap, budget_member_cap) and the mode it ran under: a rise of refusals is usage being stopped.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

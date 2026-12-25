@@ -77,6 +77,7 @@ pub fn raw(
         owner: adam_treasury_core::OwnerId::new("o1").expect("an owner"),
         currency: Some(eur()),
         member: adam_treasury_core::MemberId::new("m1").expect("a member"),
+        budget: None,
         meter: adam_treasury_core::MeterId::new(meter).expect("a meter"),
         quantity: Quantity::new(quantity).expect("a quantity"),
         dimensions: dimensions
@@ -116,7 +117,9 @@ fn refused_at<T: std::fmt::Debug>(result: Result<T, LedgerError>) -> (Rule, u32,
 
 /// Configures the store, opens `a1` for `o1` in EUR with 1 000 000 paid in, and loads the example list at a minute
 /// from now with an input price of 150 per million tokens. Returns the clock it read.
-async fn with_a_version<S: PriceBook>(store: &S) -> (Timestamp, adam_treasury_core::Loaded) {
+pub(crate) async fn with_a_version<S: PriceBook>(
+    store: &S,
+) -> (Timestamp, adam_treasury_core::Loaded) {
     open(store, "a1", "o1", eur(), "main").await;
     pay(store, "p1", "a1", 1_000_000).await;
     let t = now(store).await;

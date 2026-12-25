@@ -2,6 +2,187 @@
   "format": 1,
   "domain": "cratestack/op-contract/v1",
   "contracts": {
+    "015cc16abd1937099ccc57ca12d98e747991376d4cd5876a035f738417143e88": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "budget",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "member",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reference",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "revision",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              }
+            ],
+            "name": "BudgetAllowedInput"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "allowed",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "capMicros",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberCapMicros",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberSpentMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "refused",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "spentMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              }
+            ],
+            "name": "BudgetAllowedRow"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/getBudgetAllowed",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "BudgetAllowedInput"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "getBudgetAllowed",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "BudgetAllowedRow"
+        }
+      },
+      "transport": "rest",
+      "verb": "query"
+    },
     "02bb5d84c66a32f30cc472a50b6a942cbde5b12c074fc71986d3441caf996e40": {
       "closure": {
         "enums": [],
@@ -2763,6 +2944,257 @@
       "transport": "rest",
       "verb": "mutation"
     },
+    "827eaf2f0923c9ca4f3d5415c53d99e9b107e4317ca32533032310b14374aca8": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "key",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "value",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "DimensionInput"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "answer",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "eventId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "EventAnswer"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "accepted",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "answers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EventAnswer"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "replayed",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "IntakeResult"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "events",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RawUsageEventInput"
+                }
+              }
+            ],
+            "name": "RawUsageBatch"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "budget",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "dimensions",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DimensionInput"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "eventId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "member",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "meter",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "occurredAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DateTime"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "quantity",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              }
+            ],
+            "name": "RawUsageEventInput"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/recordRawUsage",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "RawUsageBatch"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "recordRawUsage",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "IntakeResult"
+        }
+      },
+      "transport": "rest",
+      "verb": "mutation"
+    },
     "83928ae00f699ee59a5727ee31c628d126ec5114ce81ed8944587663fe413fd3": {
       "closure": {
         "enums": [
@@ -3371,6 +3803,132 @@
       "transport": "rest",
       "verb": "mutation"
     },
+    "a63f3bc4fe7cdcb84434066161809d4155559e6afaa5896da63ff0764c60c036": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "budget",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "month",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "year",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "BudgetUsageInput"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "amountMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "member",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "BudgetUsageRow"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/getBudgetUsage",
+      "kind": "sequence",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "BudgetUsageInput"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "getBudgetUsage",
+        "return_type": {
+          "arity": "list",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "BudgetUsageRow"
+        }
+      },
+      "transport": "rest",
+      "verb": "query"
+    },
     "ab7ddfa4409db771a92107e0be2c9d317f926e28f9a659e01558fec27ec81622": {
       "closure": {
         "enums": [],
@@ -3744,6 +4302,208 @@
       "procedure": null,
       "transport": "rest",
       "verb": "get"
+    },
+    "b7db3df8434dfb309a62cb6431c0706f5eb06c8c8a1d5c15b060d0f76fe334ad": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "answer",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "eventId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "EventAnswer"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "accepted",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "answers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EventAnswer"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "replayed",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "IntakeResult"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "events",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "UsageEventInput"
+                }
+              }
+            ],
+            "name": "UsageBatch"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "amountMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "budget",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "eventId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "member",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "occurredAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DateTime"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "UsageEventInput"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/recordUsage",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "UsageBatch"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "recordUsage",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "IntakeResult"
+        }
+      },
+      "transport": "rest",
+      "verb": "mutation"
     },
     "bb579d8189bd2146d352887cc8f40549df5e2970aaae71067bbbd37cc505b8ee": {
       "closure": {
@@ -4723,6 +5483,143 @@
       "transport": "rest",
       "verb": "mutation"
     },
+    "dd6ce8d49e71b5eea9be6223fe423d64d6ec954a05b203a07f097028fede4218": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "budget",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "capMicros",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "currency",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberCapMicros",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reference",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "revision",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BigInt"
+                }
+              }
+            ],
+            "name": "BudgetInput"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "replayed",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              }
+            ],
+            "name": "BudgetSet"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "POST /$procs/setBudget",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "args",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "BudgetInput"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "setBudget",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "BudgetSet"
+        }
+      },
+      "transport": "rest",
+      "verb": "mutation"
+    },
     "fa494cbc5451e82fb9f9f63272b84c31d8dd39c1b342e4726b1dd89816db42f7": {
       "closure": {
         "enums": [],
@@ -5180,6 +6077,39 @@
         "POST /$procs/recordRawUsage": "d8bd500e1a508d16094fc9e5a916831d10389a7b6fb853cc8b2b25111c794b9c",
         "POST /$procs/recordUsage": "02bb5d84c66a32f30cc472a50b6a942cbde5b12c074fc71986d3441caf996e40",
         "POST /$procs/resolveTopUp": "83928ae00f699ee59a5727ee31c628d126ec5114ce81ed8944587663fe413fd3",
+        "POST /$procs/setDebtLimit": "ce52473d48e835ecb95b6b87230311fbd886f49461f5f09d270c799998901666",
+        "POST /$procs/setMemberCap": "6d53a5ba7a668d1fccb3a09d6620274f5c2a9677024d43bf19994570bd2af590",
+        "POST /$procs/startTopUp": "0634f0385fa6084c534183a32bdeb4aec64890c145244254044435797c920de2"
+      }
+    },
+    {
+      "client_contract": "79a1e1d7e969e2dec08c56ffbcd2846560254d163a94ecd8992731d9d28a44b4",
+      "locked_at": "2026-12-25",
+      "note": "budgets (ADR 0020)",
+      "ops": {
+        "GET /accounts": "bb579d8189bd2146d352887cc8f40549df5e2970aaae71067bbbd37cc505b8ee",
+        "GET /accounts/{id}": "b5acca7c50a203dada5284b8a5c9a83eaa405af998bc521d64be1d98ed0bbbfa",
+        "GET /lots": "25771176cccabd5bea211c41d5df76c07744d85ed30cbb36e9cd86058c8d776a",
+        "GET /lots/{id}": "0a3d073e6279db0fc3da8c6ad1c58fd333632851d36b35612c608c80574f5caa",
+        "GET /usage_outcomes": "90e29abaa7467468fe25a70d9734cb70809e86b28846b1a0f3145e75f87e90e1",
+        "GET /usage_outcomes/{id}": "4dba030c4e4b77a04b9975f6a22b5d6a33cbb09f198ee7ab3bc2eb538ac994ca",
+        "POST /$procs/getAllowed": "20c76b101886e74689f8fabd84c3a9731b96459ef249d9c3f93ff122daa326c5",
+        "POST /$procs/getBalance": "37be8392b8a2578c288d7753d2ef611e664e403588691c45996589e1e9a99bc1",
+        "POST /$procs/getBudgetAllowed": "015cc16abd1937099ccc57ca12d98e747991376d4cd5876a035f738417143e88",
+        "POST /$procs/getBudgetUsage": "a63f3bc4fe7cdcb84434066161809d4155559e6afaa5896da63ff0764c60c036",
+        "POST /$procs/getStatement": "ab7ddfa4409db771a92107e0be2c9d317f926e28f9a659e01558fec27ec81622",
+        "POST /$procs/getUsageSeries": "bcd0a49de7d74d82a607f3ff6ec06dc398da18a6938d584ce3cd447a99867f94",
+        "POST /$procs/grantCredit": "cb9b5018195c451c2a1be264ac2b870dbbb938dd2eeba62ca74c7d11d8feb49f",
+        "POST /$procs/listCredits": "5c4ddfaf28017049b8972a6fc1c42f1214b40d7a47935c43469f2a6a3ed51601",
+        "POST /$procs/listMismatchedTopUps": "55ba4e4a19e684e8acd2c93365194cdd94ecb03c2687b452c956fcb9ab27b4db",
+        "POST /$procs/loadPriceList": "7a2017ea53a65b710b03da9bcc56827bafe33c63b1992737a12df35469a9519d",
+        "POST /$procs/openAccount": "bf3c0d6c6464bd734b701cce21bebe3b75cc974be6f3822d03faf479f60dd862",
+        "POST /$procs/reconcilePayment": "fa494cbc5451e82fb9f9f63272b84c31d8dd39c1b342e4726b1dd89816db42f7",
+        "POST /$procs/reconcileRefund": "a13abe1675434d57d4e63232e493a29876334b50fe985e90ecb069e6c7a6973a",
+        "POST /$procs/recordRawUsage": "827eaf2f0923c9ca4f3d5415c53d99e9b107e4317ca32533032310b14374aca8",
+        "POST /$procs/recordUsage": "b7db3df8434dfb309a62cb6431c0706f5eb06c8c8a1d5c15b060d0f76fe334ad",
+        "POST /$procs/resolveTopUp": "83928ae00f699ee59a5727ee31c628d126ec5114ce81ed8944587663fe413fd3",
+        "POST /$procs/setBudget": "dd6ce8d49e71b5eea9be6223fe423d64d6ec954a05b203a07f097028fede4218",
         "POST /$procs/setDebtLimit": "ce52473d48e835ecb95b6b87230311fbd886f49461f5f09d270c799998901666",
         "POST /$procs/setMemberCap": "6d53a5ba7a668d1fccb3a09d6620274f5c2a9677024d43bf19994570bd2af590",
         "POST /$procs/startTopUp": "0634f0385fa6084c534183a32bdeb4aec64890c145244254044435797c920de2"
