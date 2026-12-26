@@ -55,7 +55,7 @@ async fn migrations_apply_once_and_every_function_answers() {
     migrator().run(&pool).await.expect("a second run");
     assert_eq!(
         scalar(&pool, "SELECT count(*) FROM _sqlx_migrations").await,
-        20
+        22
     );
     // The flag of owners past their debt limit is a view, read as a plain query (ADR 0001, amended, E3).
     assert_eq!(
@@ -76,6 +76,9 @@ async fn migrations_apply_once_and_every_function_answers() {
         "ob_add_debt",
         "ob_allowed",
         "ob_balance_of",
+        "ob_budget_allowed",
+        "ob_budget_hash",
+        "ob_budget_usage",
         "ob_check_outcome_decided",
         "ob_check_reversal_cap",
         "ob_check_txn_balanced",
@@ -138,6 +141,7 @@ async fn migrations_apply_once_and_every_function_answers() {
         "ob_retention_try_lock",
         "ob_retention_unlock",
         "ob_reverse",
+        "ob_set_budget",
         "ob_round_half_even",
         "ob_set_debt_limit",
         "ob_set_member_cap",

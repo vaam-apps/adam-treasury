@@ -148,6 +148,7 @@ pub fn event(id: &str, who: &str, by: &str, amount: i64, at: Timestamp) -> Usage
         owner: owner(who),
         currency: eur(),
         member: member(by),
+        budget: None,
         amount: micros(amount),
         occurred_at: at,
     }

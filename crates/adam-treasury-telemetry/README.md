@@ -117,7 +117,7 @@ Names below are OTLP names; a Prometheus-compatible store has them as `treasury_
 | `treasury.queue.backlog` | gauge | none | Events received and not yet decided, counted up to 1 000 000 (that value means "at least") |
 | `treasury.queue.oldest_age` | gauge, s | none | Age of the oldest of them |
 | `treasury.ledger.postings` | counter | `kind` (`usage_debit`, `credit`, `allowance`, `reversal`) | Transactions booked; replays not counted |
-| `treasury.allowed.checks` | counter | `verdict` (`allowed`, `refused`), `check` (`debt_limit`, `balance`, `member_cap`, `none`, `other`), `mode` (`at_or_above`, `above`, `never`: the deployer's comparison for that check; `none` when allowed) | `getAllowed` verdicts |
+| `treasury.allowed.checks` | counter | `verdict` (`allowed`, `refused`), `check` (`debt_limit`, `balance`, `member_cap`, `budget_cap`, `budget_member_cap`, `none`, `other`), `mode` (`at_or_above`, `above`, `never`: the deployer's comparison for that check; `none` when allowed) | `getAllowed` and `getBudgetAllowed` verdicts |
 | `treasury.telemetry.dropped` | counter | `signal` (`traces`, `logs`) | Spans or logs dropped because the exporter's queue (4096) was full |
 | `treasury.telemetry.exports` | counter | `signal` (`traces`, `metrics`, `logs`), `result` (`ok`, `failed`) | Export requests to the collector; `failed` is after the SDK's retries |
 | `treasury.partitions.dropped` | counter | none | Usage partitions the retention job detached and dropped |

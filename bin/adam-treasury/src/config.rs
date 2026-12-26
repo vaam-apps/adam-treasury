@@ -40,11 +40,13 @@
 //! # auth: {mode: headers, owner_header: x-account-id, subject_header: x-edge-sub}
 //! #   headers: no token is verified; only behind a NetworkPolicy or mTLS. The person comes from the two headers, whose
 //! #   names default as shown; no issuer key goes with it. No caller is an operator unless its subject header is
-//! #   listed: operator_subjects: [ops-alice] (ADR 0018).
+//! #   listed: operator_subjects: [ops-alice] (ADR 0018), and only these and budget_subjects: [svc-gateway] set a
+//! #   budget (ADR 0020).
 //! allowed:                    # how getAllowed judges: at_or_above (default), above or never
 //!   debt_limit: at_or_above
 //!   balance: at_or_above
 //!   member_cap: at_or_above
+//!   budget_cap: at_or_above
 //! retention:
 //!   margin: 90d               # drop a day's usage partition this long after the intake window; 1d to 3650d
 //!   timeout: 5m               # the longest a run waits for a lock; 1s to 1h
@@ -108,7 +110,7 @@ use adam_treasury_core::{
     UnrecordedTopUps, WithinKind,
 };
 use adam_treasury_http::headers::{
-    DEFAULT_OWNER_HEADER, DEFAULT_SUBJECT_HEADER, HeaderNames, OperatorSubjects,
+    BudgetSubjects, DEFAULT_OWNER_HEADER, DEFAULT_SUBJECT_HEADER, HeaderNames, OperatorSubjects,
 };
 use adam_treasury_jwt::{JwtConfig, RoleMap};
 use adam_treasury_pg::PoolSettings;
@@ -155,6 +157,8 @@ pub struct Settings {
     /// The subjects that get the role `operator` in the headers mode (`auth.operator_subjects`, ADR 0018). Empty:
     /// nobody is an operator.
     pub operator_subjects: OperatorSubjects,
+    /// The subjects that may set a budget in the headers mode (`auth.budget_subjects`, ADR 0020). Empty: only an operator.
+    pub budget_subjects: BudgetSubjects,
     /// The currencies and labels and their numbers, and the order lots are drawn in (ADR 0013).
     pub ledger: LedgerConfig,
     /// How `getAllowed` compares its numbers: the file's `allowed`, or the default.
@@ -578,6 +582,7 @@ struct AuthFile {
     owner_header: Option<String>,
     subject_header: Option<String>,
     operator_subjects: Option<Vec<String>>,
+    budget_subjects: Option<Vec<String>>,
     issuer: Option<String>,
     audience: Option<String>,
     issuer_internal: Option<String>,
@@ -806,6 +811,8 @@ struct AllowedFile {
     balance: Mode,
     #[serde(default)]
     member_cap: Mode,
+    #[serde(default)]
+    budget_cap: Mode,
 }
 
 /// A comparison as the file names it; [`RefuseWhen`] in the core.
@@ -843,7 +850,7 @@ fn parse_file(yaml: &str) -> Result<File> {
              direct_url_file, pool: maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs and \
              maxLifetimeMs in whole milliseconds, and statementTimeoutMs), `currencies` (id, code and exponent), \
              `labels` (id and name), `lots` (kind and within), `auth` (mode, token or headers; owner_header and \
-             subject_header and operator_subjects; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance and member_cap, each at_or_above, above or \
+             subject_header, operator_subjects and budget_subjects; issuer, audience, issuer_internal, jwks_url, roles_claim and role_map), `allowed` (debt_limit, balance, member_cap and budget_cap, each at_or_above, above or \
              never), `retention` (margin, a number of days written like 90d, and timeout, like 300s or 5m), `payments` \
              (unrecorded, refuse or credit), `reconcile` (pending_after, read_again_after, stop_after, last_read_for and \
              every, spans written like 15m, 2h or 7d, and batch), `price_book` (file and every, like 30s), `vpay` (base_url, token_file, client, token, \
@@ -949,11 +956,13 @@ impl Settings {
             auth: auth(&file.auth)?,
             trusted_headers: trusted_headers(&file.auth)?,
             operator_subjects: operator_subjects(&file.auth)?,
+            budget_subjects: budget_subjects(&file.auth)?,
             ledger,
             allowed: AllowedPolicy {
                 debt_limit: file.allowed.debt_limit.into(),
                 balance: file.allowed.balance.into(),
                 member_cap: file.allowed.member_cap.into(),
+                budget_cap: file.allowed.budget_cap.into(),
             },
             retention_margin,
             retention_timeout,
@@ -1027,6 +1036,7 @@ fn trusted_headers(file: &AuthFile) -> Result<Option<HeaderNames>> {
             ("owner_header", file.owner_header.is_some()),
             ("subject_header", file.subject_header.is_some()),
             ("operator_subjects", file.operator_subjects.is_some()),
+            ("budget_subjects", file.budget_subjects.is_some()),
         ] {
             if present {
                 bail!("the configuration file: auth.{key} needs auth.mode: headers");
@@ -1063,6 +1073,13 @@ fn trusted_headers(file: &AuthFile) -> Result<Option<HeaderNames>> {
 fn operator_subjects(file: &AuthFile) -> Result<OperatorSubjects> {
     OperatorSubjects::new(file.operator_subjects.iter().flatten().map(String::as_str))
         .map_err(|error| anyhow::anyhow!("the configuration file: auth.operator_subjects: {error}"))
+}
+
+/// The headers mode's setters of budgets (ADR 0020): the subjects named in `auth.budget_subjects`. Absent or empty, only an
+/// operator sets one.
+fn budget_subjects(file: &AuthFile) -> Result<BudgetSubjects> {
+    BudgetSubjects::new(file.budget_subjects.iter().flatten().map(String::as_str))
+        .map_err(|error| anyhow::anyhow!("the configuration file: auth.budget_subjects: {error}"))
 }
 
 /// The token verifier's settings: an issuer and an audience together, or neither. Nothing in the headers mode.
@@ -1472,6 +1489,11 @@ mod tests {
                 "auth.role_map",
             ),
             ("auth: {owner_header: x-tenant}\n", "auth.owner_header"),
+            ("auth: {budget_subjects: [svc]}\n", "auth.budget_subjects"),
+            (
+                "auth: {mode: headers, budget_subjects: ['a b']}\n",
+                "auth.budget_subjects",
+            ),
             (
                 "auth: {operator_subjects: [ops]}\n",
                 "auth.operator_subjects",
@@ -1507,6 +1529,10 @@ mod tests {
         assert!(message(with("auth: {mode: trust}\n")).contains("configuration file"));
         // Nobody is an operator unless the file lists the subject (ADR 0018).
         assert!(headers.operator_subjects.is_empty());
+        assert!(headers.budget_subjects.is_empty());
+        let setters = with("auth: {mode: headers, budget_subjects: [svc-a]}\n").unwrap();
+        assert!(setters.budget_subjects.contains("svc-a"));
+        assert!(setters.operator_subjects.is_empty(), "never an operator");
         let listed =
             with("auth: {mode: headers, operator_subjects: [ops-a, ops-b, ops-a]}\n").unwrap();
         assert_eq!(listed.operator_subjects.len(), 2);
@@ -1627,6 +1653,7 @@ mod tests {
             debt_limit,
             balance,
             member_cap,
+            budget_cap: RefuseWhen::AtOrAbove,
         }
     }
 
@@ -1648,6 +1675,13 @@ mod tests {
             (
                 "allowed: {debt_limit: never, balance: never, member_cap: never}\n",
                 policy(Never, Never, Never),
+            ),
+            (
+                "allowed: {budget_cap: above}\n",
+                AllowedPolicy {
+                    budget_cap: Above,
+                    ..AllowedPolicy::default()
+                },
             ),
         ] {
             assert_eq!(with(extra).unwrap().allowed, expected, "{extra:?}");

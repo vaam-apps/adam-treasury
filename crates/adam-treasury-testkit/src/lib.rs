@@ -23,6 +23,9 @@
 //! read back compared with its top-up, the credit booked from the recorded terms once, and the pending ones claimed
 //! for reconciliation once.
 //!
+//! [`budget_conformance!`] runs the cases of budgets ([`budgets`], ADR 0020): one owner pays for several members, up to a
+//! cap a month.
+//!
 //! [`payment_conformance!`] does the same for a payment provider adapter ([`payments`], ADR 0003), against a
 //! stand-in for the provider that the adapter reaches over the network.
 //!
@@ -32,6 +35,7 @@
 // The cases are tests: they panic on anything unexpected, by design.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod budgets;
 pub mod cases;
 pub mod fixtures;
 pub mod payments;
@@ -165,6 +169,44 @@ macro_rules! price_book_conformance {
             a_currency_in_debt_is_passed_over_for_one_with_money,
             a_chosen_currency_with_no_price_is_refused_never_charged_zero,
         );
+    };
+}
+
+/// Runs every conformance case of budgets (ADR 0020) against the store `$factory` makes: `async fn() -> Option<S>` where
+/// `S` implements [`BudgetLedger`](adam_treasury_core::BudgetLedger) and [`PriceBook`](adam_treasury_core::PriceBook), a
+/// fresh empty store per case, or `None` to skip it.
+#[macro_export]
+macro_rules! budget_conformance {
+    ($factory:path) => {
+        $crate::__budget_cases!(
+            $factory;
+            a_budget_counts_every_member_and_refuses_at_its_cap,
+            a_budgets_member_cap_stops_that_member_only,
+            a_budget_is_set_once_per_revision,
+            a_budget_answers_only_a_caller_that_knows_it,
+            a_budget_of_zero_always_refuses,
+            a_budget_handed_over_starts_at_zero,
+            a_budget_starts_again_each_month,
+            a_budget_keeps_the_owners_own_checks,
+            an_events_budget_is_part_of_its_payload,
+            a_budget_counts_its_own_currency,
+            a_raw_event_counts_against_its_budget,
+        );
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __budget_cases {
+    ($factory:path; $($case:ident),* $(,)?) => {
+        $(
+            #[::tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                if let Some(store) = $factory().await {
+                    $crate::budgets::$case(store).await;
+                }
+            }
+        )*
     };
 }
 

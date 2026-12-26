@@ -117,6 +117,36 @@
       "contract_digest": "37be8392b8a2578c288d7753d2ef611e664e403588691c45996589e1e9a99bc1"
     },
     {
+      "key": "POST /$procs/getBudgetAllowed",
+      "kind": "procedure",
+      "allow": [
+        "args.owner == auth().sub || hasRole(\"operator\") || hasRole(\"producer\")"
+      ],
+      "deny": [],
+      "roles": [
+        "operator",
+        "producer"
+      ],
+      "requires_principal": true,
+      "unanalysed": [],
+      "contract_digest": "015cc16abd1937099ccc57ca12d98e747991376d4cd5876a035f738417143e88"
+    },
+    {
+      "key": "POST /$procs/getBudgetUsage",
+      "kind": "procedure",
+      "allow": [
+        "args.owner == auth().sub || hasRole(\"operator\") || hasRole(\"producer\")"
+      ],
+      "deny": [],
+      "roles": [
+        "operator",
+        "producer"
+      ],
+      "requires_principal": true,
+      "unanalysed": [],
+      "contract_digest": "a63f3bc4fe7cdcb84434066161809d4155559e6afaa5896da63ff0764c60c036"
+    },
+    {
       "key": "POST /$procs/getStatement",
       "kind": "procedure",
       "allow": [
@@ -255,7 +285,7 @@
       ],
       "requires_principal": true,
       "unanalysed": [],
-      "contract_digest": "d8bd500e1a508d16094fc9e5a916831d10389a7b6fb853cc8b2b25111c794b9c"
+      "contract_digest": "827eaf2f0923c9ca4f3d5415c53d99e9b107e4317ca32533032310b14374aca8"
     },
     {
       "key": "POST /$procs/recordUsage",
@@ -270,7 +300,7 @@
       ],
       "requires_principal": true,
       "unanalysed": [],
-      "contract_digest": "02bb5d84c66a32f30cc472a50b6a942cbde5b12c074fc71986d3441caf996e40"
+      "contract_digest": "b7db3df8434dfb309a62cb6431c0706f5eb06c8c8a1d5c15b060d0f76fe334ad"
     },
     {
       "key": "POST /$procs/resolveTopUp",
@@ -285,6 +315,21 @@
       "requires_principal": true,
       "unanalysed": [],
       "contract_digest": "83928ae00f699ee59a5727ee31c628d126ec5114ce81ed8944587663fe413fd3"
+    },
+    {
+      "key": "POST /$procs/setBudget",
+      "kind": "procedure",
+      "allow": [
+        "hasRole(\"producer\") || hasRole(\"operator\")"
+      ],
+      "deny": [],
+      "roles": [
+        "operator",
+        "producer"
+      ],
+      "requires_principal": true,
+      "unanalysed": [],
+      "contract_digest": "dd6ce8d49e71b5eea9be6223fe423d64d6ec954a05b203a07f097028fede4218"
     },
     {
       "key": "POST /$procs/setDebtLimit",

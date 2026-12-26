@@ -50,6 +50,58 @@ often worth less than one minor unit, so the minor unit is too coarse. An `Amoun
 `getAllowed` answers whether a member may spend now. It refuses on `debt_limit`, `balance` or `member_cap`, compared
 as the service's configuration file says, and it reports the numbers whatever the verdict.
 
+## Who pays for what several members share?
+
+A **budget** lets one owner pay for what several members spend on one thing, such as a shared project
+([ADR 0020](architecture/09-architecture-decisions.md), proposed). A producer sets it with `setBudget`: the owner, a cap
+a UTC month for everybody together, an optional cap for each member, and a revision. The highest revision wins. The
+service that sets it checks the owner's consent and gives its proof as `reference`, which the ledger only compares.
+
+- A usage event that names a budget is debited from its owner like any other, and counts against the budget.
+- `getBudgetAllowed` checks the budget first, then the owner's own debt limit, balance and member cap.
+- `getBudgetUsage` answers what each member spent in a month.
+- **Refill:** a payment, a higher cap in a higher revision, or a new month allows again.
+- **Hand over:** a higher revision with another owner. The new owner starts at zero; the old one keeps what was spent.
+- **End:** a cap of zero refuses always.
+
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant L as Ledger
+    P->>L: getBudgetAllowed(budget, owner, revision, reference, member)
+    alt the ledger does not know this revision
+        L-->>P: refused budget_unset
+        P->>P: check the owner's consent
+        P->>L: setBudget(revision, caps, reference)
+        P->>L: getBudgetAllowed again
+    end
+    L-->>P: allowed, or refused budget_cap, budget_member_cap, balance
+    P->>L: recordRawUsage(owner, member, budget)
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: setBudget, revision 1
+    Open --> AtCap: usage this month reaches the cap
+    AtCap --> Open: a higher cap, or a new month
+    Open --> Open: a higher revision, or another owner
+    Open --> Ended: a higher revision with a cap of 0
+    AtCap --> Ended: a higher revision with a cap of 0
+    Ended --> Open: a higher revision with a cap
+    Open --> Open: a lower revision (409 budget_revision, nothing changes)
+```
+
+The rules: `ob_set_budget`, `ob_budget_allowed` and `ob_budget_usage` in
+[`20261226000001_budgets.sql`](../crates/adam-treasury-pg/migrations/20261226000001_budgets.sql).
+
+A cap refuses new calls; it does not undo usage. Three things pass it:
+
+- Calls already running when it is reached, and usage taken in but not yet booked. Watch the queue's age.
+- Usage that is refused, such as a meter with no price in the budget's currency. It costs nothing and counts for nothing.
+- `allowed.budget_cap: never`, which only reports. `serve` warns at start.
+
+After a hand over, usage that occurred for the old owner's calls is still debited from the old owner.
+
 ## Limits and gotchas
 
 - A currency and an account label are numbers in the database. The configuration file names them, and only ever adds
@@ -60,4 +112,4 @@ as the service's configuration file says, and it reports the numbers whatever th
 ## Related
 
 - [The migrations, one row each](migrations.md) · [The configuration keys](configuration.md)
-- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0001, 0002, 0004, 0013 and 0017.
+- [Architecture decisions](architecture/09-architecture-decisions.md): ADR 0001, 0002, 0004, 0013, 0017 and 0020.

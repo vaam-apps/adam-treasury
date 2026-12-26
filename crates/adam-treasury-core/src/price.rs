@@ -12,7 +12,9 @@ use std::future::Future;
 
 use crate::amount::Amount;
 use crate::error::Error;
-use crate::id::{CurrencyCode, DimensionKey, DimensionValue, EventId, MemberId, MeterId, OwnerId};
+use crate::id::{
+    BudgetId, CurrencyCode, DimensionKey, DimensionValue, EventId, MemberId, MeterId, OwnerId,
+};
 use crate::refusal::LedgerError;
 use crate::store::LedgerStore;
 use crate::time::Timestamp;
@@ -111,6 +113,8 @@ pub struct RawEvent {
     pub currency: Option<CurrencyCode>,
     /// The member who caused it.
     pub member: MemberId,
+    /// The budget it counts against, if any (ADR 0020). It is debited from `owner` either way.
+    pub budget: Option<BudgetId>,
     /// What it measured.
     pub meter: MeterId,
     /// How many of the meter's unit.

@@ -35,6 +35,9 @@ collector (`treasury.otel`) and the price book file (`treasury.priceBook`, the f
     {{- if $auth.operatorSubjects -}}
       {{- $_ := set $trusted "operator_subjects" $auth.operatorSubjects -}}
     {{- end -}}
+    {{- if $auth.budgetSubjects -}}
+      {{- $_ := set $trusted "budget_subjects" $auth.budgetSubjects -}}
+    {{- end -}}
     {{- $_ := set $file "auth" $trusted -}}
   {{- else if trim (toString (dig "issuer" "" $auth)) -}}
     {{- $verifier := dict "issuer" (trim (toString $auth.issuer)) "audience" (trim (toString $auth.audience)) -}}

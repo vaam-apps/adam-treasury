@@ -55,7 +55,7 @@ const fn refused_at(rule: Rule) -> Meaning {
 }
 
 /// Every SQLSTATE the migrations raise, and what it means.
-pub const LEDGER_SQLSTATES: [(&str, Meaning); 38] = [
+pub const LEDGER_SQLSTATES: [(&str, Meaning); 39] = [
     ("OB001", refused(Rule::CreditConflict)),
     ("OB002", refused(Rule::UnknownAccount)),
     ("OB003", refused(Rule::UnknownCurrency)),
@@ -71,6 +71,7 @@ pub const LEDGER_SQLSTATES: [(&str, Meaning); 38] = [
     ("OB012", refused(Rule::TopUpNotMismatched)),
     ("OB013", refused(Rule::ResolutionConflict)),
     ("OB014", refused(Rule::NoRecordedTerms)),
+    ("OB015", refused(Rule::BudgetRevision)),
     ("OB101", refused(Rule::TooManyEvents)),
     ("OB102", refused_naming(Rule::NegativeAmount)),
     ("OB103", refused_naming(Rule::DifferingDuplicate)),
@@ -220,6 +221,7 @@ mod tests {
             ("OB012", Rule::TopUpNotMismatched, nothing),
             ("OB013", Rule::ResolutionConflict, nothing),
             ("OB014", Rule::NoRecordedTerms, nothing),
+            ("OB015", Rule::BudgetRevision, nothing),
             ("OB101", Rule::TooManyEvents, nothing),
             ("OB102", Rule::NegativeAmount, events),
             ("OB103", Rule::DifferingDuplicate, events),
@@ -295,6 +297,7 @@ mod tests {
                     match rule {
                         Rule::PayloadConflict
                         | Rule::AccountConflict
+                        | Rule::BudgetRevision
                         | Rule::CreditConflict
                         | Rule::ReversalCap
                         | Rule::TopUpConflict

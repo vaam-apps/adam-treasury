@@ -8,14 +8,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use adam_treasury_core::{
-    AccountId, Allowed, AllowedPolicy, Amount, Balance, Credited, CurrencyCode, DrainReport,
-    ErrorClass, EventId, IntakeReport, LedgerError, LedgerStore, Loaded, LotView, MemberId,
-    NewAccount, Opened, OutcomeView, OwnerId, PriceBook, PriceVersionView, Rated, RawEvent,
-    ReconcileSettings, Reversal, Timestamp, TopUp, TopUpLedger, TopUpSettled, UsageEvent, UtcDay,
-    UtcMonth,
+    AccountId, Allowed, AllowedPolicy, Amount, Balance, Budget, BudgetAllowed, BudgetId,
+    BudgetLedger, BudgetQuestion, Credited, CurrencyCode, DrainReport, ErrorClass, EventId,
+    IntakeReport, LedgerError, LedgerStore, Loaded, LotView, MemberId, NewAccount, Opened,
+    OutcomeView, OwnerId, PriceBook, PriceVersionView, Rated, RawEvent, ReconcileSettings,
+    Reversal, Timestamp, TopUp, TopUpLedger, TopUpSettled, UsageEvent, UtcDay, UtcMonth,
 };
 use adam_treasury_http::auth::{BearerAuth, Principal, StaticTokens};
-use adam_treasury_http::headers::{HeaderNames, OperatorSubjects};
+use adam_treasury_http::headers::{BudgetSubjects, HeaderNames, OperatorSubjects};
 use adam_treasury_http::{Services, router, router_trusting_headers};
 use adam_treasury_pg::{LedgerSettings, PgLedger, PgStore};
 use adam_treasury_vpay::VpayProvider;
@@ -144,6 +144,31 @@ impl LedgerStore for DownLedger {
     }
 }
 
+impl BudgetLedger for DownLedger {
+    async fn set_budget(&self, _: &Budget) -> Result<bool, LedgerError> {
+        down()
+    }
+
+    async fn budget_allowed(
+        &self,
+        _: &BudgetQuestion,
+        _: Timestamp,
+        _: AllowedPolicy,
+    ) -> Result<BudgetAllowed, LedgerError> {
+        down()
+    }
+
+    async fn budget_usage(
+        &self,
+        _: &BudgetId,
+        _: &OwnerId,
+        _: &CurrencyCode,
+        _: UtcMonth,
+    ) -> Result<Vec<(MemberId, Amount)>, LedgerError> {
+        down()
+    }
+}
+
 impl PriceBook for DownLedger {
     async fn load_price_list(&self, _: &str) -> Result<Loaded, LedgerError> {
         down()
@@ -202,7 +227,7 @@ impl TopUpLedger for DownLedger {
 }
 
 /// The router over `ledger`, `provider` and `pool`, with the test tokens and the default policy.
-pub fn app<L: PriceBook + TopUpLedger + 'static>(
+pub fn app<L: PriceBook + TopUpLedger + BudgetLedger + 'static>(
     ledger: L,
     provider: Option<VpayProvider>,
     pool: sqlx::PgPool,
@@ -211,7 +236,7 @@ pub fn app<L: PriceBook + TopUpLedger + 'static>(
 }
 
 /// The router as [`app`] makes it, with `allowed` as the deployer's policy.
-pub fn app_with<L: PriceBook + TopUpLedger + 'static>(
+pub fn app_with<L: PriceBook + TopUpLedger + BudgetLedger + 'static>(
     ledger: L,
     provider: Option<VpayProvider>,
     pool: sqlx::PgPool,
@@ -232,9 +257,12 @@ pub fn app_with<L: PriceBook + TopUpLedger + 'static>(
 /// The subject the headers tests list as the one operator.
 pub const OPERATOR_SUBJECT: &str = "ops-1";
 
+/// The subject the headers tests list as the one that sets budgets.
+pub const BUDGET_SUBJECT: &str = "svc-budgets";
+
 /// The router in the headers mode (ADR 0016, ADR 0018), with the default header names and policy, and
 /// [`OPERATOR_SUBJECT`] as the only operator.
-pub fn headers_app<L: PriceBook + TopUpLedger + 'static>(
+pub fn headers_app<L: PriceBook + TopUpLedger + BudgetLedger + 'static>(
     ledger: L,
     provider: Option<VpayProvider>,
     pool: sqlx::PgPool,
@@ -248,7 +276,7 @@ pub fn headers_app<L: PriceBook + TopUpLedger + 'static>(
 }
 
 /// The same, with the operators `operators`.
-pub fn headers_app_with<L: PriceBook + TopUpLedger + 'static>(
+pub fn headers_app_with<L: PriceBook + TopUpLedger + BudgetLedger + 'static>(
     ledger: L,
     provider: Option<VpayProvider>,
     pool: sqlx::PgPool,
@@ -264,6 +292,7 @@ pub fn headers_app_with<L: PriceBook + TopUpLedger + 'static>(
         pool,
         HeaderNames::default(),
         operators,
+        BudgetSubjects::new([BUDGET_SUBJECT]).unwrap(),
     )
 }
 

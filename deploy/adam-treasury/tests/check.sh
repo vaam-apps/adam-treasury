@@ -180,6 +180,8 @@ step "the headers mode"
 # ADR 0016: `mode: headers` with the two header names and no issuer key; the defaults have no mode.
 headers_auth=$(config_of "$work/auth-headers.yaml" | awk '/^auth:/{f=1; print; next} f&&/^  /{print; next} {f=0}')
 [ "$headers_auth" = 'auth:
+  budget_subjects:
+  - svc-gateway
   mode: headers
   operator_subjects:
   - ops-alice
@@ -192,6 +194,7 @@ printf 'auth.mode headers is rendered with its two headers and nothing of the to
 step "the configuration file"
 expected_defaults='allowed:
   balance: at_or_above
+  budget_cap: at_or_above
   debt_limit: at_or_above
   member_cap: at_or_above
 currencies:
@@ -213,6 +216,7 @@ retention:
 }
 expected_full='allowed:
   balance: never
+  budget_cap: at_or_above
   debt_limit: above
   member_cap: at_or_above
 auth:

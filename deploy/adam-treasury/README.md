@@ -76,14 +76,15 @@ see [values.yaml](values.yaml)), plus:
 | `treasury.auth.mode` | empty (`token`) | `token`: a bearer token of `issuer`. `headers`: no token is verified, and the person comes from the two headers below (ADR 0016). Takes no issuer key |
 | `treasury.auth.ownerHeader` | empty (`x-account-id`) | In the headers mode, the header that names the owner |
 | `treasury.auth.subjectHeader` | empty (`x-edge-sub`) | In the headers mode, the header that names the subject: the member, and who resolves a top-up |
-| `treasury.auth.operatorSubjects` | empty (no operator) | The headers mode's operators (ADR 0018, accepted 2026-12-12): subjects with the role `operator`. Empty: none |
+| `treasury.auth.operatorSubjects` | empty (no operator) | Headers mode: operators (ADR 0018) |
+| `treasury.auth.budgetSubjects` | empty (only an operator) | May `setBudget` (ADR 0020) |
 | `treasury.auth.issuer` | empty | The token issuer, exactly as `iss` names it (`https`, or `http` to a loopback address). Empty: every `/v1` call is a `401` |
 | `treasury.auth.audience` | empty | The audience a token's `aud` must hold. Set with `issuer`, or neither |
 | `treasury.auth.issuerInternal` | empty | Where the issuer is reached inside the cluster (`http://another-idp.<namespace>.svc:8080`): discovery and the keys are read there, never from the public `issuer`, which `iss` must still equal. `https`, or `http` to a loopback or cluster-local host. Not with `jwksUrl` |
 | `treasury.auth.jwksUrl` | empty | The issuer's JWKS URL, in place of its discovery document |
 | `treasury.auth.rolesClaim` | empty (`roles`) | The claim with the roles, a dotted path (`realm_access.roles`) |
 | `treasury.auth.roleMap` | empty | `{admin: operator, meter: producer}`: the issuer's role values for adam-treasury's two roles |
-| `treasury.config` | `allowed:` with `debt_limit`, `balance` and `member_cap` all `at_or_above`, and `retention:` with `margin: 90d` and `timeout: 5m` | The rest of the configuration file: the policy, the pool, the reconciler, `vpay` and `telemetry`'s other keys. A `*_file` key names a file you mount from a Secret of your own; never a secret itself |
+| `treasury.config` | `allowed:` with `debt_limit`, `balance`, `member_cap` and `budget_cap` all `at_or_above`, and `retention:` with `margin: 90d` and `timeout: 5m` | The rest of the configuration file: the policy, the pool, the reconciler, `vpay` and `telemetry`'s other keys. A `*_file` key names a file you mount from a Secret of your own; never a secret itself |
 | `treasury.config.database` | unset (the defaults below) | The pool, in the configuration file: `pool.maxConnections` (10; 1 to 1000), `pool.minConnections` (0; at most `maxConnections`), `pool.acquireTimeoutMs` (5000; 1 to 3600000), `pool.idleTimeoutMs` (600000; 0 is never), `pool.maxLifetimeMs` (1800000; 0 is never) and `statementTimeoutMs` (0 is none; at most 86400000), whole numbers; a statement timeout is set `LOCAL` to each statement's transaction. The URLs are never here: they are secrets |
 | `treasury.priceBook.configMap` | empty (off) | An existing ConfigMap holding the price list, mounted read-only in `/etc/adam-treasury/price-book/` (`price_book.file`) and loaded at start and on each change. `loadPriceList` still works |
 | `treasury.priceBook.key`, `.every` | `price-book.yaml`, empty (30s) | Its key; how often it is read, `5s` to `1h` |
@@ -142,7 +143,7 @@ JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unv
   a port that no egress rule allows.
 - `treasury.auth`: a `mode` other than `token` or `headers`. In the headers mode: any issuer key, or the same header
   name twice. A header name that is not a lower-case header name, or that the service reads itself (`authorization`,
-  `idempotency-key`, …). An `ownerHeader`, `subjectHeader` or `operatorSubjects` without the headers mode. An operator subject that is not 1 to 255 visible ASCII characters. An `issuer` without an
+  `idempotency-key`, …). An `ownerHeader`, `subjectHeader`, `operatorSubjects` or `budgetSubjects` without the headers mode. A listed subject that is not 1 to 255 visible ASCII characters. An `issuer` without an
   `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or `roleMap` without both. A `roleMap` value
   that is not `operator` or `producer`. An `issuer` that is not `https` or loopback `http`. An `issuerInternal` that is
   not `https` or loopback or cluster-local `http`, or one together with a `jwksUrl`.
@@ -153,7 +154,7 @@ JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unv
   `maxConnections`. A `payments` key other than `unrecorded`, or a value other than `refuse` and `credit`.
 - `reconcile`: a key other than its five. A span outside its range or not written like `15m`, `2h` or `7d`. A `batch` outside 1 to 1000. A `stop_after` not longer than `pending_after`.
 - `retention`: a key other than `margin` and `timeout`. A margin that is not days written like `90d`, from `1d` to `3650d` with no leading zero. A timeout outside `1s` to `1h`.
-- `allowed`: a check other than `debt_limit`, `balance` and `member_cap`, or a mode other than `at_or_above`, `above` and
+- `allowed`: an unknown check, or a mode other than `at_or_above`, `above` and
   `never`. The binary refuses the same at start.
 - `treasury.priceBook`: an `every` outside `5s` to `1h` or without a `configMap`; an empty `key`; any `treasury.config.price_book`.
 - The image: a tag of `latest`. A tag that is not a fixed version without a digest; a fixed version is `X.Y.Z`, a pre-release of one, or `sha-<7>`. A digest that is not `sha256:` and 64 hex digits.

@@ -11,7 +11,8 @@ use adam_treasury_http::{MUTATIONS, READS};
 use cratestack::axum::http::{Method, StatusCode};
 use serde_json::json;
 use support::{
-    DownLedger, OPERATOR, OPERATOR_SUBJECT, call, headers_app, headers_procedure, unreachable_pool,
+    BUDGET_SUBJECT, DownLedger, OPERATOR, OPERATOR_SUBJECT, call, headers_app, headers_procedure,
+    unreachable_pool,
 };
 
 const OWNER: (&str, &str) = ("x-account-id", "o1");
@@ -235,6 +236,43 @@ async fn listing_mismatched_top_ups_is_for_a_listed_operator_only() {
             .map(|(_, f)| *f),
         Some(PersonFields::None)
     );
+}
+
+/// Every person has a stamp, and a budget's id is nobody's until it is set: with a plain stamp anybody could take the id of a
+/// shared purse, at a revision its owner can never pass.
+#[tokio::test]
+async fn setting_a_budget_is_for_a_listed_subject_only() {
+    let app = app();
+    let args = json!({"budget": "shared-1", "owner": "o1", "currency": "EUR", "revision": "9223372036854775807",
+                      "capMicros": "1", "reference": "r"});
+    let setter = ("x-edge-sub", BUDGET_SUBJECT);
+    for headers in [&[][..], &[OWNER][..], &[OWNER, SUBJECT][..], &[SUBJECT][..]] {
+        let refused =
+            headers_procedure(&app, "setBudget", Some("k-b"), headers, args.clone()).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+    }
+    // A listed one reaches the database, which is down here; and it names the owner its header names.
+    for named in [&[OWNER, setter][..], &[OWNER, OPERATOR_HEADER][..]] {
+        let answer = headers_procedure(&app, "setBudget", Some("k-b2"), named, args.clone()).await;
+        assert_eq!(
+            answer.status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{}",
+            answer.text
+        );
+    }
+    let other = headers_procedure(
+        &app,
+        "setBudget",
+        Some("k-b3"),
+        &[("x-account-id", "o2"), setter],
+        args,
+    )
+    .await;
+    assert_eq!(other.status, StatusCode::FORBIDDEN, "{}", other.text);
+    // It is no operator.
+    let grant = headers_procedure(&app, "listMismatchedTopUps", None, &[setter], json!({})).await;
+    assert_eq!(grant.status, StatusCode::FORBIDDEN, "{}", grant.text);
 }
 
 #[tokio::test]

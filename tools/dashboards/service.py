@@ -74,7 +74,7 @@ PANELS = [
     row('Credit checks', y=26),
     timeseries(
         'getAllowed verdicts',
-        'getAllowed answers per second by verdict, the deciding check (debt_limit, balance, member_cap) and the mode it ran under: a rise of refusals is usage being stopped.',
+        'getAllowed answers per second by verdict, the deciding check (debt_limit, balance, member_cap, budget_cap, budget_member_cap) and the mode it ran under: a rise of refusals is usage being stopped.',
         (0, 27, 12, 8),
         ['sum by (verdict, check, mode) (rate(treasury_allowed_checks_total{job=~"$job"}[$__rate_interval]))'],
         unit='ops', fill=40, stacking='normal',

@@ -11,6 +11,8 @@
 | Debt | What a debit finds no credit for. Usage is booked as debt past the debt limit |
 | Debt limit | The debt per owner and currency past which `getAllowed` refuses new calls; none by default |
 | Member cap | The most a member of an owner may use in a month |
+| Budget | What several members spend on together and one owner pays for, up to a cap a UTC month (ADR 0020) |
+| Budget reference | What proves the owner agreed to a budget, such as a digest. The ledger compares it and never reads it |
 | Micro-unit | 10^-6 of a currency's major unit. Every amount is an integer number of them |
 | Pre-priced event | A usage event that carries its amount |
 | Raw event | A usage event that carries a meter, a quantity and its dimensions, rated at intake |

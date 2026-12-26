@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adam_treasury_core::{Classify, ErrorClass, LedgerStore, ReconcileSettings, reconcile_pending};
+use adam_treasury_core::{
+    Classify, ErrorClass, LedgerStore, ReconcileSettings, RefuseWhen, reconcile_pending,
+};
 use adam_treasury_http::auth::{BearerAuth, RefuseAll};
 use adam_treasury_http::{
     Services, garbage_collect_idempotency, prepare, router, router_trusting_headers,
@@ -550,11 +552,18 @@ async fn run(settings: Settings) -> Result<()> {
         settings.retention_margin.days()
     );
     anstream::eprintln!(
-        "{ACCENT}adam-treasury:{ACCENT:#} getAllowed refuses on debt_limit {}, balance {}, member_cap {}",
+        "{ACCENT}adam-treasury:{ACCENT:#} getAllowed refuses on debt_limit {}, balance {}, member_cap {}, budget_cap {}",
         allowed.debt_limit.as_str(),
         allowed.balance.as_str(),
-        allowed.member_cap.as_str()
+        allowed.member_cap.as_str(),
+        allowed.budget_cap.as_str()
     );
+    if allowed.budget_cap == RefuseWhen::Never {
+        anstream::eprintln!(
+            "{WARN}adam-treasury:{WARN:#} a budget's cap refuses nobody (allowed.budget_cap: never): an owner can be debited past \
+             the amount they agreed to"
+        );
+    }
     let services = Arc::new(Services {
         ledger: ledger.clone(),
         provider,
@@ -585,6 +594,7 @@ async fn run(settings: Settings) -> Result<()> {
                 store.pool().clone(),
                 names,
                 settings.operator_subjects,
+                settings.budget_subjects,
             )
         }
         (None, Some(config)) => {

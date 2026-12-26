@@ -766,6 +766,7 @@ async fn the_deployers_policy_decides_get_allowed_and_not_its_numbers() {
             debt_limit: RefuseWhen::Above,
             balance: RefuseWhen::Never,
             member_cap: RefuseWhen::Never,
+            budget_cap: RefuseWhen::Never,
         },
     );
     // o2 holds nothing, owes nothing, and has a limit of zero and a cap of zero for m1.
@@ -811,6 +812,7 @@ async fn the_deployers_policy_decides_get_allowed_and_not_its_numbers() {
                 debt_limit: policy.0,
                 balance: policy.1,
                 member_cap: policy.2,
+                budget_cap: RefuseWhen::Never,
             },
         );
         let answer = procedure(&alone, "getAllowed", Some(PRODUCER), None, ask.clone()).await;
@@ -1278,4 +1280,97 @@ async fn an_operator_lists_the_open_mismatches_a_page_at_a_time() {
     let after_resolve = list(Some(OPERATOR), json!({})).await;
     ok(&after_resolve);
     assert_eq!(after_resolve.body["items"].as_array().unwrap().len(), 2);
+}
+
+/// A budget over the API (ADR 0020): only a producer or an operator sets one, its owner pays for the members who spend
+/// on it, and at its cap the answer says so and names what each member spent.
+#[tokio::test]
+async fn a_budget_through_the_api() {
+    let Some((store, ledger)) = fresh().await else {
+        return;
+    };
+    let app = app(ledger.clone(), None, store.pool().clone());
+    setup(&app).await;
+    let grant = json!({
+        "creditId": "g1", "source": "promotion", "owner": "o1", "currency": "EUR", "label": "promo",
+        "amountMicros": "50000000"
+    });
+    ok(&procedure(&app, "grantCredit", Some(OPERATOR), Some("g1"), grant).await);
+
+    let ask = json!({
+        "budget": "shared-1", "owner": "o1", "currency": "EUR", "revision": "1", "reference": "digest-1",
+        "member": "m1"
+    });
+    let unset = procedure(&app, "getBudgetAllowed", Some(PRODUCER), None, ask.clone()).await;
+    ok(&unset);
+    assert_eq!(
+        unset.body,
+        json!({"allowed": false, "refused": "budget_unset", "spentMicros": "0", "capMicros": null,
+               "memberSpentMicros": "0", "memberCapMicros": null})
+    );
+
+    let terms = json!({
+        "budget": "shared-1", "owner": "o1", "currency": "EUR", "revision": "1", "reference": "digest-1",
+        "capMicros": "10000000", "memberCapMicros": "8000000"
+    });
+    // Its owner cannot set one: the id is the service's that checked the consent.
+    let by_owner = procedure(&app, "setBudget", Some(OWNER_1), Some("s0"), terms.clone()).await;
+    assert_eq!(by_owner.status, StatusCode::FORBIDDEN);
+    let set = procedure(&app, "setBudget", Some(PRODUCER), Some("s1"), terms.clone()).await;
+    ok(&set);
+    assert_eq!(set.body, json!({"replayed": false}));
+    let again = procedure(&app, "setBudget", Some(PRODUCER), Some("s2"), terms.clone()).await;
+    assert_eq!(again.body, json!({"replayed": true}));
+    let mut other = terms.clone();
+    other["capMicros"] = json!("99000000");
+    let conflict = procedure(&app, "setBudget", Some(PRODUCER), Some("s3"), other).await;
+    assert_eq!(conflict.status, StatusCode::CONFLICT, "{}", conflict.text);
+    assert!(
+        conflict.text.contains("budget_revision"),
+        "{}",
+        conflict.text
+    );
+    let mut zero = terms;
+    zero["revision"] = json!("0");
+    let invalid = procedure(&app, "setBudget", Some(PRODUCER), Some("s4"), zero).await;
+    assert_eq!(invalid.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let at = now_text();
+    let events = json!({"events": [
+        {"eventId": "e1", "owner": "o1", "member": "m1", "budget": "shared-1", "currency": "EUR",
+         "amountMicros": "4000000", "occurredAt": at},
+        {"eventId": "e2", "owner": "o1", "member": "m2", "budget": "shared-1", "currency": "EUR",
+         "amountMicros": "6000000", "occurredAt": at}
+    ]});
+    ok(&procedure(&app, "recordUsage", Some(PRODUCER), Some("u1"), events).await);
+    while !ledger.drain(100).await.unwrap().decided.is_empty() {}
+    let full = procedure(&app, "getBudgetAllowed", Some(PRODUCER), None, ask).await;
+    assert_eq!(
+        full.body,
+        json!({"allowed": false, "refused": "budget_cap", "spentMicros": "10000000",
+               "capMicros": "10000000", "memberSpentMicros": "4000000", "memberCapMicros": "8000000"})
+    );
+    let month = ledger.now().await.unwrap().utc_month();
+    let usage = procedure(
+        &app,
+        "getBudgetUsage",
+        Some(OWNER_1),
+        None,
+        json!({"budget": "shared-1", "owner": "o1", "currency": "EUR", "year": month.year(), "month": month.month()}),
+    )
+    .await;
+    ok(&usage);
+    assert_eq!(
+        usage.body,
+        json!([{"member": "m2", "amountMicros": "6000000"}, {"member": "m1", "amountMicros": "4000000"}])
+    );
+
+    // A raw event with a budget names its currency: the ledger must not choose one the budget does not count.
+    let raw = json!({"events": [
+        {"eventId": "r1", "owner": "o1", "member": "m1", "budget": "shared-1", "meter": "tokens.input",
+         "quantity": "1", "dimensions": [], "occurredAt": at}
+    ]});
+    let refused = procedure(&app, "recordRawUsage", Some(PRODUCER), Some("u2"), raw).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(refused.text.contains("currency"), "{}", refused.text);
 }

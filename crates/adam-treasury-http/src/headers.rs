@@ -5,7 +5,8 @@
 //! is taken to come from a trusted service, so [`HeaderAuth`] gives it the least role, `producer`. The role `operator`
 //! is never a default: a request has it only when its subject header names a subject on the configured
 //! [`OperatorSubjects`] list (ADR 0018). A caller with no operator subject reads only the owner its owner header
-//! names. Run the service in this mode only where nothing else can connect to it, and have the trusted edge set the
+//! names. `setBudget` is the same: every person has a stamp, and a budget's id is nobody's until it is set, so only a
+//! subject on the [`BudgetSubjects`] list, or an operator, sets one (ADR 0020). Run the service in this mode only where nothing else can connect to it, and have the trusted edge set the
 //! subject header from the identity it verified.
 //!
 //! Two headers name the person, each by a name the deployer may change ([`HeaderNames`]):
@@ -143,9 +144,9 @@ fn valid_value(text: &str) -> bool {
     !text.is_empty() && text.len() <= MAX_VALUE && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
-/// Why an operator subject was refused. It never holds the subject.
+/// Why a subject of a list was refused. It never holds the subject.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("an operator subject is 1 to {MAX_VALUE} visible ASCII characters")]
+#[error("a subject is 1 to {MAX_VALUE} visible ASCII characters")]
 pub struct OperatorSubjectError;
 
 /// The subjects that get the role `operator` in the headers mode (ADR 0018). Empty by default: nobody is an operator.
@@ -187,6 +188,38 @@ impl OperatorSubjects {
     }
 
     /// Whether nobody is an operator.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// The subjects that may set a budget in the headers mode (ADR 0020): the services that check an owner's consent. Empty by
+/// default: only an operator sets one. A type of its own, so a list of these never becomes a list of operators.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BudgetSubjects(OperatorSubjects);
+
+impl BudgetSubjects {
+    /// The list `subjects`, by the rules of [`OperatorSubjects::new`].
+    ///
+    /// # Errors
+    ///
+    /// [`OperatorSubjectError`] for an entry that is no subject. It never holds the entry.
+    pub fn new<I, S>(subjects: I) -> Result<Self, OperatorSubjectError>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        OperatorSubjects::new(subjects).map(Self)
+    }
+
+    /// Whether `subject` may set a budget.
+    #[must_use]
+    pub fn contains(&self, subject: &str) -> bool {
+        self.0.contains(subject)
+    }
+
+    /// Whether only an operator may.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -285,6 +318,9 @@ pub enum PersonFields {
     OwnerAndMember,
     /// `args.events[*].owner` and `args.events[*].member`, from the owner and subject headers.
     Events,
+    /// `args.owner` from the owner header, and only from a subject that may set a budget: a [`BudgetSubjects`] one or an
+    /// operator. Any other is `403`.
+    OwnerByBudgetSubject,
     /// No field: the subject header is required, as the one who decides.
     Subject,
     /// None: the arguments name whoever the call is about.
@@ -292,9 +328,11 @@ pub enum PersonFields {
 }
 
 /// Every procedure of the schema, and what the headers mode reads for it. A test holds it to the schema.
-pub const PERSON_FIELDS: [(&str, PersonFields); 17] = [
+pub const PERSON_FIELDS: [(&str, PersonFields); 20] = [
     ("getBalance", PersonFields::Owner),
     ("getAllowed", PersonFields::OwnerAndMember),
+    ("getBudgetAllowed", PersonFields::OwnerAndMember),
+    ("getBudgetUsage", PersonFields::Owner),
     ("listCredits", PersonFields::Owner),
     ("getStatement", PersonFields::Owner),
     ("getUsageSeries", PersonFields::Owner),
@@ -302,6 +340,7 @@ pub const PERSON_FIELDS: [(&str, PersonFields); 17] = [
     ("startTopUp", PersonFields::Owner),
     ("recordUsage", PersonFields::Events),
     ("recordRawUsage", PersonFields::Events),
+    ("setBudget", PersonFields::OwnerByBudgetSubject),
     ("resolveTopUp", PersonFields::Subject),
     ("openAccount", PersonFields::None),
     ("grantCredit", PersonFields::None),
@@ -352,7 +391,9 @@ impl Person<'_> {
         let owner = &self.names.owner;
         let subject = &self.names.subject;
         match fields {
-            PersonFields::Owner => Self::bind(args, "owner", owner, self.owner.as_ref()),
+            PersonFields::Owner | PersonFields::OwnerByBudgetSubject => {
+                Self::bind(args, "owner", owner, self.owner.as_ref())
+            }
             PersonFields::OwnerAndMember => {
                 let a = Self::bind(args, "owner", owner, self.owner.as_ref())?;
                 let b = Self::bind(args, "member", subject, self.subject.as_ref())?;
@@ -373,11 +414,36 @@ impl Person<'_> {
     }
 }
 
+/// What [`bind_person`] knows: the headers' names, and who may set a budget.
+pub(crate) struct Binding {
+    names: HeaderNames,
+    operators: OperatorSubjects,
+    budgets: BudgetSubjects,
+}
+
+impl Binding {
+    pub(crate) fn new(
+        names: HeaderNames,
+        operators: OperatorSubjects,
+        budgets: BudgetSubjects,
+    ) -> Self {
+        Self {
+            names,
+            operators,
+            budgets,
+        }
+    }
+
+    fn sets_budgets(&self, subject: Option<&str>) -> bool {
+        subject.is_some_and(|s| self.budgets.contains(s) || self.operators.contains(s))
+    }
+}
+
 /// The layer of the headers mode, outside the generated router: for `POST /$procs/<name>`, the person fields of
 /// [`PERSON_FIELDS`] are filled or checked from the headers, and `resolveTopUp` needs the subject header. A body that
 /// is not a JSON object with `args` goes on as it is: CrateStack refuses it.
 pub(crate) async fn bind_person(
-    State(names): State<Arc<HeaderNames>>,
+    State(binding): State<Arc<Binding>>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -389,17 +455,26 @@ pub(crate) async fn bind_person(
     if fields == PersonFields::None {
         return next.run(request).await;
     }
+    let names = &binding.names;
     let person = match (
         person(request.headers(), &names.owner),
         person(request.headers(), &names.subject),
     ) {
         (Ok(owner), Ok(subject)) => Person {
-            names: &names,
+            names,
             owner,
             subject,
         },
         (Err(error), _) | (_, Err(error)) => return webhook::answer(error),
     };
+    if fields == PersonFields::OwnerByBudgetSubject
+        && !binding.sets_budgets(person.subject.as_deref())
+    {
+        return webhook::answer(CratestackError::Forbidden(format!(
+            "the {} header names no subject that may set a budget",
+            names.subject
+        )));
+    }
     if fields == PersonFields::Subject {
         if person.subject.is_none() {
             return webhook::answer(

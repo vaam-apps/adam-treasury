@@ -34,9 +34,9 @@ pub enum Counter {
     /// Ledger postings, one per transaction booked, replays not counted: `kind` is `usage_debit`, `credit`,
     /// `allowance` or `reversal`.
     LedgerPostings,
-    /// `getAllowed` verdicts: `check` is the check that decided (`debt_limit`, `balance`, `member_cap`, or `none`
-    /// when allowed), `mode` the deployer's comparison it ran under (`at_or_above`, `above`, `never`) and `verdict`
-    /// is `allowed` or `refused`.
+    /// `getAllowed` and `getBudgetAllowed` verdicts: `check` is the check that decided (`debt_limit`, `balance`,
+    /// `member_cap`, `budget_cap`, `budget_member_cap`, or `none` when allowed), `mode` the deployer's comparison it ran
+    /// under (`at_or_above`, `above`, `never`) and `verdict` is `allowed` or `refused`.
     AllowedChecks,
     /// Usage partitions the retention job detached and dropped (ADR 0001, point 10): no labels.
     PartitionsDropped,
@@ -112,7 +112,9 @@ impl Counter {
             Self::DrainEvents => "Usage events decided by the drain, by outcome and refusal reason",
             Self::DrainRuns => "Drain passes, by result",
             Self::LedgerPostings => "Ledger transactions booked, by kind",
-            Self::AllowedChecks => "getAllowed verdicts, by the check that decided",
+            Self::AllowedChecks => {
+                "getAllowed and getBudgetAllowed verdicts, by the check that decided"
+            }
             Self::PartitionsDropped => "Usage partitions detached and dropped by the retention job",
             Self::PaymentMismatches => {
                 "Payments read back that differ from the top-up recorded for them, by field"
@@ -243,7 +245,7 @@ pub const BUCKETS: [f64; 11] = [
 
 /// The database operations a histogram names: a closed set, so a span's `db.operation` maps into it and anything
 /// else is `other`.
-pub const DB_OPERATIONS: [&str; 29] = [
+pub const DB_OPERATIONS: [&str; 32] = [
     "now",
     "configure",
     "open_account",
@@ -273,6 +275,9 @@ pub const DB_OPERATIONS: [&str; 29] = [
     "expire_top_up",
     "expire_pending_top_ups",
     "resolve_top_up",
+    "set_budget",
+    "budget_allowed",
+    "budget_usage",
 ];
 
 /// The closed label value of a `db.operation` span attribute.
