@@ -27,7 +27,7 @@ never charged zero ([ADR 0017](../architecture/09-architecture-decisions.md)).
 **A budget has one owner and several members.** `setBudget`, `getBudgetAllowed` and `getBudgetUsage` are for a producer
 or an operator ([ADR 0020](../architecture/09-architecture-decisions.md), proposed). The two reads are also for the
 budget's owner. An owner may not set one with a token of its own: a budget's id belongs to the service that checks the
-consent. A usage event names its budget in `budget`, and a raw one must then name its currency. [The
+consent. In the headers mode every caller is a producer, so `setBudget` also needs a subject in `auth.budget_subjects`. A usage event names its budget in `budget`, and a raw one must then name its currency. [The
 ledger](../ledger.md) explains the rules.
 
 **An operator lists the open payment mismatches.** `listMismatchedTopUps` is read-only and for the role `operator`

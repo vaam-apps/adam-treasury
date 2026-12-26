@@ -112,6 +112,9 @@ producer for the owner its owner header names. The default is an empty list, so 
 operator procedure answers `403`. An entry is 1 to 255 visible ASCII characters, and the key is for the headers mode
 only. [Authentication](auth.md) says how to move to it.
 
+`auth.budget_subjects` (ADR 0020, proposed) lists the subjects that may call `setBudget` in the headers mode, by the same rules. The
+default is an empty list, so only an operator sets a budget.
+
 A number in the file is a number, not text. The service refuses a number written as a quoted string, for example
 `maxConnections: "20"`: it names the line and column and starts nothing. Write `20`. This follows the YAML parser,
 serde-saphyr 3, which does not turn a quoted string into a number.

@@ -27,11 +27,14 @@ auth:
   owner_header: x-account-id
   subject_header: x-edge-sub
   operator_subjects: [ops-alice, ops-bob]
+  budget_subjects: [svc-gateway]
 ```
 
 - Every request gets the role `producer`: it may send usage and ask `getAllowed`.
 - A request also gets the role `operator` only when its subject header names a subject listed in
   `auth.operator_subjects`. No list means no operator, and every operator procedure answers `403`.
+- `setBudget` is only for a subject in `auth.budget_subjects`, or an operator. Every person has a stamp, and a budget's id is
+  nobody's until it is set. No list means that only an operator sets one. Name no subject there that a person can have.
 - A caller that is not an operator reads only the owner its owner header names. With no owner header it reads no owner.
 - Every caller that reaches `/v1` is a trusted service. Run this mode only behind a NetworkPolicy or mTLS; `serve` warns
   at start.
@@ -52,7 +55,7 @@ Before this change, every request in the headers mode was an operator. Now none 
 
 ## Limits and gotchas
 
-- `auth.operator_subjects` is for the headers mode only. Each entry is 1 to 255 visible ASCII characters.
+- `auth.operator_subjects` and `auth.budget_subjects` are for the headers mode only. Each entry is 1 to 255 visible ASCII characters.
 - The headers mode takes no issuer key, and the token mode no header key. The service refuses a file that mixes them.
 - A header name must be lower case, two different names, and never one the service reads for something else.
 - A malformed subject header is a `400`.

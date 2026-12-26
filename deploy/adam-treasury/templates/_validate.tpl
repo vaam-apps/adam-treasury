@@ -35,13 +35,15 @@ The refusals values cannot say. Each names the value to change. Run before the c
     {{- if dig "roleMap" dict $auth -}}
       {{- fail "treasury.auth.roleMap: not with treasury.auth.mode headers, which verifies no token" -}}
     {{- end -}}
-    {{- $operators := dig "operatorSubjects" (list) $auth -}}
-    {{- if not (kindIs "slice" $operators) -}}
-      {{- fail "treasury.auth.operatorSubjects: a list of subjects" -}}
-    {{- end -}}
-    {{- range $operators -}}
-      {{- if not (and (kindIs "string" .) (regexMatch "^[!-~]{1,255}$" .)) -}}
-        {{- fail "treasury.auth.operatorSubjects: each subject is 1 to 255 visible ASCII characters" -}}
+    {{- range $name := list "operatorSubjects" "budgetSubjects" -}}
+      {{- $subjects := dig $name (list) $auth -}}
+      {{- if not (kindIs "slice" $subjects) -}}
+        {{- fail (printf "treasury.auth.%s: a list of subjects" $name) -}}
+      {{- end -}}
+      {{- range $subjects -}}
+        {{- if not (and (kindIs "string" .) (regexMatch "^[!-~]{1,255}$" .)) -}}
+          {{- fail (printf "treasury.auth.%s: each subject is 1 to 255 visible ASCII characters" $name) -}}
+        {{- end -}}
       {{- end -}}
     {{- end -}}
     {{- $owner := trim (toString (dig "ownerHeader" "" $auth)) -}}
@@ -63,8 +65,10 @@ The refusals values cannot say. Each names the value to change. Run before the c
         {{- fail (printf "treasury.auth.%s: needs treasury.auth.mode headers" $name) -}}
       {{- end -}}
     {{- end -}}
-    {{- if dig "operatorSubjects" (list) $auth -}}
-      {{- fail "treasury.auth.operatorSubjects: needs treasury.auth.mode headers" -}}
+    {{- range $name := list "operatorSubjects" "budgetSubjects" -}}
+      {{- if dig $name (list) $auth -}}
+        {{- fail (printf "treasury.auth.%s: needs treasury.auth.mode headers" $name) -}}
+      {{- end -}}
     {{- end -}}
   {{- end -}}
   {{- $issuer := trim (toString (dig "issuer" "" $auth)) -}}

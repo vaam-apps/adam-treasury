@@ -61,6 +61,9 @@ treasury:
     # -- The headers mode's operators (ADR 0018): the subjects whose subject header gets the role `operator`. Empty: no
     # caller is an operator, and every operator procedure answers 403. `auth.operator_subjects`.
     operatorSubjects: []
+    # -- The headers mode's setters of budgets (ADR 0020): the services that check an owner's consent, by the subject header they
+    # send. Name none a person can have. Empty: only an operator sets a budget. `auth.budget_subjects`.
+    budgetSubjects: []
     # -- The issuer, exactly as tokens name it in `iss`; its keys are found through its discovery document
     # (`<issuer>/.well-known/openid-configuration`). `https`, or `http` to a loopback address. `auth.issuer`.
     issuer: ""

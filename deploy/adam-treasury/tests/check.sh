@@ -180,6 +180,8 @@ step "the headers mode"
 # ADR 0016: `mode: headers` with the two header names and no issuer key; the defaults have no mode.
 headers_auth=$(config_of "$work/auth-headers.yaml" | awk '/^auth:/{f=1; print; next} f&&/^  /{print; next} {f=0}')
 [ "$headers_auth" = 'auth:
+  budget_subjects:
+  - svc-gateway
   mode: headers
   operator_subjects:
   - ops-alice

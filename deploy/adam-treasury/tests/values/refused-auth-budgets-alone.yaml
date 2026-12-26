@@ -1,0 +1,4 @@
+# expect: treasury.auth.budgetSubjects: needs treasury.auth.mode headers
+treasury:
+  auth:
+    budgetSubjects: [svc-gateway]

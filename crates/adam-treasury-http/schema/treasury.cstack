@@ -600,7 +600,8 @@ type BudgetSet {
 // `capMicros` a UTC month together and `memberCapMicros` each, if given. The highest revision wins; a lower one, or the
 // same with other terms, is a 409. A cap of zero ends the budget. The caller checks the owner's consent and names its
 // proof in `reference`; the ledger only compares it. An owner may not set one with a token of its own: a budget's id
-// belongs to the service that checks the consent.
+// belongs to the service that checks the consent. In the headers mode, where every caller is a producer, that is a
+// subject on `auth.budget_subjects`; any other is a 403.
 mutation procedure setBudget(args: BudgetInput): BudgetSet
   @allow(hasRole("producer") || hasRole("operator"))
 

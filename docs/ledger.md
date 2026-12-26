@@ -94,7 +94,13 @@ stateDiagram-v2
 The rules: `ob_set_budget`, `ob_budget_allowed` and `ob_budget_usage` in
 [`20261226000001_budgets.sql`](../crates/adam-treasury-pg/migrations/20261226000001_budgets.sql).
 
-A check comes before the usage it allows, so calls already running can pass a cap by what they cost.
+A cap refuses new calls; it does not undo usage. Three things pass it:
+
+- Calls already running when it is reached, and usage taken in but not yet booked. Watch the queue's age.
+- Usage that is refused, such as a meter with no price in the budget's currency. It costs nothing and counts for nothing.
+- `allowed.budget_cap: never`, which only reports. `serve` warns at start.
+
+After a hand over, usage that occurred for the old owner's calls is still debited from the old owner.
 
 ## Limits and gotchas
 

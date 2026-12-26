@@ -12,6 +12,10 @@
 -- Months are UTC. What counts against a cap is what this budget's *current owner* was debited: when a budget moves to
 -- another owner, the new owner starts at zero and what was spent stays with the old one.
 
+-- The two `ALTER TABLE`s below stop reads too, so waiting for them behind a long transaction would stop everybody. Better to
+-- give up and be run again.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE ob_budget (
     budget     text PRIMARY KEY,
     owner      text NOT NULL,
@@ -30,14 +34,11 @@ CREATE TABLE ob_budget (
 
 -- Both nullable with no default, so the rows already there stay as they are. No foreign key to `ob_budget`: usage that
 -- happened is booked whatever became of its budget.
+-- The check is validated by the next migration, which does not stop reads while it looks at the rows.
+ALTER TABLE ob_usage_event ADD COLUMN budget text;
 ALTER TABLE ob_usage_event
-    ADD COLUMN budget text CONSTRAINT ob_usage_event_budget CHECK (budget IS NULL OR ob_is_id(budget, 128));
+    ADD CONSTRAINT ob_usage_event_budget CHECK (budget IS NULL OR ob_is_id(budget, 128)) NOT VALID;
 ALTER TABLE ob_event_outcome ADD COLUMN budget text;
-
--- A budget's spend in a month, all together and per member: read by `ob_budget_allowed` and `ob_budget_usage`.
-CREATE INDEX ob_event_outcome_budget ON ob_event_outcome (budget, owner, currency, occurred_at)
-    INCLUDE (member, amount)
-    WHERE state = 'applied' AND budget IS NOT NULL;
 
 -- The guards, again, with the budget among the columns that never change. Trigger functions: `plpgsql`.
 CREATE OR REPLACE FUNCTION ob_usage_event_guard() RETURNS trigger

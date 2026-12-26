@@ -76,7 +76,8 @@ see [values.yaml](values.yaml)), plus:
 | `treasury.auth.mode` | empty (`token`) | `token`: a bearer token of `issuer`. `headers`: no token is verified, and the person comes from the two headers below (ADR 0016). Takes no issuer key |
 | `treasury.auth.ownerHeader` | empty (`x-account-id`) | In the headers mode, the header that names the owner |
 | `treasury.auth.subjectHeader` | empty (`x-edge-sub`) | In the headers mode, the header that names the subject: the member, and who resolves a top-up |
-| `treasury.auth.operatorSubjects` | empty (no operator) | The headers mode's operators (ADR 0018, accepted 2026-12-12): subjects with the role `operator`. Empty: none |
+| `treasury.auth.operatorSubjects` | empty (no operator) | Headers mode: operators (ADR 0018) |
+| `treasury.auth.budgetSubjects` | empty (only an operator) | May `setBudget` (ADR 0020) |
 | `treasury.auth.issuer` | empty | The token issuer, exactly as `iss` names it (`https`, or `http` to a loopback address). Empty: every `/v1` call is a `401` |
 | `treasury.auth.audience` | empty | The audience a token's `aud` must hold. Set with `issuer`, or neither |
 | `treasury.auth.issuerInternal` | empty | Where the issuer is reached inside the cluster (`http://another-idp.<namespace>.svc:8080`): discovery and the keys are read there, never from the public `issuer`, which `iss` must still equal. `https`, or `http` to a loopback or cluster-local host. Not with `jwksUrl` |
@@ -142,7 +143,7 @@ JSON. The ConfigMap reads them with `.Files.Get`; its first render is CI's (*unv
   a port that no egress rule allows.
 - `treasury.auth`: a `mode` other than `token` or `headers`. In the headers mode: any issuer key, or the same header
   name twice. A header name that is not a lower-case header name, or that the service reads itself (`authorization`,
-  `idempotency-key`, …). An `ownerHeader`, `subjectHeader` or `operatorSubjects` without the headers mode. An operator subject that is not 1 to 255 visible ASCII characters. An `issuer` without an
+  `idempotency-key`, …). An `ownerHeader`, `subjectHeader`, `operatorSubjects` or `budgetSubjects` without the headers mode. A listed subject that is not 1 to 255 visible ASCII characters. An `issuer` without an
   `audience`, or the reverse. An `issuerInternal`, `jwksUrl`, `rolesClaim` or `roleMap` without both. A `roleMap` value
   that is not `operator` or `producer`. An `issuer` that is not `https` or loopback `http`. An `issuerInternal` that is
   not `https` or loopback or cluster-local `http`, or one together with a `jwksUrl`.

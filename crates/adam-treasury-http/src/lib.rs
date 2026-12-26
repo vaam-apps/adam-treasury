@@ -259,27 +259,29 @@ where
 
 /// The same surface in the headers mode (ADR 0016, ADR 0018): no token is read or verified, every caller the network
 /// lets through is a trusted service with the role `producer`, only a caller whose subject is in `operators` is an
-/// operator, and the procedures that act for a person read it from the headers `names` names
+/// operator, only one in `budgets` or an operator sets a budget (ADR 0020), and the procedures that act for a person read it from the headers `names` names
 /// ([`headers`]). Serve it only where a NetworkPolicy or mTLS decides who may connect.
 pub fn router_trusting_headers<L, P>(
     services: Arc<Services<L, P>>,
     pool: cratestack::sqlx::PgPool,
     names: headers::HeaderNames,
     operators: headers::OperatorSubjects,
+    budgets: headers::BudgetSubjects,
 ) -> Router
 where
     L: PriceBook + TopUpLedger + BudgetLedger + 'static,
     P: PaymentProvider + 'static,
 {
-    let auth = headers::HeaderAuth::new(names.clone(), operators);
-    build(services, pool, auth, Some(Arc::new(names)))
+    let auth = headers::HeaderAuth::new(names.clone(), operators.clone());
+    let binding = headers::Binding::new(names, operators, budgets);
+    build(services, pool, auth, Some(Arc::new(binding)))
 }
 
 fn build<L, P, A>(
     services: Arc<Services<L, P>>,
     pool: cratestack::sqlx::PgPool,
     auth: A,
-    person: Option<Arc<headers::HeaderNames>>,
+    person: Option<Arc<headers::Binding>>,
 ) -> Router
 where
     L: PriceBook + TopUpLedger + BudgetLedger + 'static,
@@ -304,9 +306,12 @@ where
         Arc::new(services.config.clone()),
         named::name_numbers,
     ));
-    if let Some(names) = person {
+    if let Some(binding) = person {
         // Outermost of the API: the person is bound before anything reads the body.
-        api = api.layer(middleware::from_fn_with_state(names, headers::bind_person));
+        api = api.layer(middleware::from_fn_with_state(
+            binding,
+            headers::bind_person,
+        ));
     }
     Router::new()
         .route("/healthz", get(healthz))
