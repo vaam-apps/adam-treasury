@@ -53,7 +53,7 @@ as the service's configuration file says, and it reports the numbers whatever th
 ## Who pays for what several members share?
 
 A **budget** lets one owner pay for what several members spend on one thing, such as a shared project
-([ADR 0020](architecture/09-architecture-decisions.md), proposed). A producer sets it with `setBudget`: the owner, a cap
+([ADR 0020](architecture/09-architecture-decisions.md)). A producer sets it with `setBudget`: the owner, a cap
 a UTC month for everybody together, an optional cap for each member, and a revision. The highest revision wins. The
 service that sets it checks the owner's consent and gives its proof as `reference`, which the ledger only compares.
 

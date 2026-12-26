@@ -56,7 +56,7 @@ class `OB`; `src/sqlstate.rs` maps each one, in one table, to a refusal or an er
   file does not list is sent as `0`, which no row has, so the SQL refuses it by its own rules. The ledger passes the
   configuration to each function that needs it as `p_config jsonb` (`LedgerConfig::to_json`). `verify_config()` returns
   `Error::UnlistedNumbers` when the database holds a currency or label number the file does not list.
-- `PgLedger` implements `adam_treasury_core::BudgetLedger` (ADR 0020, proposed): `set_budget`, `budget_allowed` and
+- `PgLedger` implements `adam_treasury_core::BudgetLedger` (ADR 0020): `set_budget`, `budget_allowed` and
   `budget_usage` call `ob_set_budget`, `ob_budget_allowed` and `ob_budget_usage`.
 - `PgLedger` implements `adam_treasury_core::PartitionRetention` (ADR 0001, point 10, amended 2026-11-28).
   `drop_expired_partitions(margin)` drops every partition whose whole day is older than the window plus the margin, and
