@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/vaam-apps/adam-treasury/compare/v0.18.1...v0.19.0) (2026-12-26)
+
+
+### Features
+
+* budgets, one owner pays for what several members spend ([#141](https://github.com/vaam-apps/adam-treasury/issues/141)) ([7bf7409](https://github.com/vaam-apps/adam-treasury/commit/7bf74094d2226d68ac2fae94553d87fb039c9216))
+
+
+### Documentation
+
+* ADR 0020, budgets, is accepted ([#143](https://github.com/vaam-apps/adam-treasury/issues/143)) ([defc65b](https://github.com/vaam-apps/adam-treasury/commit/defc65beb513a3cfa8daedfca0ae82f058d3947c))
+
 ## [0.18.1](https://github.com/vaam-apps/adam-treasury/compare/v0.18.0...v0.18.1) (2026-12-19)
 
 
