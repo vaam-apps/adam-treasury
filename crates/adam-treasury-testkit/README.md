@@ -76,7 +76,7 @@ own tests may use them too.
 
 ## The budgets' cases
 
-`budget_conformance!(factory)` runs the cases of `BudgetLedger` (ADR 0020, proposed) on a store that is also a
+`budget_conformance!(factory)` runs the cases of `BudgetLedger` (ADR 0020) on a store that is also a
 `PriceBook`. Each case in `src/budgets.rs` says what it holds: the caps, revisions, hand-over, months, currencies and
 replays.
 
